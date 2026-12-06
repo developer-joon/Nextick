@@ -242,7 +242,7 @@ it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적�
   - `POST /v1/dev/session` → `201 { accessToken, userId }` (새 사용자). `config.devAuthEnabled`가 false면 라우트 자체를 등록하지 않아 404.
   - `POST /v1/devices` body `{ apnsToken: string, environment: 'sandbox' | 'production' }` → `204`. 같은 토큰이 있으면 user와 environment를 덮어쓴다(upsert).
   - `POST /v1/dev/test-routines` body `{ name: string, buttonLabel: string, steps: string[] (1~10개), firstSendAt: string(ISO), intervalSeconds: number (30~3600) }` → `201 { routineId, deliveryIds: string[] }`. 단계 i의 `send_at = firstSendAt + i*intervalSeconds`, `title = name`, `body = steps[i]`, `next_attempt_at = send_at`. devAuth가 꺼져 있으면 404.
-  - `GET /v1/me/button-labels` → `200 { labels: [{ label: string, categoryId: string }] }` — 내 `pending` 상태 발송 행의 버튼 문구를 중복 없이. 항상 `"완료"`를 포함한다.
+  - `GET /v1/me/button-labels` → `200 { labels: [{ label: string, categoryId: string }] }` — 내 발송 행 중 `pending`이거나 최근 24시간 안에 `sent`된 행의 버튼 문구를 카테고리 ID 기준으로 중복 없이(공백만 다른 문구는 하나). 항상 `"완료"`를 맨 앞에 포함한다.
 
 - [ ] **Step 1: fixture 작성** (`server/test/fixtures/category-ids.json`, 아래 값 그대로)
 

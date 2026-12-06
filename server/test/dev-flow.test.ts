@@ -72,6 +72,28 @@ describe('dev flow', () => {
     expect(labels).toHaveLength(2)
   })
 
+  it('버튼 문구 목록: 최근 24시간 안에 보낸 문구도 포함하고 공백만 다른 문구는 하나로 합친다', async () => {
+    const a = app()
+    const { auth, userId } = await newSession(a)
+    const routineId = (await pool.query('insert into routines (user_id, name) values ($1, $2) returning id', [userId, 'r'])).rows[0].id
+    const add = (label: string, status: string, sentAt: string | null) =>
+      pool.query(
+        `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at, status, sent_at)
+         values ($1, $2, 't', 'b', $3, now(), now(), $4, $5)`,
+        [routineId, userId, label, status, sentAt],
+      )
+    await add('외웠어요', 'sent', new Date(Date.now() - 60_000).toISOString())
+    await add('오래됨', 'sent', new Date(Date.now() - 25 * 3600_000).toISOString())
+    await add('읽었어요', 'pending', null)
+    await add(' 읽었어요 ', 'pending', null)
+    await add('완료 ', 'pending', null)
+    const labels = (await a.inject({ url: '/v1/me/button-labels', headers: auth })).json().labels
+    expect(labels[0]).toEqual({ label: '완료', categoryId: 'nt.727333ab0740' })
+    expect(labels).toHaveLength(3)
+    expect(labels.map((l: { label: string }) => l.label.trim()).sort()).toEqual(['완료', '외웠어요', '읽었어요'].sort())
+    expect(new Set(labels.map((l: { categoryId: string }) => l.categoryId)).size).toBe(3)
+  })
+
   it('같은 APNs 토큰을 다른 사용자가 등록하면 그 사용자로 옮겨진다', async () => {
     const a = app()
     const u1 = await newSession(a)
