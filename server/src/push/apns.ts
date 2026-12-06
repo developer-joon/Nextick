@@ -21,6 +21,8 @@ export type ApnsClient = {
 const REQUEST_TIMEOUT_MS = 5000
 const JWT_MAX_AGE_MS = 50 * 60 * 1000 // Apple은 20~60분 사이 갱신을 요구한다
 
+class AuthKeyError extends Error {}
+
 export function createApnsClient(cfg: Config['apns']): ApnsClient {
   const sessions = new Map<string, http2.ClientHttp2Session>()
   let keyPromise: ReturnType<typeof importPKCS8> | undefined
@@ -30,7 +32,13 @@ export function createApnsClient(cfg: Config['apns']): ApnsClient {
     const now = Date.now()
     if (jwt && now - jwt.createdAt < JWT_MAX_AGE_MS) return jwt.token
     keyPromise ??= importPKCS8(cfg.keyP8, 'ES256')
-    const key = await keyPromise
+    let key: Awaited<typeof keyPromise>
+    try {
+      key = await keyPromise
+    } catch {
+      keyPromise = undefined // 실패를 캐시하지 않고 다음 전송에서 다시 읽는다
+      throw new AuthKeyError()
+    }
     const token = await new SignJWT({})
       .setProtectedHeader({ alg: 'ES256', kid: cfg.keyId })
       .setIssuer(cfg.teamId)
@@ -121,7 +129,8 @@ export function createApnsClient(cfg: Config['apns']): ApnsClient {
         req.end(JSON.stringify(payload))
       })
     } catch (e) {
-      return { kind: 'retry', reason: `connection: ${(e as NodeJS.ErrnoException).code ?? 'error'}` }
+      if (e instanceof AuthKeyError) return { kind: 'fail', reason: 'auth-key' }
+      return { kind: 'retry', reason: 'exception' }
     }
   }
 

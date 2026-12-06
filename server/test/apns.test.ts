@@ -90,6 +90,18 @@ describe('apns client', () => {
     expect(r2).toEqual({ kind: 'ok' })
   })
 
+  it('인증 키가 잘못되면 fail(auth-key)이고, 실패한 키 읽기를 캐시하지 않는다', async () => {
+    const { privateKey } = await generateKeyPair('ES256', { extractable: true })
+    const sandbox = await startFakeApns(() => ({ status: 200 }))
+    const cfg = { ...testConfig().apns, keyP8: 'not a key', sandboxHost: sandbox.url }
+    const client = createApnsClient(cfg)
+    cleanups.push(() => client.close(), sandbox.close)
+    expect(await client.send('t', 'sandbox', {}, opts())).toEqual({ kind: 'fail', reason: 'auth-key' })
+    expect(sandbox.requests).toHaveLength(0)
+    cfg.keyP8 = await exportPKCS8(privateKey)
+    expect(await client.send('t', 'sandbox', {}, opts())).toEqual({ kind: 'ok' })
+  })
+
   it('5초 안에 응답이 없으면 retry', async () => {
     const { privateKey } = await generateKeyPair('ES256', { extractable: true })
     const hung = h2Server()
