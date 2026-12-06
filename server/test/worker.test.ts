@@ -193,9 +193,51 @@ describe('push worker', () => {
     expect(await tokens()).toEqual(['tok'])
   })
 
-  it('stop()은 진행 중인 runOnce가 끝난 뒤 돌아온다', async () => {
+  it('발송 중인 행에도 완료 기록 삽입이 막히지 않는다', async () => {
     await addDevice('tok')
-    await addDelivery(NOW)
+    const id = await addDelivery(NOW)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let started!: () => void
+    const startedP = new Promise<void>((r) => (started = r))
+    const slow: ApnsClient = {
+      send: async () => { started(); await gate; return { kind: 'ok' } },
+      close: async () => {},
+    }
+    const run = runOnce({ pool, apns: slow }, NOW)
+    await startedP
+    const insert = pool2.query(
+      `insert into completions (delivery_id, user_id, source, completed_at) values ($1,$2,'phone',now())`,
+      [id, userId],
+    ).then(() => 'inserted')
+    const timeout = new Promise((r) => setTimeout(() => r('blocked'), 1000))
+    const outcome = await Promise.race([insert, timeout])
+    release()
+    await run
+    await insert
+    expect(outcome).toBe('inserted')
+    expect((await row(id)).status).toBe('sent')
+  })
+
+  it('shouldStop이 true가 되면 진행 중인 한 건만 마치고 멈춘다', async () => {
+    await addDevice('tok')
+    const first = await addDelivery(new Date(NOW.getTime() - 2 * MIN))
+    const second = await addDelivery(new Date(NOW.getTime() - MIN))
+    let stop = false
+    const stopAfterSend: ApnsClient = {
+      send: async () => { stop = true; return { kind: 'ok' } },
+      close: async () => {},
+    }
+    const res = await runOnce({ pool, apns: stopAfterSend }, NOW, 100, () => stop)
+    expect(res).toEqual({ sent: 1, expired: 0, retried: 0, failed: 0 })
+    expect((await row(first)).status).toBe('sent')
+    expect((await row(second)).status).toBe('pending')
+  })
+
+  it('stop()은 진행 중인 발송 한 건이 끝난 뒤 돌아온다', async () => {
+    await addDevice('tok')
+    await addDelivery(new Date(NOW.getTime() - MIN))
+    const later = await addDelivery(NOW)
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))
     let started!: () => void
@@ -213,6 +255,7 @@ describe('push worker', () => {
     release()
     await stopP
     expect(stopped).toBe(true)
-    expect((await pool.query("select status from deliveries")).rows[0].status).toBe('sent')
+    expect((await pool.query("select status from deliveries order by send_at")).rows.map((r) => r.status)).toEqual(['sent', 'pending'])
+    expect((await row(later)).status).toBe('pending')
   })
 })

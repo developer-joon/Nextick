@@ -22,77 +22,93 @@ type DueRow = {
   attempts: number
 }
 
-export async function runOnce(deps: WorkerDeps, now: Date, batchSize = 100): Promise<RunResult> {
-  const result: RunResult = { sent: 0, expired: 0, retried: 0, failed: 0 }
-  await withTx(deps.pool, async (c) => {
+type Outcome = keyof RunResult
+
+// 발송 한 건을 자기 트랜잭션에서 잡고 보내고 기록한다. 잡을 행이 없으면 undefined.
+// 한 건씩 커밋하므로 이미 보낸 알림이 뒤 행의 실패로 롤백되어 다시 나가지 않는다.
+// FOR NO KEY UPDATE는 completions의 외래키 확인(KEY SHARE)을 막지 않는다.
+async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefined> {
+  return withTx(deps.pool, async (c): Promise<Outcome | undefined> => {
     const due = await c.query<DueRow>(
       `select id, routine_id, user_id, title, body, button_label, send_at, attempts
          from deliveries
         where status = 'pending' and next_attempt_at <= $1
         order by next_attempt_at
-        limit $2
-          for update skip locked`,
-      [now, batchSize],
+        limit 1
+          for no key update skip locked`,
+      [now],
     )
-    for (const d of due.rows) {
-      if (d.send_at.getTime() < now.getTime() - MAX_AGE_MS) {
-        await c.query(`update deliveries set status = 'expired' where id = $1`, [d.id])
-        result.expired++
-        continue
-      }
-
-      const devices = await c.query<{ id: string; apns_token: string; environment: 'sandbox' | 'production' }>(
-        'select id, apns_token, environment from devices where user_id = $1 order by id',
-        [d.user_id],
-      )
-      const row: DeliveryRow = {
-        id: d.id, routineId: d.routine_id, title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at,
-      }
-      const payload = buildPayload(row)
-      const expiration = new Date(d.send_at.getTime() + MAX_AGE_MS)
-
-      let ok = 0
-      let retry = 0
-      let invalid = 0
-      let firstFail: string | undefined
-      let firstRetry = ''
-      // 기기별로 하나씩 보낸다(APNs 클라이언트의 공유 세션이 타임아웃 때 끊기므로).
-      for (const dev of devices.rows) {
-        const r = await deps.apns.send(dev.apns_token, dev.environment, payload, { collapseId: d.id, expiration })
-        if (r.kind === 'ok') ok++
-        else if (r.kind === 'retry') {
-          retry++
-          if (!firstRetry) firstRetry = r.reason
-        }
-        else if (r.kind === 'invalid-token') {
-          invalid++
-          await c.query('delete from devices where id = $1', [dev.id])
-        } else firstFail ??= r.reason
-      }
-
-      if (ok > 0) {
-        await c.query(`update deliveries set status = 'sent', sent_at = $2, last_error = null where id = $1`, [d.id, now])
-        result.sent++
-      } else if (retry > 0) {
-        const attempts = d.attempts + 1
-        if (attempts >= MAX_ATTEMPTS) {
-          await c.query(
-            `update deliveries set status = 'failed', attempts = $2, last_error = $3 where id = $1`,
-            [d.id, attempts, firstRetry],
-          )
-          result.failed++
-        } else {
-          const next = new Date(now.getTime() + BASE_BACKOFF_MS * 2 ** attempts)
-          await c.query(`update deliveries set attempts = $2, next_attempt_at = $3, last_error = $4 where id = $1`, [d.id, attempts, next, firstRetry])
-          result.retried++
-        }
-      } else {
-        const error = devices.rows.length === invalid ? 'no-device' : (firstFail ?? 'unknown')
-        await c.query(`update deliveries set status = 'failed', last_error = $2 where id = $1`, [d.id, error])
-        result.failed++
-      }
+    const d = due.rows[0]
+    if (!d) return undefined
+    if (d.send_at.getTime() < now.getTime() - MAX_AGE_MS) {
+      await c.query(`update deliveries set status = 'expired' where id = $1`, [d.id])
+      return 'expired'
     }
+
+    const devices = await c.query<{ id: string; apns_token: string; environment: 'sandbox' | 'production' }>(
+      'select id, apns_token, environment from devices where user_id = $1 order by id',
+      [d.user_id],
+    )
+    const row: DeliveryRow = {
+      id: d.id, routineId: d.routine_id, title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at,
+    }
+    const payload = buildPayload(row)
+    const expiration = new Date(d.send_at.getTime() + MAX_AGE_MS)
+
+    let ok = 0
+    let retry = 0
+    let invalid = 0
+    let firstFail: string | undefined
+    let firstRetry = ''
+    // 기기별로 하나씩 보낸다(APNs 클라이언트의 공유 세션이 타임아웃 때 끊기므로).
+    for (const dev of devices.rows) {
+      const r = await deps.apns.send(dev.apns_token, dev.environment, payload, { collapseId: d.id, expiration })
+      if (r.kind === 'ok') ok++
+      else if (r.kind === 'retry') {
+        retry++
+        if (!firstRetry) firstRetry = r.reason
+      }
+      else if (r.kind === 'invalid-token') {
+        invalid++
+        await c.query('delete from devices where id = $1', [dev.id])
+      } else firstFail ??= r.reason
+    }
+
+    if (ok > 0) {
+      await c.query(`update deliveries set status = 'sent', sent_at = $2, last_error = null where id = $1`, [d.id, now])
+      return 'sent'
+    }
+    if (retry > 0) {
+      const attempts = d.attempts + 1
+      if (attempts >= MAX_ATTEMPTS) {
+        await c.query(
+          `update deliveries set status = 'failed', attempts = $2, last_error = $3 where id = $1`,
+          [d.id, attempts, firstRetry],
+        )
+        return 'failed'
+      }
+      const next = new Date(now.getTime() + BASE_BACKOFF_MS * 2 ** attempts)
+      await c.query(`update deliveries set attempts = $2, next_attempt_at = $3, last_error = $4 where id = $1`, [d.id, attempts, next, firstRetry])
+      return 'retried'
+    }
+    const error = devices.rows.length === invalid ? 'no-device' : (firstFail ?? 'unknown')
+    await c.query(`update deliveries set status = 'failed', last_error = $2 where id = $1`, [d.id, error])
+    return 'failed'
   })
+}
+
+export async function runOnce(
+  deps: WorkerDeps,
+  now: Date,
+  batchSize = 100,
+  shouldStop: () => boolean = () => false,
+): Promise<RunResult> {
+  const result: RunResult = { sent: 0, expired: 0, retried: 0, failed: 0 }
+  for (let i = 0; i < batchSize && !shouldStop(); i++) {
+    const outcome = await processOne(deps, now)
+    if (!outcome) break
+    result[outcome]++
+  }
   return result
 }
 
@@ -108,7 +124,7 @@ export function startWorker(
   const loop = (async () => {
     while (!stopping) {
       try {
-        const r = await runOnce(deps, clock())
+        const r = await runOnce(deps, clock(), undefined, () => stopping)
         if (r.sent + r.expired + r.retried + r.failed > 0) {
           console.log(`worker: sent=${r.sent} expired=${r.expired} retried=${r.retried} failed=${r.failed}`)
         }
