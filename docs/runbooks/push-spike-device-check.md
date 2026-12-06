@@ -9,17 +9,18 @@ Apple Developer에서 APNs 키(.p8)를 확인한다. 필요한 값은 Key ID, Te
 .p8은 **저장소 밖**(예: `~/keys/AuthKey_XXXXXXXXXX.p8`)에 두고 절대 커밋하지 않는다. 서버는 파일 경로가 아니라 파일 **내용**을 `APNS_KEY_P8`로 받는다.
 
 ### 2. 서버 (터미널 2개: API, 워커)
-저장소 루트에서 DB를 띄운다(Postgres 17, 포트 54329, DB `nextick_test`, 사용자/비밀번호 `nextick`).
+저장소 루트에서 DB를 띄우고 기기 확인용 DB `nextick_dev`를 만든다(Postgres 17, 포트 54329, 사용자/비밀번호 `nextick`). `nextick_test`는 `npm test`가 매번 지우므로 쓰지 않는다.
 
 ```sh
 docker compose -f server/docker-compose.test.yml up -d
+docker compose -f server/docker-compose.test.yml exec postgres psql -U nextick -d nextick_test -c "create database nextick_dev"
 cd server && npm ci && npm run build
 ```
 
-터미널마다 아래 환경변수를 설정한다. `npm run migrate`도 APNs 값까지 필수로 검사하므로 같은 값이 필요하다.
+각 터미널(API, 워커)에서 `cd server` 후 아래 환경변수를 설정한다. `npm run migrate`도 APNs 값까지 필수로 검사하므로 같은 값이 필요하다.
 
 ```sh
-export DATABASE_URL=postgres://nextick:nextick@localhost:54329/nextick_test
+export DATABASE_URL=postgres://nextick:nextick@localhost:54329/nextick_dev
 export JWT_SECRET=dev-secret
 export DEV_AUTH_ENABLED=true
 export APNS_KEY_ID=XXXXXXXXXX
@@ -29,7 +30,7 @@ export APNS_KEY_P8="$(cat ~/keys/AuthKey_XXXXXXXXXX.p8)"
 ```
 
 ```sh
-# 한 번만
+# 한 번만 (server 디렉터리에서)
 npm run migrate
 # 터미널 A: API (포트 8080)
 ROLE=api npm start
@@ -58,13 +59,13 @@ Mac의 LAN IP: `ipconfig getifaddr en0` (Wi-Fi가 아니면 `en1` 등 시도). A
 저장소 루트에서 (Mac에 psql이 없으므로 컨테이너 안의 psql 사용):
 
 ```sh
-alias ndb='docker compose -f server/docker-compose.test.yml exec postgres psql -U nextick -d nextick_test'
+alias ndb='docker compose -f "$(git rev-parse --show-toplevel)/server/docker-compose.test.yml" exec postgres psql -U nextick -d nextick_dev'
 ndb -c "select left(id::text,8) id, body, status, attempts, last_error, send_at from deliveries order by send_at;"
 ndb -c "select left(delivery_id::text,8) delivery, source, completed_at from completions order by completed_at;"
 ndb -c "select left(id::text,8) id, environment, left(apns_token,8) token, updated_at from devices;"
 ```
 
-`docker exec -it <컨테이너> psql -U nextick -d nextick_test`로 직접 들어가도 된다(컨테이너 이름은 `docker ps`). 항목별로 DB를 나누고 싶으면 `-d` 값만 다른 DB 이름으로 바꾸고 `DATABASE_URL`도 맞춘다(DB는 `create database`로 먼저 만든다).
+`docker exec -it <컨테이너> psql -U nextick -d nextick_dev`로 직접 들어가도 된다(컨테이너 이름은 `docker ps`). 항목별로 DB를 나누고 싶으면 `-d` 값만 다른 DB 이름으로 바꾸고 `DATABASE_URL`도 맞춘다(DB는 `create database`로 먼저 만든다).
 
 ## 확인 절차
 매 항목 후 위 쿼리로 확인하고 맨 아래 결과 표에 기록한다. 항목 사이에 새 루틴이 필요하면 **테스트 루틴 만들기**를 다시 누른다.
@@ -75,7 +76,7 @@ ndb -c "select left(id::text,8) id, environment, left(apns_token,8) token, updat
 | 2 | 1번 버튼을 누른다 | DB `completions`에 `source=phone` 1건 |
 | 3 | iPhone을 잠근 채 Watch를 찬다 | Watch에 알림, "외웠어요" 버튼 |
 | 4 | Watch 버튼을 누른다 | `completions`에 해당 delivery 1건. source(`watch` 또는 `phone`)를 기록해 **어느 쪽이 처리했는지** 남긴다 |
-| 5 | 같은 알림을 iPhone에서도 누른다 | 완료는 여전히 1건 |
+| 5 | 같은 알림을 iPhone에서도 누른다 | 완료는 여전히 1건. iPhone 알림이 이미 사라졌으면 'N/A — 알림 사라짐'으로 기록 |
 | 6 | 문구를 "환전했어요"로 바꿔 새 루틴을 만들고 앱을 **완전히 종료**한 뒤 기다린다 | 새 문구 버튼이 나온다. 안 나오면 "카테고리 미등록"으로 기록 |
 | 7 | 워커를 끄고 2분 뒤 다시 켠다 | 밀린 알림이 한 번씩만 온다 |
 | 8 | 앱을 지웠다가 다시 설치하고 이전 토큰으로 발송되게 한다 | 워커 로그에 invalid-token, `devices`에서 옛 토큰 삭제 |
@@ -83,12 +84,15 @@ ndb -c "select left(id::text,8) id, environment, left(apns_token,8) token, updat
 ### 항목별 메모
 - **2, 4, 5**: 완료 후 `completions` 쿼리. 같은 delivery는 1건만 있어야 한다(`delivery_id` 유일). 앱 결과 화면에는 `completed xxxxxxxx via phone|watch`가 보인다. Watch 앱 화면의 "마지막 결과"에도 결과가 남는다.
 - **4**: Watch 버튼을 눌렀을 때 Watch 앱이 처리하면 `source=watch`, iPhone으로 전달돼 iPhone 앱이 처리하면 `source=phone`이다. 이 값이 이 스파이크의 핵심 결과다. Watch 앱이 처리했다면 5번에서 iPhone 버튼은 이미 완료된 건을 다시 보낸 것이므로 200이고 건수는 그대로다.
-- **6**: 루틴 생성은 앱이 새 문구의 알림 카테고리를 등록한 뒤에 한다. 생성 직후 앱을 스와이프로 완전히 종료하고 알림이 오면 길게 눌러 새 버튼이 있는지 본다.
+- **5**: iPhone 알림이 이미 사라졌으면 'N/A — 알림 사라짐'으로 기록. 중복 요청 멱등성은 `completions.test.ts`가 보장한다.
+- **6**: 루틴 생성 직후 앱이 문구 목록을 받아 카테고리를 등록한다. 결과에 `routine created`가 뜨고 2~3초 뒤 오류가 없을 때 앱을 종료한다(스와이프로 완전히 종료). 알림이 오면 길게 눌러 새 버튼이 있는지 본다.
 - **7**: 루틴을 만든 직후(알림 시각 전에) 워커 터미널에서 Ctrl+C(SIGINT, SIGTERM과 동일하게 진행 중 작업을 끝내고 종료). 2분 이상 기다린 뒤 `ROLE=worker npm start`로 다시 켠다. 켜자마자 한 번 돌고 밀린 건을 보낸다(6시간 이내이므로 `expired` 아님). 알림은 건마다 한 번씩만 와야 하고, `deliveries`는 모두 `sent`여야 한다. 워커 로그: `worker: sent=N ...`.
 - **8**: 지우기 전에 `devices` 쿼리로 옛 토큰 앞 8자를 적어 둔다. 앱을 삭제하고, 아직 `sent`가 안 된 알림이 DB에 남아 있게 아래처럼 한 건 추가한다(앱이 없어 루틴을 못 만들므로).
   ```sh
   ndb -c "insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at)
-          select routine_id, user_id, title, '8번 확인', button_label, now(), now() from deliveries limit 1;"
+          select r.id, r.user_id, r.name, '8번 확인', r.button_label, now(), now()
+            from routines r join devices d on d.user_id = r.user_id
+           where d.apns_token like '<앞8자>%' limit 1;"
   ```
   다음 워커 주기(최대 60초)에 옛 토큰으로 전송되어 APNs가 무효를 알리면 워커가 그 기기 행을 삭제한다. 확인은 `devices`에서 옛 토큰이 사라졌는지다. APNs가 삭제 직후엔 410을 바로 주지 않을 수 있으니, 안 지워지면 몇 분 뒤 한 건 더 추가해 본다. 이후 앱을 다시 설치해 1~4단계 설정을 반복하면 새 토큰이 등록된다. 워커 로그에는 현재 토큰/무효 사유를 따로 찍지 않으므로(`sent/failed` 건수만) `devices` 삭제와 `deliveries.last_error`(`no-device` 등)로 판정한다.
 
