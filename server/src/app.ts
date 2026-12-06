@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { Config } from './config.js'
 import { requireUser } from './auth.js'
+import { registerCompletionRoutes } from './routes/completions.js'
 import { registerDeviceRoutes } from './routes/devices.js'
 import { registerDevRoutes } from './routes/dev.js'
 import { registerHealthRoutes } from './routes/health.js'
@@ -24,6 +25,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const auth = requireUser(deps.config.jwtSecret)
   registerDeviceRoutes(app, deps.pool, auth)
   registerMeRoutes(app, deps.pool, auth)
+  registerCompletionRoutes(app, deps.pool, auth)
   if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, deps.config.jwtSecret, auth)
   return app
 }
