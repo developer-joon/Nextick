@@ -1,0 +1,29 @@
+{
+  "name": "nextick-server",
+  "version": "0.1.0",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "migrate": "node dist/migrate.js",
+    "test": "vitest run",
+    "dev": "tsx watch src/main.ts",
+    "typecheck": "tsc -p tsconfig.test.json"
+  },
+  "type": "module",
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "jose": "^6.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

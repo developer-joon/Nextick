@@ -1,0 +1,60 @@
+name: Nextick
+options:
+  bundleIdPrefix: ai.breadlab
+  deploymentTarget:
+    iOS: "18.0"
+    watchOS: "11.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 47F23TM75F
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+packages:
+  NextickKit:
+    path: NextickKit
+targets:
+  NextickApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: NextickApp
+        excludes: [Info-Debug.plist]
+    entitlements:
+      path: NextickApp/NextickApp.entitlements
+      properties:
+        aps-environment: development
+    info:
+      path: NextickApp/Info.plist
+      properties:
+        CFBundleDisplayName: Nextick
+        UILaunchScreen: {}
+        UIBackgroundModes: [remote-notification]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick
+        DEVELOPMENT_LANGUAGE: ko
+      configs:
+        # Debug-only ATS exception (NSAllowsLocalNetworking) lives in a hand-written plist.
+        Debug:
+          INFOPLIST_FILE: NextickApp/Info-Debug.plist
+    dependencies:
+      - target: NextickWatch
+      - package: NextickKit
+  NextickWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources: [NextickWatch]
+    info:
+      path: NextickWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Nextick
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: ai.breadlab.nextick
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick.watchkitapp
+        DEVELOPMENT_LANGUAGE: ko
+    dependencies:
+      - package: NextickKit
