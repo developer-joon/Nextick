@@ -1,0 +1,21 @@
+import Fastify, { type FastifyInstance } from 'fastify'
+import type pg from 'pg'
+import type { Config } from './config.js'
+import { registerHealthRoutes } from './routes/health.js'
+
+export type AppDeps = { config: Config; pool: pg.Pool }
+
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const app = Fastify({
+    logger: process.env.VITEST
+      ? false
+      : {
+          // IP와 authorization 헤더는 로그에 남기지 않는다.
+          serializers: {
+            req: (req) => ({ method: req.method, url: req.url }),
+          },
+        },
+  })
+  registerHealthRoutes(app, deps.pool)
+  return app
+}

@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17
+    ports:
+      - "54329:5432"
+    environment:
+      POSTGRES_USER: nextick
+      POSTGRES_PASSWORD: nextick
+      POSTGRES_DB: nextick_test
