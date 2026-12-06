@@ -17,7 +17,9 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "18.0"
-    sources: [NextickApp]
+    sources:
+      - path: NextickApp
+        excludes: [Info-Debug.plist]
     entitlements:
       path: NextickApp/NextickApp.entitlements
       properties:
@@ -31,6 +33,11 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick
+        DEVELOPMENT_LANGUAGE: ko
+      configs:
+        # Debug-only ATS exception (NSAllowsLocalNetworking) lives in a hand-written plist.
+        Debug:
+          INFOPLIST_FILE: NextickApp/Info-Debug.plist
     dependencies:
       - target: NextickWatch
       - package: NextickKit
