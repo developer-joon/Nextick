@@ -9,9 +9,8 @@ struct NextickApp: App {
     var body: some Scene {
         WindowGroup {
             DevSettingsView(store: store)
-                .task { await store.syncCategories() }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { Task { await store.syncCategories() } }
         }
     }

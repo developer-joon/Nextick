@@ -62,7 +62,7 @@ final class SessionStore {
     func createSession() async {
         await run {
             let session = try await client().createDevSession()
-            Keychain.write(Self.tokenAccount, session.accessToken)
+            try Keychain.write(Self.tokenAccount, session.accessToken)
             accessToken = session.accessToken
             lastResult = "session \(session.userId)"
             pushToWatch(labels: nil)
@@ -136,12 +136,19 @@ private enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func write(_ account: String, _ value: String) {
-        SecItemDelete(query(account) as CFDictionary)
+    struct Failure: LocalizedError {
+        let status: OSStatus
+        var errorDescription: String? { "Keychain \(status)" }
+    }
+
+    static func write(_ account: String, _ value: String) throws {
+        let deleted = SecItemDelete(query(account) as CFDictionary)
+        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure(status: deleted) }
         var q = query(account)
         q[kSecValueData as String] = Data(value.utf8)
         // Needed so a notification button tap can authenticate while the phone is locked.
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(q as CFDictionary, nil)
+        let added = SecItemAdd(q as CFDictionary, nil)
+        guard added == errSecSuccess else { throw Failure(status: added) }
     }
 }
