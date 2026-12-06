@@ -55,5 +55,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick.watchkitapp
+        DEVELOPMENT_LANGUAGE: ko
     dependencies:
       - package: NextickKit

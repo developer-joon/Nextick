@@ -1,0 +1,90 @@
+import Foundation
+import NextickKit
+import UserNotifications
+import WatchConnectivity
+
+final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @unchecked Sendable {
+    static let shared = WatchSessionStore()
+
+    @Published private(set) var serverURL: String
+    @Published private(set) var accessToken: String
+    @Published private(set) var labels: [ButtonLabel]
+    @Published var lastResult: String
+
+    private let defaults = UserDefaults.standard
+
+    private override init() {
+        serverURL = defaults.string(forKey: "serverURL") ?? ""
+        accessToken = defaults.string(forKey: "accessToken") ?? ""
+        if let data = defaults.data(forKey: "labels"),
+           let saved = try? JSONDecoder().decode([ButtonLabel].self, from: data) {
+            labels = saved
+        } else {
+            labels = []
+        }
+        lastResult = defaults.string(forKey: "lastResult") ?? ""
+        super.init()
+    }
+
+    var hasToken: Bool { !accessToken.isEmpty }
+
+    func activate() {
+        UNUserNotificationCenter.current().setNotificationCategories(NotificationCategories.make(labels))
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    /// Records the outcome (source `watch`) both visibly and for the next launch.
+    func setResult(_ text: String) {
+        defaults.set(text, forKey: "lastResult")
+        DispatchQueue.main.async { self.lastResult = text }
+    }
+
+    func complete(deliveryId: String) async {
+        guard hasToken, let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)), url.scheme != nil else {
+            setResult(String(localized: "세션 없음"))
+            return
+        }
+        do {
+            try await APIClient(baseURL: url, accessToken: accessToken)
+                .complete(deliveryId: deliveryId, source: .watch, at: Date())
+            setResult(String(localized: "Watch에서 완료됨") + " " + Self.time())
+        } catch {
+            setResult(String(localized: "Watch 완료 실패") + ": \(error.localizedDescription)")
+        }
+    }
+
+    private static func time() -> String {
+        Date().formatted(date: .omitted, time: .standard)
+    }
+
+    private func apply(_ context: [String: Any]) {
+        guard let serverURL = context["serverURL"] as? String,
+              let accessToken = context["accessToken"] as? String else { return }
+        let rows = context["labels"] as? [[String: String]] ?? []
+        let labels = rows.compactMap { row -> ButtonLabel? in
+            guard let label = row["label"], let id = row["categoryId"] else { return nil }
+            return ButtonLabel(label: label, categoryId: id)
+        }
+        defaults.set(serverURL, forKey: "serverURL")
+        defaults.set(accessToken, forKey: "accessToken")
+        defaults.set(try? JSONEncoder().encode(labels), forKey: "labels")
+        UNUserNotificationCenter.current().setNotificationCategories(NotificationCategories.make(labels))
+        DispatchQueue.main.async {
+            self.serverURL = serverURL
+            self.accessToken = accessToken
+            self.labels = labels
+        }
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if activationState == .activated, !session.receivedApplicationContext.isEmpty {
+            apply(session.receivedApplicationContext)
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        apply(applicationContext)
+    }
+}
