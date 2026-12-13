@@ -143,8 +143,9 @@ final class SessionStore {
     }
 
     func deleteAccount() async throws {
-        if let provider = me?.provider { await ProviderSignIn.disconnect(provider) }
+        let provider = me?.provider
         _ = try await call { try await $0.deleteAccount() }
+        if let provider { await ProviderSignIn.disconnect(provider) }
         await clearLocal()
     }
 
