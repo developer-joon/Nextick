@@ -12,6 +12,12 @@ settings:
 packages:
   NextickKit:
     path: NextickKit
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    exactVersion: 10.1.0
+  KakaoSDK:
+    url: https://github.com/kakao/kakao-ios-sdk
+    exactVersion: 2.30.0
 targets:
   NextickApp:
     type: application
@@ -24,16 +30,29 @@ targets:
       path: NextickApp/NextickApp.entitlements
       properties:
         aps-environment: development
+        com.apple.developer.applesignin: [Default]
     info:
       path: NextickApp/Info.plist
       properties:
         CFBundleDisplayName: Nextick
         UILaunchScreen: {}
         UIBackgroundModes: [remote-notification]
+        GIDClientID: $(GOOGLE_CLIENT_ID)
+        KakaoNativeAppKey: $(KAKAO_NATIVE_APP_KEY)
+        APIBaseURL: $(API_BASE_URL)
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: ["$(GOOGLE_REVERSED_CLIENT_ID)"]
+          - CFBundleURLSchemes: ["kakao$(KAKAO_NATIVE_APP_KEY)"]
+        LSApplicationQueriesSchemes: [kakaokompassauth, kakaolink]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick
         DEVELOPMENT_LANGUAGE: ko
+        # Filled in once the provider consoles exist; empty hides that provider.
+        GOOGLE_CLIENT_ID: ""
+        GOOGLE_REVERSED_CLIENT_ID: ""
+        KAKAO_NATIVE_APP_KEY: ""
+        API_BASE_URL: https://nextick.k6s.app
       configs:
         # Debug-only ATS exception (NSAllowsLocalNetworking) lives in a hand-written plist.
         Debug:
@@ -41,6 +60,14 @@ targets:
     dependencies:
       - target: NextickWatch
       - package: NextickKit
+      - package: GoogleSignIn
+        product: GoogleSignIn
+      - package: KakaoSDK
+        product: KakaoSDKCommon
+      - package: KakaoSDK
+        product: KakaoSDKAuth
+      - package: KakaoSDK
+        product: KakaoSDKUser
   NextickWatch:
     type: application
     platform: watchOS
