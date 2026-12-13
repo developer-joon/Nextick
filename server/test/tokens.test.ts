@@ -35,6 +35,7 @@ describe('tokens', () => {
     const second = await rotateRefreshToken(pool, first.refreshToken, secret)
     expect(second.refreshToken).not.toBe(first.refreshToken)
     expect(decodeJwt(second.accessToken).sub).toBe(userId)
+    await pool.query("update refresh_tokens set revoked_at = now() - interval '31 seconds' where revoked_at is not null")
     await expect(rotateRefreshToken(pool, first.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
   })
 
@@ -43,9 +44,43 @@ describe('tokens', () => {
     const first = await issueTokens(pool, userId, secret)
     const otherDevice = await issueTokens(pool, userId, secret)
     const second = await rotateRefreshToken(pool, first.refreshToken, secret)
+    // 응답 유실 재시도 유예(30초)가 지난 뒤의 재사용
+    await pool.query("update refresh_tokens set revoked_at = now() - interval '31 seconds' where revoked_at is not null")
     await expect(rotateRefreshToken(pool, first.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
     await expect(rotateRefreshToken(pool, otherDevice.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
     await expect(rotateRefreshToken(pool, second.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
+  })
+
+  it('응답을 잃고 30초 안에 옛 토큰으로 다시 보내면 새 쌍을 주고, 못 받은 후속 토큰은 무효', async () => {
+    const { userId } = await createTestUser(pool)
+    const first = await issueTokens(pool, userId, secret)
+    const lost = await rotateRefreshToken(pool, first.refreshToken, secret)
+    const retried = await rotateRefreshToken(pool, first.refreshToken, secret)
+    expect(retried.refreshToken).not.toBe(lost.refreshToken)
+    expect(decodeJwt(retried.accessToken).sub).toBe(userId)
+    await expect(rotateRefreshToken(pool, lost.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
+    const { rows } = await pool.query('select 1 from refresh_tokens where user_id = $1 and revoked_at is null', [userId])
+    expect(rows).toHaveLength(0)
+  })
+
+  it('재시도로 받은 새 토큰은 정상적으로 회전된다', async () => {
+    const { userId } = await createTestUser(pool)
+    const first = await issueTokens(pool, userId, secret)
+    await rotateRefreshToken(pool, first.refreshToken, secret)
+    const retried = await rotateRefreshToken(pool, first.refreshToken, secret)
+    const next = await rotateRefreshToken(pool, retried.refreshToken, secret)
+    expect(decodeJwt(next.accessToken).sub).toBe(userId)
+    const { rows } = await pool.query('select 1 from refresh_tokens where user_id = $1 and revoked_at is null', [userId])
+    expect(rows).toHaveLength(1)
+  })
+
+  it('후속 토큰이 이미 쓰였으면 30초 안이어도 모든 토큰이 무효', async () => {
+    const { userId } = await createTestUser(pool)
+    const first = await issueTokens(pool, userId, secret)
+    const second = await rotateRefreshToken(pool, first.refreshToken, secret)
+    const third = await rotateRefreshToken(pool, second.refreshToken, secret)
+    await expect(rotateRefreshToken(pool, first.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
+    await expect(rotateRefreshToken(pool, third.refreshToken, secret)).rejects.toBeInstanceOf(InvalidRefreshTokenError)
   })
 
   it('만료된 리프레시 토큰은 InvalidRefreshTokenError', async () => {

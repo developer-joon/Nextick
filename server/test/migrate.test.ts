@@ -8,7 +8,7 @@ describe('migrate', () => {
 
   it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적용하지 않는다', async () => {
     await pool.query('drop schema public cascade; create schema public')
-    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql'])
+    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql'])
     expect(await runMigrations(pool, 'migrations')).toEqual([])
   })
 
