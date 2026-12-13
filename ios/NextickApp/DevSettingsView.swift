@@ -13,13 +13,6 @@ struct DevSettingsView: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                 }
-                Section("세션") {
-                    Button("개발 세션 만들기") { Task { await store.createSession() } }
-                    Group {
-                        if store.accessToken == nil { Text("세션 없음") } else { Text("세션 있음") }
-                    }
-                    .foregroundStyle(.secondary)
-                }
                 Section("알림") {
                     Button("알림 허용") { Task { await store.requestNotifications() } }
                 }

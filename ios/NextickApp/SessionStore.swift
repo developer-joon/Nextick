@@ -55,18 +55,8 @@ final class SessionStore {
     }
 
     private static func describe(_ error: Error) -> String {
-        if case APIError.http(let status) = error { return "HTTP \(status)" }
+        if case APIError.http(let status, let code) = error { return "HTTP \(status) \(code ?? "")" }
         return error.localizedDescription
-    }
-
-    func createSession() async {
-        await run {
-            let session = try await client().createDevSession()
-            try Keychain.write(Self.tokenAccount, session.accessToken)
-            accessToken = session.accessToken
-            lastResult = "session \(session.userId)"
-            pushToWatch(labels: nil)
-        }
     }
 
     func requestNotifications() async {
