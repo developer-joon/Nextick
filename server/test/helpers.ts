@@ -6,6 +6,7 @@ import type { JWTPayload, JWTVerifyGetKey } from 'jose'
 import pg from 'pg'
 import type { Config } from '../src/config.js'
 import { createPool } from '../src/db.js'
+import { issueAccessToken } from '../src/auth.js'
 import { runMigrations } from '../src/migrate.js'
 
 export function testPool(): pg.Pool {
@@ -129,4 +130,15 @@ export async function startFakeKakao(
         server.closeAllConnections()
       }),
   }
+}
+
+export async function createTestUser(
+  pool: pg.Pool,
+  secret = 'test-secret',
+): Promise<{ userId: string; accessToken: string; auth: { authorization: string } }> {
+  const nickname = `테스트${String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0')}`
+  const { rows } = await pool.query<{ id: string }>('insert into users (nickname) values ($1) returning id', [nickname])
+  const userId = rows[0]!.id
+  const accessToken = await issueAccessToken(userId, secret)
+  return { userId, accessToken, auth: { authorization: `Bearer ${accessToken}` } }
 }

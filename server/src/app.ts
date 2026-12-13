@@ -22,7 +22,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         },
   })
   registerHealthRoutes(app, deps.pool)
-  const auth = requireUser(deps.config.jwtSecret)
+  const auth = requireUser(deps.config.jwtSecret, deps.pool)
   registerDeviceRoutes(app, deps.pool, auth)
   registerMeRoutes(app, deps.pool, auth)
   registerCompletionRoutes(app, deps.pool, auth)
