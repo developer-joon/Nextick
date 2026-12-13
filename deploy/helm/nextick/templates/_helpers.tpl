@@ -28,6 +28,16 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: APNS_TEAM_ID } }
 - name: APNS_TOPIC
   value: {{ .Values.apns.topic | quote }}
+- name: SIWA_KEY_ID
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: SIWA_KEY_ID, optional: true } }
+- name: SIWA_KEY_P8
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: SIWA_KEY_P8, optional: true } }
+- name: GOOGLE_CLIENT_ID
+  value: {{ .Values.auth.googleClientId | quote }}
+- name: KAKAO_APP_ID
+  value: {{ .Values.auth.kakaoAppId | quote }}
+- name: TERMS_VERSION
+  value: {{ .Values.auth.termsVersion | quote }}
 - name: DEV_AUTH_ENABLED
   value: {{ .Values.devAuth.enabled | quote }}
 {{- end }}

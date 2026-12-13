@@ -24,8 +24,24 @@ kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
   --from-file=APNS_KEY_P8="$HOME/keys/AuthKey_XXXXXXXXXX.p8" \
   --from-literal=APNS_KEY_ID=XXXXXXXXXX \
-  --from-literal=APNS_TEAM_ID=47F23TM75F
+  --from-literal=APNS_TEAM_ID=47F23TM75F \
+  --from-literal=SIWA_KEY_ID=XXXXXXXXXX \
+  --from-file=SIWA_KEY_P8="$HOME/keys/AuthKey_YYYYYYYYYY.p8"
 ```
+
+`SIWA_KEY_ID`, `SIWA_KEY_P8`은 Apple 로그인(탈퇴 시 토큰 철회)용 키라서 없어도 서버가 뜬다(`optional`).
+
+### 이미 만든 Secret에 키 추가
+`patch secret`은 base64를 직접 다뤄야 해서 쓰지 않는다. 기존 값을 유지한 채 키만 더하려면 `--dry-run`으로 YAML을 만들어 `apply`한다. 기존 Secret은 `kubectl get secret`에서 값을 꺼내지 않고, 추가할 키만 담은 Secret을 apply하면 같은 이름의 Secret에 해당 키만 병합된다.
+
+```sh
+kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
+  --from-literal=SIWA_KEY_ID=XXXXXXXXXX \
+  --from-file=SIWA_KEY_P8="$HOME/keys/AuthKey_YYYYYYYYYY.p8" \
+  --dry-run=client -o yaml | kubectl --context k6s-cluster apply -f -
+```
+
+Secret이 바뀌어도 실행 중인 파드는 환경변수를 다시 읽지 않는다. 적용 후 `kubectl -n nextick rollout restart deploy`로 재시작한다.
 
 `POSTGRES_PASSWORD`는 DB가 처음 만들어질 때만 적용된다. 나중에 Secret만 바꾸면 앱이 DB에 접속하지 못한다(바꾸려면 DB 안에서 `alter user`도 함께 한다).
 

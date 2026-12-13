@@ -24,6 +24,12 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
       sandboxHost: 'https://api.sandbox.push.apple.com',
       productionHost: 'https://api.push.apple.com',
     },
+    auth: {
+      termsVersion: '2026-12-06',
+      apple: { clientId: 'ai.breadlab.nextick', teamId: 'TESTTEAMID' },
+      googleClientId: 'test-google-client',
+      kakaoAppId: '1234',
+    },
     ...overrides,
   }
 }
