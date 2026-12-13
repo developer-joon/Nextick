@@ -17,6 +17,7 @@ import {
   InvalidRefreshTokenError,
   issueTokens,
   revokeRefreshToken,
+  revokeAllRefreshTokens,
   rotateRefreshToken,
 } from '../accounts/tokens.js'
 
@@ -202,6 +203,46 @@ export function registerAuthRoutes(
         ])
       }
       return reply.code(204).send()
+    },
+  )
+
+  // Apple 서버 알림. 같은 알림이 다시 와도 결과가 같아야 한다(없는 sub는 아무것도 하지 않음).
+  app.post<{ Body: { payload: string } }>(
+    '/v1/auth/apple/notifications',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['payload'],
+          additionalProperties: false,
+          properties: { payload: { type: 'string', minLength: 1, maxLength: 16384 } },
+        },
+      },
+    },
+    async (req, reply) => {
+      let event: { type: string; sub: string }
+      try {
+        event = await apple.verifyNotification(req.body.payload)
+      } catch (err) {
+        if (err instanceof InvalidCredentialError) return reply.code(400).send({ error: 'invalid_notification' })
+        const sent = sendProviderError(err, reply)
+        if (sent) return sent
+        throw err
+      }
+      // Apple이 문서의 account-delete 외에 account-deleted로도 보낸다.
+      if (event.type === 'account-delete' || event.type === 'account-deleted') {
+        await pool.query(
+          `delete from users where id in (select user_id from identities where provider = 'apple' and subject = $1)`,
+          [event.sub],
+        )
+      } else if (event.type === 'consent-revoked') {
+        const { rows } = await pool.query<{ user_id: string }>(
+          `select user_id from identities where provider = 'apple' and subject = $1`,
+          [event.sub],
+        )
+        for (const { user_id } of rows) await revokeAllRefreshTokens(pool, user_id)
+      }
+      return reply.send({})
     },
   )
 }

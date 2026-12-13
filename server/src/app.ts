@@ -30,7 +30,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const apple = deps.apple ?? createAppleClient(deps.config.auth.apple, providers.appleJwks)
   registerAuthRoutes(app, deps.pool, deps.config, providers, apple, auth)
   registerDeviceRoutes(app, deps.pool, auth)
-  registerMeRoutes(app, deps.pool, auth)
+  registerMeRoutes(app, deps.pool, auth, apple)
   registerCompletionRoutes(app, deps.pool, auth)
   if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, auth)
   return app
