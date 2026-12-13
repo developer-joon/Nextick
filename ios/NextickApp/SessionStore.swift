@@ -213,6 +213,22 @@ final class SessionStore {
         await pushToWatch(labels: nil)
     }
 
+    /// Reply for the watch's token request (see `WatchBridge`). Refreshes only if the phone still holds
+    /// the token the watch reports as rejected; never includes the refresh token.
+    func freshAccessTokenForWatch(stale: String) async -> [String: Any] {
+        guard isSignedIn else { return ["signedOut": true] }
+        do {
+            let fresh = try await authSession.refresh(after: stale)
+            await pushTokenIfChanged()
+            return ["accessToken": fresh]
+        } catch APIError.signedOut {
+            await clearLocal()
+            return ["signedOut": true]
+        } catch {
+            return [:]
+        }
+    }
+
     func complete(deliveryId: String, source: CompletionSource) async {
         await run {
             try await $0.complete(deliveryId: deliveryId, source: source, at: Date())

@@ -49,6 +49,16 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         if pendingSignOut { sendSignOut() } else if !accessToken.isEmpty { send() }
     }
 
+    /// The watch got 401 with `staleAccessToken` and asks for a fresh access token.
+    /// Replies `accessToken`, `signedOut`, or nothing (could not refresh right now). The refresh token stays here.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                 replyHandler: @escaping ([String: Any]) -> Void) {
+        guard let stale = message["staleAccessToken"] as? String else { return replyHandler([:]) }
+        Task { @MainActor in
+            replyHandler(await SessionStore.shared.freshAccessTokenForWatch(stale: stale))
+        }
+    }
+
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 }
