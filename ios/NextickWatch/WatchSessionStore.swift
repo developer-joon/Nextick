@@ -50,6 +50,8 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
             try await APIClient(baseURL: url, accessToken: accessToken)
                 .complete(deliveryId: deliveryId, source: .watch, at: Date())
             setResult(String(localized: "Watch에서 완료됨") + " " + Self.time())
+        } catch APIError.signedOut {
+            setResult(String(localized: "다시 로그인이 필요해요"))
         } catch {
             setResult(String(localized: "Watch 완료 실패") + ": \(error.localizedDescription)")
         }
@@ -59,7 +61,20 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
         Date().formatted(date: .omitted, time: .standard)
     }
 
+    private func clearSession() {
+        defaults.removeObject(forKey: "accessToken")
+        defaults.removeObject(forKey: "labels")
+        defaults.removeObject(forKey: "lastResult")
+        UNUserNotificationCenter.current().setNotificationCategories([])
+        DispatchQueue.main.async {
+            self.accessToken = ""
+            self.labels = []
+            self.lastResult = ""
+        }
+    }
+
     private func apply(_ context: [String: Any]) {
+        if context["signedOut"] as? Bool == true { return clearSession() }
         guard let serverURL = context["serverURL"] as? String,
               let accessToken = context["accessToken"] as? String else { return }
         let rows = context["labels"] as? [[String: String]] ?? []

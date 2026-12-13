@@ -12,11 +12,11 @@ struct NextickApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DevSettingsView(store: store)
+            RootView(store: store)
                 .onOpenURL { _ = ProviderSignIn.handleOpenURL($0) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { Task { await store.syncCategories() } }
+            if phase == .active { Task { await store.appBecameActive() } }
         }
     }
 }
