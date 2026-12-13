@@ -1,5 +1,8 @@
+import http from 'node:http'
 import http2 from 'node:http2'
 import type { AddressInfo } from 'node:net'
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose'
+import type { JWTPayload, JWTVerifyGetKey } from 'jose'
 import pg from 'pg'
 import type { Config } from '../src/config.js'
 import { createPool } from '../src/db.js'
@@ -87,4 +90,43 @@ export async function startFakeApns(
   })
   const port = await listen()
   return { url: `http://127.0.0.1:${port}`, requests, close }
+}
+
+// RS256 키 한 쌍으로 만든 가짜 JWKS. sign()은 claims 그대로(iss·aud 포함) 서명한다.
+export async function fakeJwks(): Promise<{
+  jwks: JWTVerifyGetKey
+  sign(claims: JWTPayload, opts?: { expiresIn?: string }): Promise<string>
+}> {
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const jwk = { ...(await exportJWK(publicKey)), kid: 'test-kid', alg: 'RS256', use: 'sig' }
+  return {
+    jwks: createLocalJWKSet({ keys: [jwk] }),
+    sign: (claims, opts = {}) =>
+      new SignJWT(claims)
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-kid' })
+        .setIssuedAt()
+        .setExpirationTime(opts.expiresIn ?? '5m')
+        .sign(privateKey),
+  }
+}
+
+// GET 요청의 authorization 헤더를 handler에 넘기고 그 응답을 돌려주는 가짜 카카오 API 서버.
+export async function startFakeKakao(
+  handler: (authorization: string) => { status: number; body?: unknown },
+): Promise<{ url: string; close(): Promise<void> }> {
+  const server = http.createServer((req, res) => {
+    const { status, body } = handler(req.headers.authorization ?? '')
+    res.writeHead(status, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(body ?? {}))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = (server.address() as AddressInfo).port
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve())
+        server.closeAllConnections()
+      }),
+  }
 }
