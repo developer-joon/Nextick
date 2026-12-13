@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import type { AppleClient } from '../src/accounts/apple.js'
-import { InvalidCredentialError } from '../src/accounts/providers.js'
+import { InvalidCredentialError, ProviderUnavailableError } from '../src/accounts/providers.js'
 import { issueTokens } from '../src/accounts/tokens.js'
 import { createTestUser, resetDb, testConfig, testPool } from './helpers.js'
 
@@ -165,6 +165,28 @@ describe('DELETE /v1/me', () => {
     const res = await app.inject({ method: 'DELETE', url: '/v1/me', headers: u.auth })
     expect(res.statusCode).toBe(204)
     expect(await count('users', u.userId)).toBe(0)
+  })
+
+  it('revoke 실패는 상태만 apple_revoke_failed로 기록한다', async () => {
+    const { app } = setup({
+      revoke: async () => {
+        throw new ProviderUnavailableError('apple revoke status 500', 500)
+      },
+    })
+    const logged = vi.spyOn(app.log, 'error').mockImplementation(() => {})
+    try {
+      const u = await createTestUser(pool)
+      await pool.query(
+        `insert into identities (provider, subject, user_id, apple_refresh_token) values ('apple', 'a1', $1, 'rt-1')`,
+        [u.userId],
+      )
+      await app.inject({ method: 'DELETE', url: '/v1/me', headers: u.auth })
+      expect(logged.mock.calls).toEqual([
+        [{ event: 'apple_revoke_failed', userId: u.userId, error: 'ProviderUnavailableError', status: 500 }],
+      ])
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('탈퇴 직후 같은 액세스 토큰은 401', async () => {

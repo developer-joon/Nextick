@@ -3,7 +3,7 @@ import type pg from 'pg'
 import type { Config } from '../config.js'
 import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
-import type { AppleClient } from '../accounts/apple.js'
+import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
 import { insertUserWithNickname } from '../accounts/nickname.js'
 import {
   InvalidCredentialError,
@@ -109,8 +109,9 @@ export function registerAuthRoutes(
                 'update identities set apple_refresh_token = $3 where provider = $1 and subject = $2',
                 [provider, subject, refreshToken],
               )
-            } catch {
-              /* 다음 로그인에서 다시 시도 */
+            } catch (err) {
+              // 다음 로그인에서 다시 시도
+              app.log.error(appleFailureLog('apple_exchange_failed', err))
             }
           }
           return await signedIn(existing, false)
@@ -125,7 +126,12 @@ export function registerAuthRoutes(
         if (provider === 'apple') {
           if (!authorizationCode) return reply.code(400).send({ error: 'authorization_code_required' })
           // 계정을 만들기 전에 교환한다. 실패하면 만들지 않는다.
-          appleRefreshToken = (await apple.exchangeCode(authorizationCode)).refreshToken
+          try {
+            appleRefreshToken = (await apple.exchangeCode(authorizationCode)).refreshToken
+          } catch (err) {
+            app.log.error(appleFailureLog('apple_exchange_failed', err))
+            throw err
+          }
         }
 
         try {

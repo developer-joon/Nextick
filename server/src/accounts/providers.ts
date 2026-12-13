@@ -6,7 +6,14 @@ export type Provider = 'apple' | 'google' | 'kakao'
 
 export class InvalidCredentialError extends Error {}
 export class ProviderDisabledError extends Error {}
-export class ProviderUnavailableError extends Error {} // 네트워크·5xx
+// 네트워크·5xx. status는 공급자가 응답한 HTTP 상태(응답이 없었으면 없음).
+export class ProviderUnavailableError extends Error {
+  readonly status?: number
+  constructor(message?: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 
 export type ProviderEndpoints = {
   appleJwks: JWTVerifyGetKey

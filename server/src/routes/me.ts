@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
-import type { AppleClient } from '../accounts/apple.js'
+import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
 import { normalizeNickname } from '../accounts/nickname.js'
 import { categoryIdFor } from '../push/category.js'
 
@@ -63,8 +63,8 @@ export function registerMeRoutes(
     for (const { apple_refresh_token } of rows) {
       try {
         await apple.revoke(apple_refresh_token)
-      } catch {
-        app.log.error({ event: 'apple_revoke_failed', userId: req.userId })
+      } catch (err) {
+        app.log.error({ ...appleFailureLog('apple_revoke_failed', err), userId: req.userId })
       }
     }
     return reply.code(204).send()

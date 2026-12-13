@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import type { AppleClient } from '../src/accounts/apple.js'
@@ -171,6 +171,30 @@ describe('POST /v1/auth/login', () => {
     expect(r.statusCode).toBe(502)
     expect(r.json()).toEqual({ error: 'provider_unavailable' })
     expect(await userCount()).toBe(0)
+  })
+
+  it('코드 교환 실패는 상태·오류 종류만 apple_exchange_failed로 기록한다(신규·기존 계정 모두)', async () => {
+    let fail = false
+    const { app, login, appleToken } = await setup({
+      exchange: async (code) => {
+        if (fail) throw new ProviderUnavailableError('apple status 503', 503)
+        return { refreshToken: `apple-rt-${code}` }
+      },
+    })
+    const logged = vi.spyOn(app.log, 'error').mockImplementation(() => {})
+    try {
+      await login({ provider: 'apple', credential: await appleToken('a1'), authorizationCode: 'c1', consent })
+      await pool.query("update identities set apple_refresh_token = null where subject = 'a1'")
+      fail = true
+      await login({ provider: 'apple', credential: await appleToken('a1'), authorizationCode: 'secret-code' })
+      await login({ provider: 'apple', credential: await appleToken('a2'), authorizationCode: 'secret-code', consent })
+      expect(logged.mock.calls).toEqual([
+        [{ event: 'apple_exchange_failed', error: 'ProviderUnavailableError', status: 503 }],
+        [{ event: 'apple_exchange_failed', error: 'ProviderUnavailableError', status: 503 }],
+      ])
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('기존 Apple 계정에 저장된 토큰이 없으면 코드를 교환해 저장하고, 교환이 실패해도 로그인은 성공한다', async () => {

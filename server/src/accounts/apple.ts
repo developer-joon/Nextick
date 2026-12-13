@@ -13,6 +13,15 @@ export type AppleClient = {
 
 type AppleConfig = Config['auth']['apple']
 
+// Apple 호출 실패 로그 필드. 토큰·코드·오류 메시지는 넣지 않고 오류 종류와 HTTP 상태만 남긴다.
+export function appleFailureLog(event: string, err: unknown): { event: string; error: string; status?: number } {
+  return {
+    event,
+    error: err instanceof Error ? err.constructor.name : typeof err,
+    status: err instanceof ProviderUnavailableError ? err.status : undefined,
+  }
+}
+
 export async function appleClientSecret(apple: Required<AppleConfig>, now: Date): Promise<string> {
   const key = await importPKCS8(apple.keyP8, 'ES256')
   const iat = Math.floor(now.getTime() / 1000)
@@ -54,7 +63,7 @@ export function createAppleClient(apple: AppleConfig, jwks: JWTVerifyGetKey, bas
         grant_type: 'authorization_code',
       })
       if (res.status === 400) throw new InvalidCredentialError('apple rejected code')
-      if (!res.ok) throw new ProviderUnavailableError(`apple status ${res.status}`)
+      if (!res.ok) throw new ProviderUnavailableError(`apple status ${res.status}`, res.status)
       const body = (await res.json().catch(() => null)) as { refresh_token?: string } | null
       if (!body?.refresh_token) throw new ProviderUnavailableError('apple response without refresh_token')
       return { refreshToken: body.refresh_token }
@@ -67,7 +76,7 @@ export function createAppleClient(apple: AppleConfig, jwks: JWTVerifyGetKey, bas
         token: refreshToken,
         token_type_hint: 'refresh_token',
       })
-      if (res.status !== 200) throw new ProviderUnavailableError(`apple revoke status ${res.status}`)
+      if (res.status !== 200) throw new ProviderUnavailableError(`apple revoke status ${res.status}`, res.status)
     },
 
     async verifyNotification(payload) {
@@ -76,7 +85,8 @@ export function createAppleClient(apple: AppleConfig, jwks: JWTVerifyGetKey, bas
           issuer: APPLE_ISSUER,
           audience: apple.clientId,
         })
-        const events = JSON.parse(String(claims.events)) as { type?: unknown; sub?: unknown }
+        const events = JSON.parse(String(claims.events)) as { type?: unknown; sub?: unknown } | null
+        if (typeof events !== 'object' || events === null) throw new InvalidCredentialError('malformed events')
         if (typeof events.type !== 'string' || typeof events.sub !== 'string') {
           throw new InvalidCredentialError('malformed events')
         }

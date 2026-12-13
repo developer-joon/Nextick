@@ -70,7 +70,7 @@ describe('apple client', () => {
     const srv = await fakeApple(500)
     const { jwks } = await fakeJwks()
     const client = createAppleClient(await fullConfig(), jwks, srv.url)
-    await expect(client.exchangeCode('c')).rejects.toBeInstanceOf(ProviderUnavailableError)
+    await expect(client.exchangeCode('c')).rejects.toMatchObject({ constructor: ProviderUnavailableError, status: 500 })
   })
 
   it('revoke는 token_type_hint=refresh_token으로 보낸다', async () => {
@@ -88,7 +88,7 @@ describe('apple client', () => {
     const srv = await fakeApple(500)
     const { jwks } = await fakeJwks()
     const client = createAppleClient(await fullConfig(), jwks, srv.url)
-    await expect(client.revoke('r1')).rejects.toBeInstanceOf(ProviderUnavailableError)
+    await expect(client.revoke('r1')).rejects.toMatchObject({ constructor: ProviderUnavailableError, status: 500 })
   })
 
   it('키가 없으면 exchangeCode가 ProviderDisabledError', async () => {
@@ -111,5 +111,14 @@ describe('apple client', () => {
     const events = JSON.stringify({ type: 'account-delete', sub: 'a1' })
     const jws = await sign({ iss: 'https://appleid.apple.com', aud: 'other', events })
     await expect(client.verifyNotification(jws)).rejects.toBeInstanceOf(InvalidCredentialError)
+  })
+
+  it('verifyNotification은 events가 객체가 아니면(null·숫자) InvalidCredentialError', async () => {
+    const { jwks, sign } = await fakeJwks()
+    const client = createAppleClient(base, jwks)
+    for (const events of ['null', '5']) {
+      const jws = await sign({ iss: 'https://appleid.apple.com', aud: base.clientId, events })
+      await expect(client.verifyNotification(jws)).rejects.toBeInstanceOf(InvalidCredentialError)
+    }
   })
 })
