@@ -9,6 +9,8 @@ Apple Developer에서 APNs 키(.p8)를 확인한다. 필요한 값은 Key ID, Te
 .p8은 **저장소 밖**(예: `~/keys/AuthKey_XXXXXXXXXX.p8`)에 두고 절대 커밋하지 않는다. 서버는 파일 경로가 아니라 파일 **내용**을 `APNS_KEY_P8`로 받는다.
 
 ### 2. 서버 (터미널 2개: API, 워커)
+> k6s에 배포한 서버(`https://nextick.k6s.app`)를 쓰려면 이 단계 대신 `docs/runbooks/deploy-k8s.md`대로 배포하고 개발용 로그인을 켠 뒤, 앱의 서버 주소에 그 주소를 넣는다. 이때 DB 조회는 `kubectl ... exec nextick-postgres-0 -- psql`로 한다.
+
 저장소 루트에서 DB를 띄우고 기기 확인용 DB `nextick_dev`를 만든다(Postgres 17, 포트 54329, 사용자/비밀번호 `nextick`). `nextick_test`는 `npm test`가 매번 지우므로 쓰지 않는다.
 
 ```sh

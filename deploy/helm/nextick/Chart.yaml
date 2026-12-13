@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nextick
+description: Nextick 서버(API, 푸시 워커, PostgreSQL, 백업)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

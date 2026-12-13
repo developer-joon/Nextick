@@ -1,0 +1,40 @@
+{{- define "nextick.labels" -}}
+app.kubernetes.io/part-of: nextick
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+{{- end }}
+
+{{- define "nextick.image" -}}
+{{ .Values.image.repository }}:{{ required "image.tag를 지정하세요 (배포할 커밋 SHA)" .Values.image.tag }}
+{{- end }}
+
+{{- define "nextick.postgresHost" -}}
+{{ .Release.Name }}-postgres
+{{- end }}
+
+{{/* API·워커·마이그레이션이 함께 쓰는 환경변수 */}}
+{{- define "nextick.appEnv" -}}
+- name: POSTGRES_PASSWORD
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: POSTGRES_PASSWORD } }
+- name: DATABASE_URL
+  value: postgres://{{ .Values.postgres.user }}:$(POSTGRES_PASSWORD)@{{ include "nextick.postgresHost" . }}:5432/{{ .Values.postgres.database }}
+- name: JWT_SECRET
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: JWT_SECRET } }
+- name: APNS_KEY_P8
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: APNS_KEY_P8 } }
+- name: APNS_KEY_ID
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: APNS_KEY_ID } }
+- name: APNS_TEAM_ID
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: APNS_TEAM_ID } }
+- name: APNS_TOPIC
+  value: {{ .Values.apns.topic | quote }}
+- name: DEV_AUTH_ENABLED
+  value: {{ .Values.devAuth.enabled | quote }}
+{{- end }}
+
+{{- define "nextick.appSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+runAsNonRoot: true
+capabilities: { drop: [ALL] }
+{{- end }}
