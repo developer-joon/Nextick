@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
-import { issueAccessToken } from '../auth.js'
 import { withTx } from '../db.js'
 
 type TestRoutineBody = {
@@ -15,15 +14,8 @@ type TestRoutineBody = {
 export function registerDevRoutes(
   app: FastifyInstance,
   pool: pg.Pool,
-  jwtSecret: string,
   auth: AuthHook,
 ): void {
-  app.post('/v1/dev/session', async (_req, reply) => {
-    const { rows } = await pool.query<{ id: string }>('insert into users default values returning id')
-    const userId = rows[0]!.id
-    return reply.code(201).send({ accessToken: await issueAccessToken(userId, jwtSecret), userId })
-  })
-
   app.post<{ Body: TestRoutineBody }>(
     '/v1/dev/test-routines',
     {

@@ -121,9 +121,12 @@ describe('dev flow', () => {
     expect(r.statusCode).toBe(401)
   })
 
+  it('/v1/dev/session은 devAuth가 켜져 있어도 404', async () => {
+    expect((await app().inject({ method: 'POST', url: '/v1/dev/session' })).statusCode).toBe(404)
+  })
+
   it('devAuthEnabled=false면 dev 라우트는 404', async () => {
     const a = buildApp({ config: testConfig({ devAuthEnabled: false }), pool })
-    expect((await a.inject({ method: 'POST', url: '/v1/dev/session' })).statusCode).toBe(404)
     expect((await a.inject({ method: 'POST', url: '/v1/dev/test-routines', payload: {} })).statusCode).toBe(404)
   })
 
