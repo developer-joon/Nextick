@@ -130,9 +130,13 @@ final class SessionStore {
 
     func logout() async {
         let provider = me?.provider
-        // Read the refresh token at call time: a 401 inside the call may rotate it.
-        if let refreshToken = await authSession.tokens?.refreshToken {
-            try? await call { try await $0.logout(refreshToken: refreshToken, apnsToken: self.apnsToken) }
+        if let sent = await authSession.tokens?.refreshToken {
+            try? await call { try await $0.logout(refreshToken: sent, apnsToken: self.apnsToken) }
+            // A 401 inside the call refreshes and retries the same body, which revokes the old
+            // (already rotated) token. If that happened, revoke the current one too.
+            if let current = await authSession.tokens?.refreshToken, current != sent {
+                try? await call { try await $0.logout(refreshToken: current, apnsToken: self.apnsToken) }
+            }
         }
         if let provider { await ProviderSignIn.signOut(provider) }
         await clearLocal()
