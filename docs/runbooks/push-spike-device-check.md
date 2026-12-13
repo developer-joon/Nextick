@@ -49,11 +49,10 @@ Mac의 LAN IP: `ipconfig getifaddr en0` (Wi-Fi가 아니면 `en1` 등 시도). A
 4. iPhone과 Mac은 같은 Wi-Fi여야 한다. Debug 빌드는 로컬 네트워크 http를 허용한다.
 
 ### 4. 앱 첫 설정 (순서 중요)
-"Nextick 검증" 화면에서 위에서 아래로:
-1. **서버 주소** 칸에 `http://<Mac IP>:8080` 입력
-2. **로그인**: 앱의 로그인 화면에서 Apple, 카카오, Google 중 하나로 로그인한다(처음이면 약관 화면에서 동의). 로그인 뒤 이 검증 화면에 "세션 있음"이 표시된다. 로그인 확인은 `docs/runbooks/login-device-check.md`
-3. **알림 허용** 탭 → 시스템 팝업에서 허용 → 마지막 결과 `device registered (sandbox)`
-4. **테스트 루틴** 섹션: 버튼 문구(기본 `외웠어요`) 확인 후 **테스트 루틴 만들기**
+로그인한 뒤 "검증" 탭("Nextick 검증" 화면)에서 위에서 아래로. 서버 주소 칸은 기본값(k6s)을 그대로 둔다:
+1. **로그인**: 앱의 로그인 화면에서 Apple, 카카오, Google 중 하나로 로그인한다(처음이면 약관 화면에서 동의). 홈/내 정보 탭이 보이면 성공이다. 로그인은 `Info.plist`의 `APIBaseURL`(`API_BASE_URL`, 기본 `https://nextick.k6s.app`)로 가므로 k6s 서버 기준이다. 로컬 서버(2단계)로 확인하려면 로그인 세션이 k6s 것이라 그대로는 인증되지 않으니 k6s 서버로 진행한다. 로그인 확인은 `docs/runbooks/login-device-check.md`
+2. **알림 허용** 탭 → 시스템 팝업에서 허용 → 마지막 결과 `device registered (sandbox)`
+3. **테스트 루틴** 섹션: 버튼 문구(기본 `외웠어요`) 확인 후 **테스트 루틴 만들기**
 
 테스트 루틴은 알림 3건(본문 1단계/2단계/3단계)을 만든다. 1건째는 만든 시각 +60초, 이후 60초 간격이다. 워커 주기가 60초라 실제 도착은 약 1~2분 걸린다. 마지막 결과에 `routine created (3 deliveries)`가 나오면 성공이다.
 

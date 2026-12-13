@@ -12,7 +12,7 @@ iPhone 실기기로 Apple, 카카오, Google 로그인과 가입 동의, 닉네�
 |---|---|---|---|
 | Sign in with Apple 키(.p8) | Apple Developer > Keys, Sign in with Apple 켜기, Primary App ID `ai.breadlab.nextick` | Key ID, .p8 파일(저장소 밖) | k6s Secret `SIWA_KEY_ID`, `SIWA_KEY_P8` |
 | Apple 서버 알림 URL | Apple Developer > Identifiers > `ai.breadlab.nextick` > Sign in with Apple > Server to Server Notification Endpoint | `https://nextick.k6s.app/v1/auth/apple/notifications` 입력 | Apple Developer 화면 |
-| 카카오 앱 | Kakao Developers 앱 등록, iOS 플랫폼에 번들 ID `ai.breadlab.nextick`, 카카오 로그인 켜기, 동의 항목은 닉네임만 | 네이티브 앱 키 | Helm `auth.kakaoAppId`, Xcode `KAKAO_NATIVE_APP_KEY` |
+| 카카오 앱 | Kakao Developers 앱 등록, iOS 플랫폼에 번들 ID `ai.breadlab.nextick`, 카카오 로그인 켜기. 기본 동의 항목(닉네임) 외에 추가 동의 항목은 요청하지 않는다(서버는 아무것도 더 저장하지 않는다) | 앱 ID(숫자), 네이티브 앱 키 | 앱 ID는 Helm `auth.kakaoAppId`, 네이티브 앱 키는 Xcode `KAKAO_NATIVE_APP_KEY` |
 | Google OAuth 클라이언트 | Google Cloud Console > OAuth 클라이언트 ID(iOS), 번들 ID `ai.breadlab.nextick` | 클라이언트 ID, 반전 클라이언트 ID(`com.googleusercontent.apps.…`) | Helm `auth.googleClientId`, Xcode `GOOGLE_CLIENT_ID`, `GOOGLE_REVERSED_CLIENT_ID` |
 
 Google은 출시 전에 OAuth 앱을 프로덕션으로 게시한다. 테스트 상태에서는 테스트 사용자로 등록된 계정만 로그인된다.
@@ -29,10 +29,10 @@ kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
   --dry-run=client -o yaml | kubectl --context k6s-cluster apply -f -
 ```
 
-카카오·Google 값은 비밀이 아니라 Helm 값이다. 배포할 때 넘긴다. 푸시 확인용 개발용 로그인(`devAuth`)은 이 확인 동안 켜 둔다.
+카카오·Google 값은 비밀이 아니라 Helm 값이다. `auth.kakaoAppId`에는 네이티브 앱 키가 아니라 카카오 **앱 ID(숫자)**를 넣는다(서버가 토큰 정보의 `app_id`와 비교한다). 숫자가 숫자로 해석되지 않도록 `--set-string`을 쓴다. 배포할 때 넘긴다. 푸시 확인용 개발용 로그인(`devAuth`)은 이 확인 동안 켜 둔다.
 
 ```sh
-deploy/deploy.sh --set auth.googleClientId=<Google 클라이언트 ID> --set auth.kakaoAppId=<카카오 네이티브 앱 키> --set devAuth.enabled=true
+deploy/deploy.sh --set auth.googleClientId=<Google 클라이언트 ID> --set-string auth.kakaoAppId=<카카오 앱 ID> --set devAuth.enabled=true
 curl -s https://nextick.k6s.app/readyz   # {"status":"ok"}
 ```
 
@@ -80,12 +80,12 @@ ndb "select left(delivery_id::text,8) delivery, source, completed_at from comple
 ### 항목별 메모
 - **1**: 로그인 직후 `users`와 `identities`를 조회한다.
 - **2**: 로그아웃하면 앱이 현재 리프레시 토큰을 폐기한다. `refresh_tokens.revoked_at`이 채워졌는지 본다.
-- **5**: 액세스 토큰은 1시간 뒤 만료된다. 앱을 1시간 이상 둔 뒤 테스트 루틴 알림의 버튼을 누르면 앱이 리프레시를 한 번 보내고 완료가 기록된다. `completions`에 1건이 있고 로그아웃되지 않아야 한다.
+- **5**: 액세스 토큰은 1시간 뒤 만료된다. 먼저 "검증" 탭에서 알림 허용 → 테스트 루틴 만들기를 한다(`devAuth` 켜짐 필요). 앱을 1시간 이상 둔 뒤 그 알림의 버튼을 누르면 앱이 리프레시를 한 번 보내고 완료가 기록된다. `completions`에 1건이 있고 로그아웃되지 않아야 한다.
 - **6**: 탈퇴하면 서버가 운영 DB에서 사용자를 즉시 지우고 Sign in with Apple 토큰을 철회한다. 탈퇴 전에 `ndb` 첫 쿼리로 user id 앞 8자를 적어 두고, 탈퇴 뒤 `users`·`identities`·`refresh_tokens`에 그 값이 없는지 본다. 워커 로그는 `kubectl --context k6s-cluster -n nextick logs deploy/nextick-worker --since=10m`.
 - **7**: 탈퇴 직후 같은 계정으로 로그인하면 새 계정이므로 닉네임이 새로 생성되고 약관 화면이 다시 나온다.
 
 ## 확인 뒤
-확인이 끝나면 `deploy/deploy.sh --set auth.googleClientId=<...> --set auth.kakaoAppId=<...>`로 `devAuth`를 끈다(옵션을 빼면 꺼진다).
+확인이 끝나면 `deploy/deploy.sh --set auth.googleClientId=<...> --set-string auth.kakaoAppId=<카카오 앱 ID>`로 `devAuth`를 끈다(옵션을 빼면 꺼진다).
 
 ## 결과 기록
 실행일: / 기기: / iOS:
