@@ -1,6 +1,6 @@
 # k6s 클러스터 배포 런북
 
-Nextick 서버를 k6s 클러스터(`k6s-cluster` 컨텍스트)에 Helm으로 배포한다. 차트는 `deploy/helm/nextick/`.
+Nextick 서버를 로컬 Mac에서 k6s 클러스터(`k6s-cluster` 컨텍스트)의 `nextick` 네임스페이스에 Helm으로 바로 배포한다. 차트는 `deploy/helm/nextick/`, 배포 스크립트는 `deploy/deploy.sh`.
 
 ## 구성
 
@@ -12,15 +12,9 @@ Nextick 서버를 k6s 클러스터(`k6s-cluster` 컨텍스트)에 Helm으로 배
 | `nextick-backup` CronJob | 매일 04:00(KST) `pg_dump`, 30일치 보관. 백업 PVC는 `helm uninstall` 해도 남는다 |
 | `nextick-api` Ingress | `https://nextick.k6s.app` (Cilium, `*.k6s.app` 와일드카드 인증서) |
 
-이미지는 `server/` 변경이 master에 들어갈 때마다 GitHub Actions(`.github/workflows/server-image.yml`)가 `ghcr.io/developer-joon/nextick-server:<커밋 SHA>`로 올린다.
+이미지는 스크립트가 로컬에서 `linux/amd64`로 빌드해 Docker Hub 공개 저장소 `docker.io/joonwoo/nextick-server:<커밋 SHA 12자리>`에 올린다. 공개 저장소라 pull secret이 없다(이미지에 비밀값은 없다).
 
-## 처음 한 번
-
-### 1. 이미지 공개로 바꾸기
-첫 이미지가 올라간 뒤 GitHub → 프로필 → Packages → `nextick-server` → Package settings → Change visibility → **Public**.
-저장소가 이미 공개이고 이미지에 비밀값이 없으므로 공개로 두고 pull secret을 쓰지 않는다.
-
-### 2. 네임스페이스와 Secret
+## 처음 한 번: 네임스페이스와 Secret
 .p8 파일은 저장소 밖에 둔다. 비밀번호는 URL에 들어가므로 영숫자(hex)로 만든다.
 
 ```sh
@@ -37,23 +31,23 @@ kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
 
 ## 배포 / 업데이트
 
-저장소 루트에서 실행한다. 태그는 Actions가 이미지를 다 올린 커밋이어야 한다(Actions 탭에서 `server-image` 성공 확인).
+`server/` 변경은 먼저 커밋한다(커밋 안 된 변경이 있으면 스크립트가 멈춘다). 저장소 어디서든:
 
 ```sh
-git fetch origin
-helm --kube-context k6s-cluster upgrade --install nextick deploy/helm/nextick \
-  -n nextick --set image.tag="$(git rev-parse origin/master)"
-kubectl --context k6s-cluster -n nextick rollout status deploy/nextick-api
+deploy/deploy.sh
 curl -s https://nextick.k6s.app/readyz   # {"status":"ok"}
 ```
 
-실기기 확인 동안만 개발용 로그인을 켠다. 공개 주소이므로 확인이 끝나면 반드시 끈다.
+스크립트가 하는 일:
+1. 같은 커밋 이미지가 없을 때만 빌드·푸시한다.
+2. `helm upgrade --install`로 배포하고 준비될 때까지 기다린다. 실패하면 직전 성공 상태로 되돌린다.
+3. 찌꺼기를 남기지 않는다: Helm 릴리스 기록 3개, 옛 ReplicaSet 2개까지만 남기고, 끝난 백업 Job은 하루 뒤 지운다. 로컬 Docker의 옛 Nextick 이미지와 이름 없는 이미지도 지운다. 노드의 옛 이미지는 kubelet이 디스크 사용량에 따라 알아서 지운다.
+
+실기기 확인 동안만 개발용 로그인을 켠다. 공개 주소이므로 확인이 끝나면 옵션 없이 다시 실행해 끈다(옵션을 빼면 기본값 false로 돌아간다).
 
 ```sh
-# 켜기
-helm --kube-context k6s-cluster upgrade nextick deploy/helm/nextick -n nextick --reuse-values --set devAuth.enabled=true
-# 끄기
-helm --kube-context k6s-cluster upgrade nextick deploy/helm/nextick -n nextick --reuse-values --set devAuth.enabled=false
+deploy/deploy.sh --set devAuth.enabled=true   # 켜기
+deploy/deploy.sh                              # 끄기
 ```
 
 ## 자주 쓰는 명령

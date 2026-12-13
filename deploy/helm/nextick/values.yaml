@@ -1,7 +1,6 @@
-# 서버 이미지. GitHub Actions(.github/workflows/server-image.yml)가 master 커밋마다 올린다.
-# tag는 배포할 커밋의 전체 SHA를 넣는다: --set image.tag=$(git rev-parse origin/master)
+# 서버 이미지(Docker Hub 공개 저장소). deploy/deploy.sh가 빌드·푸시하고 tag에 커밋 SHA(12자리)를 넣는다.
 image:
-  repository: ghcr.io/developer-joon/nextick-server
+  repository: docker.io/joonwoo/nextick-server
   tag: ""
   pullPolicy: IfNotPresent
 

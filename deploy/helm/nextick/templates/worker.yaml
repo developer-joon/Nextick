@@ -2,10 +2,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-worker
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "nextick.labels" . | nindent 4 }}
     app.kubernetes.io/component: worker
 spec:
+  revisionHistoryLimit: 2
   replicas: {{ .Values.worker.replicas }}
   selector:
     matchLabels:
