@@ -109,6 +109,21 @@ final class AuthSessionTests: XCTestCase {
         XCTAssertNil(t)
     }
 
+    func testNetworkErrorDuringRefreshKeepsTokens() async throws {
+        let original = Tokens(accessToken: "old", refreshToken: "r1")
+        let store = MemStore(original)
+        let auth = AuthSession(store: store) { _ in throw URLError(.notConnectedToInternet) }
+        StubProtocol.handler = { _ in (401, Data()) }
+        do { _ = try await client(auth).me(); XCTFail("expected throw") }
+        catch {
+            XCTAssertNotEqual(error as? APIError, .signedOut)
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
+        }
+        XCTAssertEqual(store.load(), original)
+        let t = await auth.tokens
+        XCTAssertEqual(t, original)
+    }
+
     func testErrorCodeFromBody() async throws {
         let auth = AuthSession(store: MemStore(Tokens(accessToken: "a", refreshToken: "r"))) { _ in throw APIError.signedOut }
         StubProtocol.handler = { _ in (409, Data(#"{"error":"nickname_taken"}"#.utf8)) }

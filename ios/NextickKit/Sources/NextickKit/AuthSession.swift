@@ -43,9 +43,15 @@ public actor AuthSession {
             let fresh = try await refresher(refreshToken)
             set(fresh)
             return fresh.accessToken
-        } catch {
-            set(nil)
-            throw APIError.signedOut
+        } catch let error as APIError {
+            // Only a server rejection of the refresh token ends the session.
+            switch error {
+            case .http(status: 401, _), .signedOut:
+                set(nil)
+                throw APIError.signedOut
+            default:
+                throw error
+            }
         }
     }
 }
