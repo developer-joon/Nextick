@@ -1,25 +1,70 @@
 import Foundation
 
 public enum APIError: Error, Equatable {
-    case http(status: Int)
+    case http(status: Int, code: String?)
     case invalidResponse
+    case signedOut
 }
 
 public final class APIClient: @unchecked Sendable {
     private let baseURL: URL
-    private let accessToken: String?
+    private let auth: AuthSession?
     private let session: URLSession
 
-    public init(baseURL: URL, accessToken: String?, session: URLSession = .shared) {
+    public init(baseURL: URL, auth: AuthSession?, session: URLSession = .shared) {
         self.baseURL = baseURL
-        self.accessToken = accessToken
+        self.auth = auth
         self.session = session
     }
 
-    public func createDevSession() async throws -> (accessToken: String, userId: String) {
-        struct Res: Decodable { let accessToken: String; let userId: String }
-        let res: Res = try await decode(send("POST", "/v1/dev/session", body: [String: String](), auth: false))
-        return (res.accessToken, res.userId)
+    /// For the watch: no refresh, so a 401 means signed out.
+    public convenience init(baseURL: URL, accessToken: String?, session: URLSession = .shared) {
+        let initial = accessToken.map { Tokens(accessToken: $0, refreshToken: "") }
+        let auth = AuthSession(store: FixedTokenStore(initial)) { _ in throw APIError.signedOut }
+        self.init(baseURL: baseURL, auth: auth, session: session)
+    }
+
+    public func login(provider: AuthProvider, credential: String, authorizationCode: String?,
+                      consent: Consent?) async throws -> LoginResult {
+        struct Body: Encodable {
+            let provider: AuthProvider, credential: String, authorizationCode: String?, consent: Consent?
+        }
+        struct Res: Decodable {
+            struct User: Decodable { let id: String; let nickname: String? }
+            let status: String
+            let isNew: Bool?
+            let accessToken: String?, refreshToken: String?
+            let user: User?
+            let termsVersion: String?
+        }
+        let res: Res = try await decode(send("POST", "/v1/auth/login", auth: false,
+            body: Body(provider: provider, credential: credential, authorizationCode: authorizationCode, consent: consent)))
+        if res.status == "signup_required", let v = res.termsVersion { return .signupRequired(termsVersion: v) }
+        guard res.status == "signed_in", let a = res.accessToken, let r = res.refreshToken, let u = res.user
+        else { throw APIError.invalidResponse }
+        return .signedIn(Tokens(accessToken: a, refreshToken: r),
+                         Me(id: u.id, nickname: u.nickname, provider: provider), isNew: res.isNew ?? false)
+    }
+
+    public func refresh(refreshToken: String) async throws -> Tokens {
+        try await decode(send("POST", "/v1/auth/refresh", auth: false, body: ["refreshToken": refreshToken]))
+    }
+
+    public func logout(refreshToken: String, apnsToken: String?) async throws {
+        struct Body: Encodable { let refreshToken: String, apnsToken: String? }
+        _ = try await send("POST", "/v1/auth/logout", body: Body(refreshToken: refreshToken, apnsToken: apnsToken))
+    }
+
+    public func me() async throws -> Me {
+        try await decode(send("GET", "/v1/me", body: Optional<String>.none))
+    }
+
+    public func updateNickname(_ nickname: String) async throws -> Me {
+        try await decode(send("PATCH", "/v1/me", body: ["nickname": nickname]))
+    }
+
+    public func deleteAccount() async throws {
+        _ = try await send("DELETE", "/v1/me", body: Optional<String>.none)
     }
 
     public func registerDevice(apnsToken: String, environment: String) async throws {
@@ -59,17 +104,44 @@ public final class APIClient: @unchecked Sendable {
     }
 
     @discardableResult
-    private func send<B: Encodable>(_ method: String, _ path: String, body: B?, auth: Bool = true) async throws -> Data {
+    private func send<B: Encodable>(_ method: String, _ path: String, auth useAuth: Bool = true, body: B?) async throws -> Data {
+        let token = useAuth ? await auth?.accessToken() : nil
+        let (data, status) = try await perform(method, path, token: token, body: body)
+        if status == 401, useAuth, let auth {
+            let fresh = try await auth.refresh(after: token ?? "")
+            let (retryData, retryStatus) = try await perform(method, path, token: fresh, body: body)
+            if retryStatus == 401 { throw APIError.signedOut }
+            return try check(retryData, retryStatus)
+        }
+        return try check(data, status)
+    }
+
+    private func check(_ data: Data, _ status: Int) throws -> Data {
+        guard (200..<300).contains(status) else {
+            struct ErrorBody: Decodable { let error: String? }
+            throw APIError.http(status: status, code: (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error)
+        }
+        return data
+    }
+
+    private func perform<B: Encodable>(_ method: String, _ path: String, token: String?, body: B?) async throws -> (Data, Int) {
         var req = URLRequest(url: baseURL.appendingPathComponent(path))
         req.httpMethod = method
-        if auth, let accessToken { req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
-        guard (200..<300).contains(http.statusCode) else { throw APIError.http(status: http.statusCode) }
-        return data
+        return (data, http.statusCode)
     }
+}
+
+private final class FixedTokenStore: TokenStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Tokens?
+    init(_ value: Tokens?) { self.value = value }
+    func load() -> Tokens? { lock.lock(); defer { lock.unlock() }; return value }
+    func save(_ tokens: Tokens?) { lock.lock(); value = tokens; lock.unlock() }
 }

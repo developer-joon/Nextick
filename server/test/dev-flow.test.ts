@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
-import { testConfig, testPool, resetDb } from './helpers.js'
+import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
 beforeAll(() => {
@@ -16,13 +16,8 @@ beforeEach(async () => {
 
 const app = () => buildApp({ config: testConfig(), pool })
 
-async function newSession(a: ReturnType<typeof app>) {
-  const body = (await a.inject({ method: 'POST', url: '/v1/dev/session' })).json()
-  return { ...body, auth: { authorization: `Bearer ${body.accessToken}` } } as {
-    accessToken: string
-    userId: string
-    auth: { authorization: string }
-  }
+async function newSession(_a: ReturnType<typeof app>) {
+  return createTestUser(pool)
 }
 
 describe('dev flow', () => {
@@ -126,9 +121,12 @@ describe('dev flow', () => {
     expect(r.statusCode).toBe(401)
   })
 
+  it('/v1/dev/session은 devAuth가 켜져 있어도 404', async () => {
+    expect((await app().inject({ method: 'POST', url: '/v1/dev/session' })).statusCode).toBe(404)
+  })
+
   it('devAuthEnabled=false면 dev 라우트는 404', async () => {
     const a = buildApp({ config: testConfig({ devAuthEnabled: false }), pool })
-    expect((await a.inject({ method: 'POST', url: '/v1/dev/session' })).statusCode).toBe(404)
     expect((await a.inject({ method: 'POST', url: '/v1/dev/test-routines', payload: {} })).statusCode).toBe(404)
   })
 

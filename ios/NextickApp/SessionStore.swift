@@ -17,16 +17,34 @@ final class SessionStore {
     #endif
 
     var serverURL: String { didSet { UserDefaults.standard.set(serverURL, forKey: Self.serverURLKey) } }
-    private(set) var accessToken: String?
+    private(set) var isSignedIn: Bool
+    private(set) var me: Me?
     var lastResult: String = ""
     var lastError: String = ""
 
+    private let authSession: AuthSession
+    private var apnsToken: String?
+    private var lastPushedAccessToken: String?
+
     private static let serverURLKey = "serverURL"
-    private static let tokenAccount = "accessToken"
 
     private init() {
-        serverURL = UserDefaults.standard.string(forKey: Self.serverURLKey) ?? "http://192.168.0.2:8080"
-        accessToken = Keychain.read(Self.tokenAccount)
+        let store = KeychainTokenStore()
+        serverURL = Self.currentServerURL()
+        isSignedIn = store.load() != nil
+        authSession = AuthSession(store: store) { refreshToken in
+            guard let url = URL(string: Self.currentServerURL()) else { throw URLError(.badURL) }
+            return try await APIClient(baseURL: url, auth: nil).refresh(refreshToken: refreshToken)
+        }
+    }
+
+    /// Release builds always use the Info.plist address; Debug builds may override it in DevSettingsView.
+    private nonisolated static func currentServerURL() -> String {
+        let plist = (Bundle.main.object(forInfoDictionaryKey: "APIBaseURL") as? String) ?? ""
+        #if DEBUG
+        if let saved = UserDefaults.standard.string(forKey: serverURLKey), !saved.isEmpty { return saved }
+        #endif
+        return plist
     }
 
     // MARK: - Pure helpers
@@ -43,76 +61,178 @@ final class SessionStore {
 
     // MARK: - Actions
 
-    private func client() throws -> APIClient {
+    private func baseURL() throws -> URL {
         guard let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)), url.scheme != nil else {
             throw URLError(.badURL)
         }
-        return APIClient(baseURL: url, accessToken: accessToken)
+        return url
     }
 
-    private func run(_ body: () async throws -> Void) async {
-        do { try await body(); lastError = "" } catch { lastError = Self.describe(error) }
+    private func client() throws -> APIClient {
+        APIClient(baseURL: try baseURL(), auth: authSession)
     }
 
-    private static func describe(_ error: Error) -> String {
-        if case APIError.http(let status) = error { return "HTTP \(status)" }
-        return error.localizedDescription
-    }
-
-    func createSession() async {
-        await run {
-            let session = try await client().createDevSession()
-            try Keychain.write(Self.tokenAccount, session.accessToken)
-            accessToken = session.accessToken
-            lastResult = "session \(session.userId)"
-            pushToWatch(labels: nil)
+    /// Runs an API call. A refresh that ends the session (`signedOut`) clears local state;
+    /// a refresh that succeeded sends the new access token to the watch.
+    private func call<T>(_ body: (APIClient) async throws -> T) async throws -> T {
+        do {
+            let result = try await body(try client())
+            await pushTokenIfChanged()
+            return result
+        } catch {
+            if case APIError.signedOut = error {
+                await clearLocal()
+            } else {
+                await pushTokenIfChanged()
+            }
+            throw error
         }
     }
 
+    private func run(_ body: (APIClient) async throws -> Void) async {
+        do { try await call(body); lastError = "" } catch { lastError = Self.describe(error) }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        if case APIError.http(let status, let code) = error { return "HTTP \(status) \(code ?? "")" }
+        return error.localizedDescription
+    }
+
+    // MARK: - Sign in / out
+
+    func login(_ credential: ProviderCredential, consent: Consent?) async throws -> LoginResult {
+        try await APIClient(baseURL: try baseURL(), auth: nil).login(
+            provider: credential.provider, credential: credential.credential,
+            authorizationCode: credential.authorizationCode, consent: consent)
+    }
+
+    func signedIn(_ tokens: Tokens, _ me: Me) async {
+        await authSession.set(tokens)
+        self.me = me
+        isSignedIn = true
+        await requestNotifications()
+        await syncCategories()
+        await pushTokenIfChanged()
+    }
+
+    func refreshMe() async {
+        guard isSignedIn else { return }
+        if let fresh = try? await call({ try await $0.me() }) { me = merged(fresh) }
+    }
+
+    func updateNickname(_ nickname: String) async throws {
+        me = merged(try await call { try await $0.updateNickname(nickname) })
+    }
+
+    private func merged(_ fresh: Me) -> Me {
+        Me(id: fresh.id, nickname: fresh.nickname, provider: fresh.provider ?? me?.provider)
+    }
+
+    func logout() async {
+        let provider = me?.provider
+        if let sent = await authSession.tokens?.refreshToken {
+            try? await call { try await $0.logout(refreshToken: sent, apnsToken: self.apnsToken) }
+            // A 401 inside the call refreshes and retries the same body, which revokes the old
+            // (already rotated) token. If that happened, revoke the current one too.
+            if let current = await authSession.tokens?.refreshToken, current != sent {
+                try? await call { try await $0.logout(refreshToken: current, apnsToken: self.apnsToken) }
+            }
+        }
+        if let provider { await ProviderSignIn.signOut(provider) }
+        await clearLocal()
+    }
+
+    func deleteAccount() async throws {
+        let provider = me?.provider
+        _ = try await call { try await $0.deleteAccount() }
+        if let provider { await ProviderSignIn.disconnect(provider) }
+        await clearLocal()
+    }
+
+    private func clearLocal() async {
+        await authSession.set(nil)
+        isSignedIn = false
+        me = nil
+        lastPushedAccessToken = nil
+        UNUserNotificationCenter.current().setNotificationCategories([])
+        WatchBridge.shared.signOut()
+    }
+
+    func appBecameActive() async {
+        guard isSignedIn else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+        await refreshMe()
+        await syncCategories()
+    }
+
     func requestNotifications() async {
-        await run {
+        await run { _ in
             _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
 
     func registerDevice(apnsToken: String) async {
+        self.apnsToken = apnsToken
+        guard isSignedIn else { return }
         await run {
-            try await client().registerDevice(apnsToken: apnsToken, environment: apnsEnvironment)
+            try await $0.registerDevice(apnsToken: apnsToken, environment: apnsEnvironment)
             lastResult = "device registered (\(apnsEnvironment))"
         }
     }
 
     func createTestRoutine(buttonLabel: String) async {
         await run {
-            let ids = try await client().createTestRoutine(
+            let ids = try await $0.createTestRoutine(
                 name: "테스트 루틴", buttonLabel: buttonLabel,
                 steps: ["1단계", "2단계", "3단계"],
                 firstSendAt: Date().addingTimeInterval(60), intervalSeconds: 60)
             lastResult = "routine created (\(ids.count) deliveries)"
-            try await syncCategoriesThrowing()
+            try await syncCategoriesThrowing($0)
         }
     }
 
     func syncCategories() async {
-        guard accessToken != nil else { return }
-        await run { try await syncCategoriesThrowing() }
+        guard isSignedIn else { return }
+        await run { try await syncCategoriesThrowing($0) }
     }
 
-    private func syncCategoriesThrowing() async throws {
-        let labels = try await client().buttonLabels()
+    private func syncCategoriesThrowing(_ client: APIClient) async throws {
+        let labels = try await client.buttonLabels()
         UNUserNotificationCenter.current().setNotificationCategories(NotificationCategories.make(labels))
-        pushToWatch(labels: labels)
+        await pushToWatch(labels: labels)
     }
 
-    private func pushToWatch(labels: [ButtonLabel]?) {
-        guard let accessToken else { return }
+    private func pushToWatch(labels: [ButtonLabel]?) async {
+        guard let accessToken = await authSession.accessToken() else { return }
+        lastPushedAccessToken = accessToken
         WatchBridge.shared.update(serverURL: serverURL, accessToken: accessToken, labels: labels)
+    }
+
+    private func pushTokenIfChanged() async {
+        guard isSignedIn, let token = await authSession.accessToken(), token != lastPushedAccessToken else { return }
+        await pushToWatch(labels: nil)
+    }
+
+    /// Reply for the watch's token request (see `WatchBridge`). Refreshes only if the phone still holds
+    /// the token the watch reports as rejected; never includes the refresh token.
+    func freshAccessTokenForWatch(stale: String) async -> [String: Any] {
+        guard isSignedIn else { return ["signedOut": true] }
+        do {
+            let fresh = try await authSession.refresh(after: stale)
+            await pushTokenIfChanged()
+            return ["accessToken": fresh]
+        } catch APIError.signedOut {
+            await clearLocal()
+            return ["signedOut": true]
+        } catch {
+            return [:]
+        }
     }
 
     func complete(deliveryId: String, source: CompletionSource) async {
         await run {
-            try await client().complete(deliveryId: deliveryId, source: source, at: Date())
+            try await $0.complete(deliveryId: deliveryId, source: source, at: Date())
             lastResult = "completed \(deliveryId.prefix(8)) via \(source.rawValue)"
         }
     }
@@ -141,6 +261,10 @@ private enum Keychain {
         var errorDescription: String? { "Keychain \(status)" }
     }
 
+    static func delete(_ account: String) {
+        SecItemDelete(query(account) as CFDictionary)
+    }
+
     static func write(_ account: String, _ value: String) throws {
         let deleted = SecItemDelete(query(account) as CFDictionary)
         guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw Failure(status: deleted) }
@@ -150,5 +274,25 @@ private enum Keychain {
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         let added = SecItemAdd(q as CFDictionary, nil)
         guard added == errSecSuccess else { throw Failure(status: added) }
+    }
+}
+
+struct KeychainTokenStore: TokenStore {
+    private static let accessAccount = "accessToken"
+    private static let refreshAccount = "refreshToken"
+
+    func load() -> Tokens? {
+        guard let access = Keychain.read(Self.accessAccount), let refresh = Keychain.read(Self.refreshAccount) else { return nil }
+        return Tokens(accessToken: access, refreshToken: refresh)
+    }
+
+    func save(_ tokens: Tokens?) {
+        guard let tokens else {
+            Keychain.delete(Self.accessAccount)
+            Keychain.delete(Self.refreshAccount)
+            return
+        }
+        try? Keychain.write(Self.accessAccount, tokens.accessToken)
+        try? Keychain.write(Self.refreshAccount, tokens.refreshToken)
     }
 }

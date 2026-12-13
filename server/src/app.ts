@@ -2,13 +2,16 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { Config } from './config.js'
 import { requireUser } from './auth.js'
+import { createAppleClient, type AppleClient } from './accounts/apple.js'
+import { defaultProviderEndpoints, type ProviderEndpoints } from './accounts/providers.js'
+import { registerAuthRoutes } from './routes/auth.js'
 import { registerCompletionRoutes } from './routes/completions.js'
 import { registerDeviceRoutes } from './routes/devices.js'
 import { registerDevRoutes } from './routes/dev.js'
 import { registerHealthRoutes } from './routes/health.js'
 import { registerMeRoutes } from './routes/me.js'
 
-export type AppDeps = { config: Config; pool: pg.Pool }
+export type AppDeps = { config: Config; pool: pg.Pool; providers?: ProviderEndpoints; apple?: AppleClient }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({
@@ -22,10 +25,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         },
   })
   registerHealthRoutes(app, deps.pool)
-  const auth = requireUser(deps.config.jwtSecret)
+  const auth = requireUser(deps.config.jwtSecret, deps.pool)
+  const providers = deps.providers ?? defaultProviderEndpoints()
+  const apple = deps.apple ?? createAppleClient(deps.config.auth.apple, providers.appleJwks)
+  registerAuthRoutes(app, deps.pool, deps.config, providers, apple, auth)
   registerDeviceRoutes(app, deps.pool, auth)
-  registerMeRoutes(app, deps.pool, auth)
+  registerMeRoutes(app, deps.pool, auth, apple)
   registerCompletionRoutes(app, deps.pool, auth)
-  if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, deps.config.jwtSecret, auth)
+  if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, auth)
   return app
 }

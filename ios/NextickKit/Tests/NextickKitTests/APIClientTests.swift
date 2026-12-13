@@ -64,17 +64,10 @@ final class APIClientTests: XCTestCase {
         do {
             try await makeClient().complete(deliveryId: "x", source: .app, at: Date())
             XCTFail("expected throw")
-        } catch let APIError.http(status) {
+        } catch let APIError.http(status, code) {
             XCTAssertEqual(status, 404)
+            XCTAssertNil(code)
         }
-    }
-
-    func testCreateDevSessionHasNoAuthAndDecodes() async throws {
-        StubProtocol.handler = { _ in (201, Data(#"{"accessToken":"a","userId":"u"}"#.utf8)) }
-        let s = try await makeClient(token: nil).createDevSession()
-        XCTAssertEqual(s.accessToken, "a"); XCTAssertEqual(s.userId, "u")
-        XCTAssertNil(StubProtocol.lastRequest?.value(forHTTPHeaderField: "Authorization"))
-        XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/dev/session")
     }
 
     func testRegisterDeviceBody() async throws {

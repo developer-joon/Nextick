@@ -1,0 +1,94 @@
+# k6s 클러스터 배포 런북
+
+Nextick 서버를 로컬 Mac에서 k6s 클러스터(`k6s-cluster` 컨텍스트)의 `nextick` 네임스페이스에 Helm으로 바로 배포한다. 차트는 `deploy/helm/nextick/`, 배포 스크립트는 `deploy/deploy.sh`.
+
+## 구성
+
+| 리소스 | 내용 |
+|---|---|
+| `nextick-api` Deployment (2개) | `ROLE=api`. 시작 전 init 컨테이너가 마이그레이션을 돌린다 |
+| `nextick-worker` Deployment (1개) | `ROLE=worker`. 푸시 발송 |
+| `nextick-postgres` StatefulSet | PostgreSQL 17, Longhorn 10Gi |
+| `nextick-backup` CronJob | 매일 04:00(KST) `pg_dump`, 30일치 보관. 백업 PVC는 `helm uninstall` 해도 남는다 |
+| `nextick-api` Ingress | `https://nextick.k6s.app` (Cilium, `*.k6s.app` 와일드카드 인증서) |
+
+이미지는 스크립트가 로컬에서 `linux/amd64`로 빌드해 Docker Hub 공개 저장소 `docker.io/joonwoo/nextick-server:<커밋 SHA 12자리>`에 올린다. 공개 저장소라 pull secret이 없다(이미지에 비밀값은 없다).
+
+## 처음 한 번: 네임스페이스와 Secret
+.p8 파일은 저장소 밖에 둔다. 비밀번호는 URL에 들어가므로 영숫자(hex)로 만든다.
+
+```sh
+kubectl --context k6s-cluster create namespace nextick
+kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+  --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
+  --from-file=APNS_KEY_P8="$HOME/keys/AuthKey_XXXXXXXXXX.p8" \
+  --from-literal=APNS_KEY_ID=XXXXXXXXXX \
+  --from-literal=APNS_TEAM_ID=47F23TM75F \
+  --from-literal=SIWA_KEY_ID=XXXXXXXXXX \
+  --from-file=SIWA_KEY_P8="$HOME/keys/AuthKey_YYYYYYYYYY.p8"
+```
+
+`SIWA_KEY_ID`, `SIWA_KEY_P8`은 Apple 로그인(탈퇴 시 토큰 철회)용 키라서 없어도 서버가 뜬다(`optional`).
+
+### 이미 만든 Secret에 키 추가
+`patch secret`은 base64를 직접 다뤄야 해서 쓰지 않는다. 기존 값을 유지한 채 키만 더하려면 `--dry-run`으로 YAML을 만들어 `apply`한다. 기존 Secret은 `kubectl get secret`에서 값을 꺼내지 않고, 추가할 키만 담은 Secret을 apply하면 같은 이름의 Secret에 해당 키만 병합된다.
+
+```sh
+kubectl --context k6s-cluster -n nextick create secret generic nextick-secrets \
+  --from-literal=SIWA_KEY_ID=XXXXXXXXXX \
+  --from-file=SIWA_KEY_P8="$HOME/keys/AuthKey_YYYYYYYYYY.p8" \
+  --dry-run=client -o yaml | kubectl --context k6s-cluster apply -f -
+```
+
+Secret이 바뀌어도 실행 중인 파드는 환경변수를 다시 읽지 않는다. 적용 후 `kubectl -n nextick rollout restart deploy`로 재시작한다.
+
+`POSTGRES_PASSWORD`는 DB가 처음 만들어질 때만 적용된다. 나중에 Secret만 바꾸면 앱이 DB에 접속하지 못한다(바꾸려면 DB 안에서 `alter user`도 함께 한다).
+
+## 배포 / 업데이트
+
+`server/` 변경은 먼저 커밋한다(커밋 안 된 변경이 있으면 스크립트가 멈춘다). 저장소 어디서든:
+
+```sh
+deploy/deploy.sh
+curl -s https://nextick.k6s.app/readyz   # {"status":"ok"}
+```
+
+스크립트가 하는 일:
+1. 같은 커밋 이미지가 없을 때만 빌드·푸시한다.
+2. `helm upgrade --install`로 배포하고 준비될 때까지 기다린다. 실패하면 직전 성공 상태로 되돌린다.
+3. 찌꺼기를 남기지 않는다: Helm 릴리스 기록 3개, 옛 ReplicaSet 2개까지만 남기고, 끝난 백업 Job은 하루 뒤 지운다. 로컬 Docker의 옛 Nextick 이미지와 이름 없는 이미지도 지운다. 노드의 옛 이미지는 kubelet이 디스크 사용량에 따라 알아서 지운다.
+
+실기기 확인 동안만 개발용 로그인을 켠다. 공개 주소이므로 확인이 끝나면 옵션 없이 다시 실행해 끈다(옵션을 빼면 기본값 false로 돌아간다).
+
+```sh
+deploy/deploy.sh --set devAuth.enabled=true   # 켜기
+deploy/deploy.sh                              # 끄기
+```
+
+## 자주 쓰는 명령
+
+```sh
+k() { kubectl --context k6s-cluster -n nextick "$@"; }
+k get pods
+k logs deploy/nextick-api -f
+k logs deploy/nextick-worker -f
+k exec -it nextick-postgres-0 -- psql -U nextick -d nextick       # DB 접속
+k create job --from=cronjob/nextick-backup backup-now               # 지금 백업
+```
+
+## 백업에서 복구
+
+```sh
+k get pvc nextick-backups
+# 백업 PVC를 붙인 임시 파드에서 원하는 파일을 복구한다
+k run restore --rm -it --image=postgres:17 --overrides='{"spec":{"volumes":[{"name":"b","persistentVolumeClaim":{"claimName":"nextick-backups"}}],"containers":[{"name":"restore","image":"postgres:17","stdin":true,"tty":true,"command":["bash"],"volumeMounts":[{"name":"b","mountPath":"/backups"}]}]}}'
+# 파드 안에서: ls /backups; pg_restore -h nextick-postgres -U nextick -d nextick --clean --if-exists /backups/nextick-YYYYMMDD-HHMM.dump
+```
+
+백업은 같은 클러스터의 Longhorn에 있다. 클러스터 전체를 잃는 경우에 대비하려면 Longhorn 백업 대상(NAS, S3 등)을 따로 설정한다.
+
+## 출시 전 확인
+- `devAuth.enabled=false` 인지 (`helm get values nextick -n nextick`)
+- `https://nextick.k6s.app/readyz` 가 200
+- 백업 Job이 한 번 이상 성공 (`k get jobs`)

@@ -8,6 +8,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     private var labels: [ButtonLabel] = []
     private var serverURL = ""
     private var accessToken = ""
+    private var pendingSignOut = false
 
     private override init() {
         super.init()
@@ -21,7 +22,20 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         self.serverURL = serverURL
         self.accessToken = accessToken
         if let labels { self.labels = labels }
+        pendingSignOut = false
         send()
+    }
+
+    func signOut() {
+        accessToken = ""
+        labels = []
+        pendingSignOut = true
+        sendSignOut()
+    }
+
+    private func sendSignOut() {
+        guard pendingSignOut, WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        try? WCSession.default.updateApplicationContext(["signedOut": true])
     }
 
     private func send() {
@@ -31,7 +45,18 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        if activationState == .activated, !accessToken.isEmpty { send() }
+        guard activationState == .activated else { return }
+        if pendingSignOut { sendSignOut() } else if !accessToken.isEmpty { send() }
+    }
+
+    /// The watch got 401 with `staleAccessToken` and asks for a fresh access token.
+    /// Replies `accessToken`, `signedOut`, or nothing (could not refresh right now). The refresh token stays here.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any],
+                 replyHandler: @escaping ([String: Any]) -> Void) {
+        guard let stale = message["staleAccessToken"] as? String else { return replyHandler([:]) }
+        Task { @MainActor in
+            replyHandler(await SessionStore.shared.freshAccessTokenForWatch(stale: stale))
+        }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}

@@ -1,0 +1,60 @@
+# 서버 이미지(Docker Hub 공개 저장소). deploy/deploy.sh가 빌드·푸시하고 tag에 커밋 SHA(12자리)를 넣는다.
+image:
+  repository: docker.io/joonwoo/nextick-server
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# 비밀값은 차트가 만들지 않는다. 미리 만든 Secret의 이름만 적는다.
+# 필요한 키: POSTGRES_PASSWORD, JWT_SECRET, APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID
+# 선택 키(Apple 로그인): SIWA_KEY_ID, SIWA_KEY_P8
+existingSecret: nextick-secrets
+
+# 개발용 로그인(/v1/dev/*). 공개 서버이므로 실기기 확인 때만 잠깐 켠다.
+devAuth:
+  enabled: false
+
+apns:
+  topic: ai.breadlab.nextick
+
+# 로그인 설정. 비밀이 아닌 값만 둔다(Apple 키는 Secret).
+auth:
+  googleClientId: ""
+  kakaoAppId: ""
+  termsVersion: "2026-12-06"
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+worker:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+# 외부 공개 주소. *.k6s.app 와일드카드 인증서로 HTTPS가 붙는다.
+ingress:
+  enabled: true
+  className: cilium
+  host: nextick.k6s.app
+
+postgres:
+  image: postgres:17
+  database: nextick
+  user: nextick
+  storageClass: longhorn
+  size: 10Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# 매일 pg_dump로 받아 30일치를 남긴다(설계 9장: 탈퇴 후 백업 30일 보관).
+backup:
+  enabled: true
+  schedule: "0 4 * * *"
+  timeZone: Asia/Seoul
+  retentionDays: 30
+  storageClass: longhorn
+  size: 10Gi

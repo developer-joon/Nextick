@@ -12,9 +12,18 @@ export type Config = {
     sandboxHost: string
     productionHost: string
   }
+  auth: {
+    termsVersion: string
+    apple: { clientId: string; teamId: string; keyId?: string; keyP8?: string }
+    googleClientId?: string
+    kakaoAppId?: string
+  }
 }
 
 const REQUIRED = ['DATABASE_URL', 'JWT_SECRET', 'APNS_KEY_P8', 'APNS_KEY_ID', 'APNS_TEAM_ID'] as const
+
+// 빈 문자열은 설정하지 않은 것으로 본다
+const optional = (v: string | undefined): string | undefined => (v ? v : undefined)
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const missing = REQUIRED.filter((name) => !env[name])
@@ -42,6 +51,17 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       topic: env.APNS_TOPIC ?? 'ai.breadlab.nextick',
       sandboxHost: env.APNS_SANDBOX_HOST ?? 'https://api.sandbox.push.apple.com',
       productionHost: env.APNS_PRODUCTION_HOST ?? 'https://api.push.apple.com',
+    },
+    auth: {
+      termsVersion: env.TERMS_VERSION || '2026-12-06',
+      apple: {
+        clientId: env.APPLE_CLIENT_ID || 'ai.breadlab.nextick',
+        teamId: env.APNS_TEAM_ID!,
+        keyId: optional(env.SIWA_KEY_ID),
+        keyP8: optional(env.SIWA_KEY_P8),
+      },
+      googleClientId: optional(env.GOOGLE_CLIENT_ID),
+      kakaoAppId: optional(env.KAKAO_APP_ID),
     },
   }
 }

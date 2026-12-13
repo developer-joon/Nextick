@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
-import { testConfig, testPool, resetDb } from './helpers.js'
+import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
 beforeAll(() => {
@@ -17,8 +17,7 @@ beforeEach(async () => {
 const app = () => buildApp({ config: testConfig(), pool })
 
 async function setup(a: ReturnType<typeof app>) {
-  const s = (await a.inject({ method: 'POST', url: '/v1/dev/session' })).json()
-  const auth = { authorization: `Bearer ${s.accessToken}` }
+  const { auth } = await createTestUser(pool)
   const r = await a.inject({
     method: 'POST',
     url: '/v1/dev/test-routines',
