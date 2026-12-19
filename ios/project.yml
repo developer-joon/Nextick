@@ -35,6 +35,8 @@ targets:
       path: NextickApp/Info.plist
       properties:
         CFBundleDisplayName: Nextick
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchScreen: {}
         UIBackgroundModes: [remote-notification]
         GIDClientID: $(GOOGLE_CLIENT_ID)
@@ -47,6 +49,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick
+        TARGETED_DEVICE_FAMILY: "1"
         DEVELOPMENT_LANGUAGE: ko
         # Filled in once the provider consoles exist; empty hides that provider.
         GOOGLE_CLIENT_ID: 589091826843-ovt2uodbibs297u01ao4l2dh4sojebnl.apps.googleusercontent.com
@@ -77,6 +80,7 @@ targets:
       path: NextickWatch/Info.plist
       properties:
         CFBundleDisplayName: Nextick
+        ITSAppUsesNonExemptEncryption: false
         WKApplication: true
         WKCompanionAppBundleIdentifier: ai.breadlab.nextick
     settings:
