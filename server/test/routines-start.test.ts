@@ -104,6 +104,48 @@ describe('rescheduleRoutine', () => {
   })
 })
 
+describe('rescheduleRoutine 보존·교체', () => {
+  const opts = { startDate: '2027-01-31', notifyMinutes: 540, timeZone: 'Asia/Seoul' }
+  const now = new Date('2027-01-01T00:00:00Z')
+
+  it('이미 시각이 지난 pending 행은 남는다', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await start(userId, await tplId('home-savings-10y'), opts, now)
+    const first = (await pool.query('select id, send_at from deliveries where routine_id = $1 order by send_at limit 1', [id])).rows[0]
+    await reschedule(id, new Date(first.send_at.getTime() + 1000))
+    const { rows } = await pool.query('select id from deliveries where routine_id = $1', [id])
+    expect(rows.map((r) => r.id)).toContain(first.id)
+    expect(rows).toHaveLength(120)
+  })
+
+  it('미루기 pending 행(snoozed_from)은 남는다', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await start(userId, await tplId('home-savings-10y'), opts, now)
+    const orig = (await pool.query('select * from deliveries where routine_id = $1 order by send_at limit 1', [id])).rows[0]
+    const snooze = (await pool.query(
+      `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at, unit_key, snoozed_from)
+       values ($1,$2,'s','s','완료','2027-06-01T00:00:00Z','2027-06-01T00:00:00Z',$3,$4) returning id`,
+      [id, userId, orig.unit_key, orig.id])).rows[0]
+    await pool.query(`update deliveries set status = 'sent' where id = $1`, [orig.id])
+    await reschedule(id, now)
+    const ids = (await pool.query('select id from deliveries where routine_id = $1', [id])).rows.map((r) => r.id)
+    expect(ids).toContain(snooze.id)
+    expect(ids).toContain(orig.id)
+  })
+
+  it('알림 시각을 바꾸면 미래 pending이 새 시각으로 교체되고 중복이 없다', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await start(userId, await tplId('home-savings-10y'), opts, now)
+    await pool.query('update routines set notify_minutes = 600 where id = $1', [id])
+    await reschedule(id, now)
+    const { rows } = await pool.query(
+      'select send_at, unit_key from deliveries where routine_id = $1 order by send_at', [id])
+    expect(rows).toHaveLength(120)
+    expect(new Set(rows.map((r) => r.unit_key)).size).toBe(120)
+    expect(rows[0].send_at.toISOString()).toBe('2027-01-31T01:00:00.000Z')
+  })
+})
+
 describe('POST /v1/templates/:id/start', () => {
   const body = { baseDate: '2027-03-10', notifyTime: '09:00', timeZone: 'Asia/Seoul' }
   const post = (app: ReturnType<typeof buildApp>, auth: Record<string, string>, id: string, payload: unknown) =>
@@ -143,7 +185,7 @@ describe('POST /v1/templates/:id/start', () => {
     const t = await tplId('travel-abroad')
     for (const bad of [
       { ...body, timeZone: 'Mars/Base' }, { ...body, notifyTime: '24:00' }, { ...body, notifyTime: '9:00' },
-      { ...body, baseDate: '2027-02-30' }, { ...body, perDay: 0 }, { ...body, sendMode: 'x' },
+      { ...body, baseDate: '2027-02-30' }, { ...body, baseDate: '0000-01-01' }, { ...body, perDay: 0 }, { ...body, sendMode: 'x' },
     ]) {
       const r = await post(app, auth, t, bad)
       expect(r.statusCode).toBe(400)

@@ -2,13 +2,14 @@ import type { FastifyInstance } from 'fastify'
 import { DateTime, IANAZone } from 'luxon'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { withTx } from '../db.js'
 import { createRoutineFromTemplate, TemplateNotFound, type StartOptions } from '../routines/store.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-const realDate = (s: unknown): s is string => typeof s === 'string' && DATE.test(s) && DateTime.fromISO(s).isValid
+const realDate = (s: unknown): s is string => typeof s === 'string' && DATE.test(s) && DateTime.fromISO(s).isValid && Number(s.slice(0, 4)) >= 1900
 
 export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
   app.post('/v1/templates/:id/start', { preHandler: auth }, async (req, reply) => {
@@ -34,18 +35,12 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     if (kind === 'date' && !opts.baseDate) return bad()
     if (kind !== 'date' && !opts.startDate) return bad()
 
-    const c = await pool.connect()
     try {
-      await c.query('begin')
-      const routineId = await createRoutineFromTemplate(c, req.userId!, id, opts, new Date())
-      await c.query('commit')
+      const routineId = await withTx(pool, (c) => createRoutineFromTemplate(c, req.userId!, id, opts, new Date()))
       return reply.code(201).send({ routineId })
     } catch (e) {
-      await c.query('rollback')
       if (e instanceof TemplateNotFound) return reply.code(404).send({ error: 'not_found' })
       throw e
-    } finally {
-      c.release()
     }
   })
 }

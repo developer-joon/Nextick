@@ -14,7 +14,7 @@ export class TemplateNotFound extends Error {}
 
 type RoutineRow = {
   user_id: string; name: string; button_label: string; kind: ScheduleInput['kind']
-  base_date: string | null; start_date: string | null; notify_minutes: number; time_zone: string
+  base_date_text: string | null; start_date_text: string | null; notify_minutes: number; time_zone: string
   cycle_unit: 'day' | 'week' | 'month' | null; cycle_interval: number | null; cycle_count: number | null
   cycle_title: string | null; cycle_body: string | null
   list_per_day: number | null; list_send_mode: 'each' | 'bundle' | null; list_spacing_minutes: number
@@ -49,7 +49,7 @@ export async function createRoutineFromTemplate(
 
 export async function rescheduleRoutine(c: PoolClient, routineId: string, now: Date): Promise<void> {
   const r = (await c.query<RoutineRow>(
-    `select *, base_date::text as base_date, start_date::text as start_date from routines where id = $1 for update`,
+    `select *, base_date::text as base_date_text, start_date::text as start_date_text from routines where id = $1 for update`,
     [routineId])).rows[0]
   if (!r) return
   const items = (await c.query(
@@ -60,7 +60,7 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
   const input: ScheduleInput = {
     kind: r.kind, routineName: r.name, buttonLabel: r.button_label, timeZone: r.time_zone,
     notifyMinutes: r.notify_minutes,
-    baseDate: r.base_date ?? undefined, startDate: r.start_date ?? undefined,
+    baseDate: r.base_date_text ?? undefined, startDate: r.start_date_text ?? undefined,
     items: items.map((i) => ({
       key: i.id, position: i.position, title: i.title, body: i.body,
       buttonLabel: i.button_label, offsetDays: i.offset_days,
@@ -81,9 +81,9 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
             or exists (select 1 from completions k where k.delivery_id = d.id))`, [routineId])).rows.map((x) => x.unit_key)
   await c.query(
     `delete from deliveries d
-     where d.routine_id = $1 and d.status = 'pending' and d.snoozed_from is null
+     where d.routine_id = $1 and d.status = 'pending' and d.snoozed_from is null and d.send_at > $3
        and not exists (select 1 from completions k where k.delivery_id = d.id)
-       and (d.unit_key is null or d.unit_key <> all($2::text[]))`, [routineId, kept])
+       and (d.unit_key is null or d.unit_key <> all($2::text[]))`, [routineId, kept, now])
 
   const have = new Set((await c.query<{ unit_key: string }>(
     'select distinct unit_key from deliveries where routine_id = $1 and unit_key is not null', [routineId]))
