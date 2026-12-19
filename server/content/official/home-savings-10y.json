@@ -1,0 +1,14 @@
+{
+  "slug": "home-savings-10y",
+  "categoryId": "money",
+  "kind": "cycle",
+  "name": "10년 내집마련 적금",
+  "emoji": "🏠",
+  "description": "매월 한 번, 10년 동안 납입일을 알려드려요",
+  "buttonLabel": "납입했어요",
+  "cycleUnit": "month",
+  "cycleInterval": 1,
+  "cycleCount": 120,
+  "cycleTitle": "이번 달 납입일이에요",
+  "cycleBody": "{{회차}}회차 납입할 차례예요"
+}

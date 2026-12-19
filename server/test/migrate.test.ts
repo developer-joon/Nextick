@@ -8,7 +8,7 @@ describe('migrate', () => {
 
   it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적용하지 않는다', async () => {
     await pool.query('drop schema public cascade; create schema public')
-    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql'])
+    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql'])
     expect(await runMigrations(pool, 'migrations')).toEqual([])
   })
 
@@ -28,5 +28,17 @@ describe('migrate', () => {
     await expect(
       pool.query(`insert into identities (provider, subject, user_id) values ('naver', 'x', $1)`, [u[0].id]),
     ).rejects.toThrow(/check/)
+  })
+
+  it('004 적용 뒤 기존 routines 행의 kind는 test', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    await runMigrations(pool, 'migrations')
+    // 004 이전에 만들어진 행을 흉내낸다: kind를 지정하지 않고 넣는다.
+    const { rows: u } = await pool.query<{ id: string }>('insert into users default values returning id')
+    const { rows: r } = await pool.query<{ kind: string; status: string }>(
+      `insert into routines (user_id, name) values ($1, '옛 루틴') returning kind, status`,
+      [u[0]!.id],
+    )
+    expect(r[0]).toEqual({ kind: 'test', status: 'active' })
   })
 })

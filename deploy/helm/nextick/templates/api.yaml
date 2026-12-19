@@ -33,6 +33,15 @@ spec:
             {{- include "nextick.appEnv" . | nindent 12 }}
           securityContext:
             {{- include "nextick.appSecurityContext" . | nindent 12 }}
+        # 공식 루틴 시드는 advisory lock + slug upsert라 여러 파드가 동시에 돌려도 안전하다
+        - name: seed
+          image: {{ include "nextick.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "dist/seed.js"]
+          env:
+            {{- include "nextick.appEnv" . | nindent 12 }}
+          securityContext:
+            {{- include "nextick.appSecurityContext" . | nindent 12 }}
       containers:
         - name: api
           image: {{ include "nextick.image" . }}

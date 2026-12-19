@@ -10,20 +10,23 @@
     "migrate": "node dist/migrate.js",
     "test": "vitest run",
     "dev": "tsx watch src/main.ts",
-    "typecheck": "tsc -p tsconfig.test.json"
+    "typecheck": "tsc -p tsconfig.test.json",
+    "seed": "node dist/seed.js"
   },
   "type": "module",
   "dependencies": {
     "fastify": "^5.12.8",
     "jose": "^6.3.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "luxon": "^3.7.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/luxon": "^3.7.1"
   },
   "private": true
 }

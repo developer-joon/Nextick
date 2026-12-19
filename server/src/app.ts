@@ -5,6 +5,7 @@ import { requireUser } from './auth.js'
 import { createAppleClient, type AppleClient } from './accounts/apple.js'
 import { defaultProviderEndpoints, type ProviderEndpoints } from './accounts/providers.js'
 import { registerAuthRoutes } from './routes/auth.js'
+import { registerCatalogRoutes } from './routes/catalog.js'
 import { registerCompletionRoutes } from './routes/completions.js'
 import { registerDeviceRoutes } from './routes/devices.js'
 import { registerDevRoutes } from './routes/dev.js'
@@ -32,6 +33,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerDeviceRoutes(app, deps.pool, auth)
   registerMeRoutes(app, deps.pool, auth, apple)
   registerCompletionRoutes(app, deps.pool, auth)
+  registerCatalogRoutes(app, deps.pool, auth)
   if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, auth)
   return app
 }
