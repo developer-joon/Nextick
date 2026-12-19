@@ -11,6 +11,7 @@ import { registerDeviceRoutes } from './routes/devices.js'
 import { registerDevRoutes } from './routes/dev.js'
 import { registerHealthRoutes } from './routes/health.js'
 import { registerMeRoutes } from './routes/me.js'
+import { registerRoutineRoutes } from './routes/routines.js'
 
 export type AppDeps = { config: Config; pool: pg.Pool; providers?: ProviderEndpoints; apple?: AppleClient }
 
@@ -34,6 +35,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerMeRoutes(app, deps.pool, auth, apple)
   registerCompletionRoutes(app, deps.pool, auth)
   registerCatalogRoutes(app, deps.pool, auth)
+  registerRoutineRoutes(app, deps.pool, auth)
   if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, auth)
   return app
 }
