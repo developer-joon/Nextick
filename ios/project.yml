@@ -49,8 +49,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick
         DEVELOPMENT_LANGUAGE: ko
         # Filled in once the provider consoles exist; empty hides that provider.
-        GOOGLE_CLIENT_ID: 1012420728276-vkr8vlb10etbgj2q3sn6qt1ck7hj0his.apps.googleusercontent.com
-        GOOGLE_REVERSED_CLIENT_ID: com.googleusercontent.apps.1012420728276-vkr8vlb10etbgj2q3sn6qt1ck7hj0his
+        GOOGLE_CLIENT_ID: 589091826843-ovt2uodbibs297u01ao4l2dh4sojebnl.apps.googleusercontent.com
+        GOOGLE_REVERSED_CLIENT_ID: com.googleusercontent.apps.589091826843-ovt2uodbibs297u01ao4l2dh4sojebnl
         KAKAO_NATIVE_APP_KEY: 224036682b02667ca8309c6c5bc3b805
         API_BASE_URL: https://nextick.k6s.app
       configs:
