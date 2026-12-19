@@ -1,0 +1,166 @@
+import { DateTime } from 'luxon'
+import type { Pool, PoolClient } from 'pg'
+import { planUnits } from './schedule.js'
+import { buildScheduleInput, type ItemRow, type RoutineRow } from './store.js'
+
+type Q = Pool | PoolClient
+type Row = RoutineRow & {
+  id: string; emoji: string; date_label: string | null; status: string
+  finished_at: Date | null; deleted_at: Date | null; updated_at: Date
+}
+type Delivery = {
+  id: string; routine_id: string; unit_key: string | null; status: string; title: string
+  send_at: Date; completed_at: Date | null
+}
+
+export type UnitState = 'done' | 'upcoming' | 'missed' | 'past'
+export type UnitView = {
+  unitKey: string; title: string; body: string; buttonLabel: string; offsetDays: number | null
+  sendAt: string | null; state: UnitState; deliveryId: string | null; completedAt: string | null
+}
+type Progress = { done: number; total: number }
+export type RoutineSummary = {
+  id: string; name: string; emoji: string; kind: 'date' | 'cycle' | 'list'; status: string
+  dateLabel: string | null; baseDate: string | null
+  next: { title: string; sendAt: string } | null
+  ddays: number | null; progress: Progress; streak: number | null
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+async function load(q: Q, where: string, params: unknown[]) {
+  const routines = (await q.query<Row>(
+    `select *, base_date::text as base_date_text, start_date::text as start_date_text
+     from routines where kind <> 'test' and ${where}`, params)).rows
+  const ids = routines.map((r) => r.id)
+  const items = new Map<string, ItemRow[]>()
+  const deliveries = new Map<string, Delivery[]>()
+  if (ids.length) {
+    for (const i of (await q.query<ItemRow & { routine_id: string }>(
+      `select routine_id, id, position, title, body, button_label, offset_days from routine_items
+       where routine_id = any($1) order by position`, [ids])).rows)
+      (items.get(i.routine_id) ?? items.set(i.routine_id, []).get(i.routine_id)!).push(i)
+    for (const d of (await q.query<Delivery>(
+      `select d.id, d.routine_id, d.unit_key, d.status, d.title, d.send_at, k.completed_at
+       from deliveries d left join completions k on k.delivery_id = d.id
+       where d.routine_id = any($1)`, [ids])).rows)
+      (deliveries.get(d.routine_id) ?? deliveries.set(d.routine_id, []).get(d.routine_id)!).push(d)
+  }
+  return { routines, items, deliveries }
+}
+
+type Built = { row: Row; units: (UnitView & { at: Date })[]; progress: Progress; deliveries: Delivery[] }
+
+function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
+  const input = buildScheduleInput(row, items)
+  const planned = planUnits(input)
+  const offsetByPos = new Map(items.map((i) => [i.position, i.offset_days]))
+  const byKey = new Map<string, Delivery[]>()
+  for (const d of deliveries) if (d.unit_key) (byKey.get(d.unit_key) ?? byKey.set(d.unit_key, []).get(d.unit_key)!).push(d)
+
+  const units = planned.map((u) => {
+    const rows = byKey.get(u.unitKey) ?? []
+    const live = rows.filter((d) => d.status !== 'cancelled')
+      .sort((a, b) => +b.send_at - +a.send_at || (a.id < b.id ? 1 : -1))
+    const done = rows.find((d) => d.completed_at)
+    const state: UnitState = done ? 'done'
+      : live.some((d) => d.status === 'pending') ? 'upcoming'
+      : live.length ? 'missed' : 'past'
+    const latest = live[0] ?? null
+    return {
+      unitKey: u.unitKey, title: u.title, body: u.body, buttonLabel: u.buttonLabel,
+      offsetDays: row.kind === 'date' ? offsetByPos.get(u.itemPositions[0]!) ?? null : null,
+      sendAt: iso(latest?.send_at ?? null), state, deliveryId: latest?.id ?? null,
+      completedAt: iso(done?.completed_at ?? null), at: latest?.send_at ?? u.sendAt,
+      hasLive: live.length > 0,
+    }
+  })
+  const progress = { done: units.filter((u) => u.state === 'done').length, total: units.filter((u) => u.hasLive).length }
+  return { row, units: units.map(({ hasLive: _h, ...u }) => u), progress, deliveries }
+}
+
+async function streakOf(q: Q, b: Built, now: Date): Promise<number> {
+  const zone = b.row.time_zone
+  const { rows } = await q.query<{ day: string }>(
+    `select distinct to_char(k.completed_at at time zone $2, 'YYYY-MM-DD') as day
+     from completions k join deliveries d on d.id = k.delivery_id where d.routine_id = $1`, [b.row.id, zone])
+  const days = new Set(rows.map((r) => r.day))
+  let day = DateTime.fromJSDate(now, { zone }).startOf('day')
+  if (!days.has(day.toISODate()!)) day = day.minus({ days: 1 })
+  let n = 0
+  while (days.has(day.toISODate()!)) { n++; day = day.minus({ days: 1 }) }
+  return n
+}
+
+async function summarize(q: Q, b: Built, now: Date): Promise<RoutineSummary> {
+  const r = b.row
+  const pending = b.deliveries.filter((d) => d.status === 'pending').sort((a, c) => +a.send_at - +c.send_at)[0]
+  const today = DateTime.fromJSDate(now, { zone: r.time_zone }).startOf('day')
+  return {
+    id: r.id, name: r.name, emoji: r.emoji, kind: r.kind, status: r.status,
+    dateLabel: r.date_label, baseDate: r.base_date_text,
+    next: pending ? { title: pending.title, sendAt: pending.send_at.toISOString() } : null,
+    ddays: r.kind === 'date'
+      ? Math.round(DateTime.fromISO(r.base_date_text!, { zone: r.time_zone }).startOf('day').diff(today, 'days').days) : null,
+    progress: b.progress,
+    streak: r.kind === 'list' ? await streakOf(q, b, now) : null,
+  }
+}
+
+const buildAll = (l: Awaited<ReturnType<typeof load>>) =>
+  l.routines.map((r) => build(r, l.items.get(r.id) ?? [], l.deliveries.get(r.id) ?? []))
+
+export async function listRoutines(q: Q, userId: string, now: Date): Promise<RoutineSummary[]> {
+  const l = await load(q, `user_id = $1 and status = 'active'`, [userId])
+  const out = await Promise.all(buildAll(l).map((b) => summarize(q, b, now)))
+  const t = (s: RoutineSummary) => (s.next ? Date.parse(s.next.sendAt) : Infinity)
+  return out.sort((a, b) => (t(a) === t(b) ? 0 : t(a) < t(b) ? -1 : 1))
+}
+
+export async function getRoutineDetail(q: Q, userId: string, id: string, now: Date) {
+  const l = await load(q, `user_id = $1 and id = $2`, [userId, id])
+  const b = buildAll(l)[0]
+  if (!b) return null
+  const r = b.row
+  const m = r.notify_minutes
+  return {
+    ...(await summarize(q, b, now)),
+    startDate: r.start_date_text,
+    notifyTime: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`,
+    timeZone: r.time_zone, buttonLabel: r.button_label,
+    cycle: r.kind === 'cycle'
+      ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body } : null,
+    list: r.kind === 'list' ? { perDay: r.list_per_day, sendMode: r.list_send_mode, spacingMinutes: r.list_spacing_minutes } : null,
+    units: b.units.map(({ at: _a, ...u }): UnitView => u),
+  }
+}
+
+export async function listHistory(q: Q, userId: string, _now: Date) {
+  const l = await load(q,
+    `user_id = $1 and (status in ('finished','stopped')
+       or (status = 'deleted' and exists (select 1 from completions k join deliveries d on d.id = k.delivery_id
+                                          where d.routine_id = routines.id)))`, [userId])
+  return buildAll(l).map((b) => {
+    const r = b.row
+    const ended = r.status === 'stopped' ? r.updated_at : r.status === 'deleted' ? r.deleted_at : r.finished_at
+    const { done, total } = b.progress
+    return {
+      id: r.id, name: r.name, emoji: r.emoji, kind: r.kind, status: r.status,
+      endedAt: iso(ended ?? r.updated_at), progress: b.progress,
+      rate: total === 0 ? null : Math.round((done * 100) / total),
+    }
+  }).sort((a, b) => (a.endedAt! < b.endedAt! ? 1 : a.endedAt! > b.endedAt! ? -1 : 0))
+}
+
+export async function listToday(q: Q, userId: string, timeZone: string, now: Date) {
+  const l = await load(q, `user_id = $1 and status = 'active'`, [userId])
+  const today = DateTime.fromJSDate(now, { zone: timeZone }).toISODate()
+  return buildAll(l).flatMap((b) => b.units
+    .filter((u) => DateTime.fromJSDate(u.at, { zone: timeZone }).toISODate() === today)
+    .map((u) => ({
+      routineId: b.row.id, routineName: b.row.name, emoji: b.row.emoji, unitKey: u.unitKey, title: u.title,
+      buttonLabel: u.buttonLabel, sendAt: u.at.toISOString(), state: u.state, deliveryId: u.deliveryId, at: u.at,
+    })))
+    .sort((a, b) => +a.at - +b.at)
+    .map(({ at: _a, ...u }) => u)
+}

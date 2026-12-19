@@ -3,6 +3,7 @@ import { DateTime, IANAZone } from 'luxon'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
+import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import { createRoutineFromTemplate, TemplateNotFound, type StartOptions } from '../routines/store.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -42,5 +43,22 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       if (e instanceof TemplateNotFound) return reply.code(404).send({ error: 'not_found' })
       throw e
     }
+  })
+
+  app.get('/v1/routines', { preHandler: auth }, async (req) => ({ routines: await listRoutines(pool, req.userId!, new Date()) }))
+
+  app.get('/v1/routines/:id', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const d = await getRoutineDetail(pool, req.userId!, id, new Date())
+    return d ?? reply.code(404).send({ error: 'not_found' })
+  })
+
+  app.get('/v1/history', { preHandler: auth }, async (req) => ({ routines: await listHistory(pool, req.userId!, new Date()) }))
+
+  app.get('/v1/today', { preHandler: auth }, async (req, reply) => {
+    const tz = (req.query as Record<string, unknown>).timeZone
+    if (typeof tz !== 'string' || !IANAZone.isValidZone(tz)) return reply.code(400).send({ error: 'invalid_query' })
+    return { units: await listToday(pool, req.userId!, tz, new Date()) }
   })
 }

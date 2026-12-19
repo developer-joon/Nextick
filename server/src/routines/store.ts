@@ -12,7 +12,7 @@ export type StartOptions = {
 
 export class TemplateNotFound extends Error {}
 
-type RoutineRow = {
+export type RoutineRow = {
   user_id: string; name: string; button_label: string; kind: ScheduleInput['kind']
   base_date_text: string | null; start_date_text: string | null; notify_minutes: number; time_zone: string
   cycle_unit: 'day' | 'week' | 'month' | null; cycle_interval: number | null; cycle_count: number | null
@@ -47,17 +47,10 @@ export async function createRoutineFromTemplate(
   return routineId
 }
 
-export async function rescheduleRoutine(c: PoolClient, routineId: string, now: Date): Promise<void> {
-  const r = (await c.query<RoutineRow>(
-    `select *, base_date::text as base_date_text, start_date::text as start_date_text from routines where id = $1 for update`,
-    [routineId])).rows[0]
-  if (!r) return
-  const items = (await c.query(
-    `select id, position, title, body, button_label, offset_days from routine_items
-     where routine_id = $1 order by position`, [routineId])).rows
-  const byPosition = new Map<number, string>(items.map((i) => [i.position, i.id]))
+export type ItemRow = { id: string; position: number; title: string; body: string; button_label: string | null; offset_days: number | null }
 
-  const input: ScheduleInput = {
+export function buildScheduleInput(r: RoutineRow, items: ItemRow[]): ScheduleInput {
+  return {
     kind: r.kind, routineName: r.name, buttonLabel: r.button_label, timeZone: r.time_zone,
     notifyMinutes: r.notify_minutes,
     baseDate: r.base_date_text ?? undefined, startDate: r.start_date_text ?? undefined,
@@ -72,6 +65,19 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
       ? { perDay: r.list_per_day!, sendMode: r.list_send_mode!, spacingMinutes: r.list_spacing_minutes }
       : undefined,
   }
+}
+
+export async function rescheduleRoutine(c: PoolClient, routineId: string, now: Date): Promise<void> {
+  const r = (await c.query<RoutineRow>(
+    `select *, base_date::text as base_date_text, start_date::text as start_date_text from routines where id = $1 for update`,
+    [routineId])).rows[0]
+  if (!r) return
+  const items = (await c.query(
+    `select id, position, title, body, button_label, offset_days from routine_items
+     where routine_id = $1 order by position`, [routineId])).rows
+  const byPosition = new Map<number, string>(items.map((i) => [i.position, i.id]))
+
+  const input = buildScheduleInput(r, items)
   const { future } = splitByNow(planUnits(input), now)
 
   const kept = (await c.query<{ unit_key: string }>(
