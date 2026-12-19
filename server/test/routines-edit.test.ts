@@ -94,6 +94,30 @@ describe('editRoutine', () => {
     expect(d.units).toHaveLength(before.units.length - 1)
   })
 
+  it('삭제한 항목의 지난 대기 행·미루기 행은 cancelled, 보낸+완료 행은 그대로', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await travel(userId)
+    const items = (await pool.query('select * from routine_items where routine_id = $1 order by position', [id])).rows
+    const [dueRow, doneRow] = await rows(id)
+    const dueItem = dueRow.item_ids[0] as string
+    const doneItem = doneRow.item_ids[0] as string
+    await pool.query(`update deliveries set send_at = $2 where id = $1`, [dueRow.id, new Date('2027-02-01T00:00:00Z')])
+    const snooze = (await pool.query(
+      `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at, unit_key, snoozed_from)
+       values ($1,$2,'s','','x',$3,$3,$4,$5) returning id`,
+      [id, userId, new Date('2027-02-19T00:00:00Z'), dueRow.unit_key, dueRow.id])).rows[0].id
+    await pool.query(`update deliveries set status = 'sent' where id = $1`, [doneRow.id])
+    await complete(doneRow.id, userId)
+    const keep = items.filter((i) => i.id !== dueItem && i.id !== doneItem)
+      .map((i) => ({ id: i.id, title: i.title, body: i.body, offsetDays: i.offset_days, buttonLabel: i.button_label }))
+    await tx((c) => editRoutine(c, userId, id, { items: keep }, NOW))
+    const st = async (d: string) => (await pool.query('select status from deliveries where id = $1', [d])).rows[0].status
+    expect(await st(dueRow.id)).toBe('cancelled')
+    expect(await st(snooze)).toBe('cancelled')
+    expect(await st(doneRow.id)).toBe('sent')
+    expect((await pool.query('select count(*)::int n from completions where delivery_id = $1', [doneRow.id])).rows[0].n).toBe(1)
+  })
+
   it('항목 순서 변경 + 새 항목 추가, 완료 기록은 유지', async () => {
     const { userId } = await createTestUser(pool)
     const id = await travel(userId)
@@ -157,6 +181,7 @@ describe('HTTP', () => {
       [date, { cycle: { count: 2 } }],
       [date, { startDate: '2099-01-01' }],
       [date, { name: '' }],
+      [date, { items: [] }],
       [date, { notifyTime: '25:00' }],
       [date, { items: [{ title: '', offsetDays: 1 }] }],
       [date, { items: [{ title: 'x', offsetDays: -1 }] }],

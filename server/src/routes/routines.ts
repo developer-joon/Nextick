@@ -57,7 +57,7 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
   }
   if (b.timeZone !== undefined) { if (!validZone(b.timeZone)) return null; p.timeZone = b.timeZone }
   if (b.items !== undefined) {
-    if (!Array.isArray(b.items)) return null
+    if (!Array.isArray(b.items) || b.items.length === 0) return null
     p.items = []
     for (const it of b.items) {
       if (!isObj(it) || !nonEmpty(it.title)) return null

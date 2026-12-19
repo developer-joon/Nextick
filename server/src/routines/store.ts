@@ -154,13 +154,15 @@ export async function editRoutine(
   vals.push(routineId)
   await c.query(`update routines set ${sets.join(', ')} where id = $${vals.length}`, vals)
 
+  let removed: { id: string }[] = []
   if (p.items) {
     const own = new Set((await c.query<{ id: string }>(
       'select id from routine_items where routine_id = $1', [routineId])).rows.map((x) => x.id))
     const ids = p.items.map((i) => i.id).filter((x): x is string => x !== undefined)
     if (ids.some((x) => !own.has(x)) || new Set(ids).size !== ids.length) throw new InvalidEdit()
     // 삭제된 항목의 deliveries는 item_ids가 FK가 아니라서 그대로 남는다.
-    await c.query('delete from routine_items where routine_id = $1 and id <> all($2::uuid[])', [routineId, ids])
+    removed = (await c.query<{ id: string }>(
+      'delete from routine_items where routine_id = $1 and id <> all($2::uuid[]) returning id', [routineId, ids])).rows
     for (const [position, it] of p.items.entries()) {
       if (it.id) {
         await c.query(
@@ -175,6 +177,14 @@ export async function editRoutine(
   }
 
   if (Object.keys(p).some((k) => k !== 'emoji')) await rescheduleRoutine(c, routineId, now)
+  // 지난 대기 행·미루기 행은 rescheduleRoutine이 일부러 남기므로 여기서 취소한다.
+  if (removed.length) {
+    await c.query(
+      `update deliveries d set status = 'cancelled'
+       where d.routine_id = $1 and d.status = 'pending' and d.unit_key = any($2::text[])
+         and not exists (select 1 from completions k where k.delivery_id = d.id)`,
+      [routineId, removed.map((x) => `item:${x.id}`)])
+  }
   return 'ok'
 }
 
