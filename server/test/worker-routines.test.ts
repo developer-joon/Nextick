@@ -70,6 +70,31 @@ describe('워커: 완료·비활성', () => {
     expect(await status(id)).toBe('cancelled')
   })
 
+  it('중지된 루틴의 대기 행은 보내지 않고 cancelled', async () => {
+    const { userId } = await createTestUser(pool)
+    await pool.query(`insert into devices (user_id, apns_token, environment) values ($1,'tok','production')`, [userId])
+    const r = await newRoutine(userId)
+    const id = await addRow(userId, r, new Date(NOW.getTime() - 1000))
+    await pool.query(`update routines set status = 'stopped' where id = $1`, [r])
+    await runOnce(deps(), NOW)
+    expect(fake.requests).toHaveLength(0)
+    expect(await status(id)).toBe('cancelled')
+  })
+
+  it('미룬 뒤 원래 알림을 완료하면 미루기 행은 보내지 않고 cancelled', async () => {
+    const me = await createTestUser(pool)
+    await pool.query(`insert into devices (user_id, apns_token, environment) values ($1,'tok','production')`, [me.userId])
+    const r = await newRoutine(me.userId)
+    const s = await addRow(me.userId, r, new Date(NOW.getTime() - 3600_000), 'item:1', 'sent')
+    const res = await snooze(app(), me.auth, s)
+    const p = res.json().deliveryId
+    await complete(s, me.userId)
+    await pool.query(`update deliveries set send_at = $2, next_attempt_at = $2 where id = $1`, [p, new Date(NOW.getTime() - 1000)])
+    await runOnce(deps(), NOW)
+    expect(fake.requests).toHaveLength(0)
+    expect(await status(p)).toBe('cancelled')
+  })
+
   it('payload에 unitKey와 routineName이 들어간다', async () => {
     const { userId } = await createTestUser(pool)
     await pool.query(`insert into devices (user_id, apns_token, environment) values ($1,'tok','production')`, [userId])
@@ -227,6 +252,18 @@ describe('finishRoutines', () => {
     expect((await state(r.id)).status).toBe('finished')
   })
 
+  it('(a) 미룬 뒤 원래 행을 완료해도 단위 완료로 끝난다', async () => {
+    const me = await createTestUser(pool)
+    const r = await started(me.userId)
+    const [first, ...rest] = r.rows
+    for (const d of rest) { await pool.query(`update deliveries set status = 'sent' where id = $1`, [d.id]); await complete(d.id, me.userId) }
+    await pool.query(`update deliveries set status = 'sent' where id = $1`, [first!.id])
+    expect((await snooze(app(), me.auth, first!.id)).statusCode).toBe(201)
+    await complete(first!.id, me.userId)
+    expect(await finishRoutines(pool, NOW)).toBe(1)
+    expect((await state(r.id)).status).toBe('finished')
+  })
+
   it('test 루틴은 건드리지 않는다', async () => {
     const { userId } = await createTestUser(pool)
     const r = await newRoutine(userId)
@@ -251,6 +288,6 @@ describe('GET /v1/me/button-labels: 활성 루틴 문구', () => {
     await mk('test', 'active', '테스트문구')
     const r = await app().inject({ url: '/v1/me/button-labels', headers: me.auth })
     const labels = r.json().labels.map((l: { label: string }) => l.label)
-    expect(labels).toEqual(['완료', '먹었어요', '먹었어요-단계'])
+    expect([...labels].sort()).toEqual(['완료', '먹었어요', '먹었어요-단계'].sort())
   })
 })

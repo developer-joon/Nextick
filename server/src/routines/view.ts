@@ -172,6 +172,6 @@ export async function loadActiveProgress(q: Q) {
     routineId: b.row.id,
     progress: b.progress,
     lastAt: b.units.reduce<Date | null>((m, u) => (!m || u.at > m ? u.at : m), null),
-    hasOpenPending: b.deliveries.some((d) => d.status === 'pending' && !d.completed_at),
+    hasOpenPending: b.units.some((u) => u.state === 'upcoming'),
   }))
 }

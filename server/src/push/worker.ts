@@ -37,7 +37,9 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     const due = await c.query<DueRow>(
       `select d.id, d.routine_id, d.user_id, d.title, d.body, d.button_label, d.send_at, d.attempts, d.unit_key,
               r.name as routine_name, r.status as routine_status,
-              exists (select 1 from completions k where k.delivery_id = d.id) as completed
+              exists (select 1 from completions k join deliveries x on x.id = k.delivery_id
+                       where k.delivery_id = d.id
+                          or (d.unit_key is not null and x.routine_id = d.routine_id and x.unit_key = d.unit_key)) as completed
          from deliveries d join routines r on r.id = d.routine_id
         where d.status = 'pending' and d.next_attempt_at <= $1
         order by d.next_attempt_at
@@ -47,7 +49,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     )
     const d = due.rows[0]
     if (!d) return undefined
-    // 이미 완료한 행, 활성이 아닌 루틴의 행은 보내지 않고 닫는다.
+    // 같은 단위가 이미 완료됐거나(미루기 행 포함),  활성이 아닌 루틴의 행은 보내지 않고 닫는다.
     if (d.completed || d.routine_status !== 'active') {
       await c.query(`update deliveries set status = 'cancelled' where id = $1`, [d.id])
       return 'cancelled'
