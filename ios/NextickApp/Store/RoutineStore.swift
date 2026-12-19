@@ -1,0 +1,66 @@
+import Foundation
+import NextickKit
+import Observation
+
+enum AppTab: Hashable {
+    case home, hub, history, me, dev
+}
+
+/// Home data plus the last successful values, kept in memory so a failed reload still shows them.
+@MainActor
+@Observable
+final class RoutineStore {
+    var selectedTab: AppTab = .home
+    /// Set when a home card is tapped; routine detail navigation hooks in here.
+    var selectedRoutineID: String?
+
+    /// `nil` until the first successful load.
+    private(set) var routines: [RoutineSummary]?
+    /// Popular official templates shown on the empty home.
+    private(set) var recommended: [TemplateSummary] = []
+    private(set) var loadFailed = false
+    /// The last load failed for lack of a connection (not an HTTP error).
+    private(set) var isOffline = false
+
+    private let loadRoutines: @MainActor () async throws -> [RoutineSummary]
+    private let loadRecommended: @MainActor () async throws -> [TemplateSummary]
+
+    init(loadRoutines: @escaping @MainActor () async throws -> [RoutineSummary],
+         loadRecommended: @escaping @MainActor () async throws -> [TemplateSummary]) {
+        self.loadRoutines = loadRoutines
+        self.loadRecommended = loadRecommended
+    }
+
+    convenience init(session: SessionStore) {
+        self.init(
+            loadRoutines: { try await session.call { try await $0.routines() } },
+            loadRecommended: {
+                let page = try await session.call { try await $0.templates(sort: "popular") }
+                return Array(page.templates.filter(\.isOfficial).prefix(3))
+            })
+    }
+
+    func reload() async {
+        do {
+            let fresh = try await loadRoutines()
+            routines = fresh
+            loadFailed = false
+            isOffline = false
+            if fresh.isEmpty, recommended.isEmpty { recommended = (try? await loadRecommended()) ?? [] }
+        } catch {
+            if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            loadFailed = true
+            isOffline = error is URLError
+        }
+    }
+
+    /// Drops everything on sign-out so the next account never sees it.
+    func clear() {
+        routines = nil
+        recommended = []
+        loadFailed = false
+        isOffline = false
+        selectedTab = .home
+        selectedRoutineID = nil
+    }
+}

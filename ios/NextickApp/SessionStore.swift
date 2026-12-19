@@ -22,11 +22,16 @@ final class SessionStore {
     var lastResult: String = ""
     var lastError: String = ""
 
+    private(set) var showsNotificationPrimer = false
+
     private let authSession: AuthSession
+    /// Completions not yet accepted by the server; survives relaunch.
+    private let completions: CompletionQueue
     private var apnsToken: String?
     private var lastPushedAccessToken: String?
 
     private static let serverURLKey = "serverURL"
+    private static let primerShownKey = "notificationPrimerShown"
 
     private init() {
         let store = KeychainTokenStore()
@@ -35,6 +40,10 @@ final class SessionStore {
         authSession = AuthSession(store: store) { refreshToken in
             guard let url = URL(string: Self.currentServerURL()) else { throw URLError(.badURL) }
             return try await APIClient(baseURL: url, auth: nil).refresh(refreshToken: refreshToken)
+        }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        completions = CompletionQueue(fileURL: support.appendingPathComponent("completion-queue.json")) { item in
+            try await SessionStore.shared.send(item)
         }
     }
 
@@ -74,7 +83,7 @@ final class SessionStore {
 
     /// Runs an API call. A refresh that ends the session (`signedOut`) clears local state;
     /// a refresh that succeeded sends the new access token to the watch.
-    private func call<T>(_ body: (APIClient) async throws -> T) async throws -> T {
+    func call<T>(_ body: (APIClient) async throws -> T) async throws -> T {
         do {
             let result = try await body(try client())
             await pushTokenIfChanged()
@@ -110,7 +119,8 @@ final class SessionStore {
         await authSession.set(tokens)
         self.me = me
         isSignedIn = true
-        await requestNotifications()
+        // Permission is asked later by the notification primer; this only delivers the APNs token.
+        UIApplication.shared.registerForRemoteNotifications()
         await syncCategories()
         await pushTokenIfChanged()
     }
@@ -163,6 +173,23 @@ final class SessionStore {
         UIApplication.shared.registerForRemoteNotifications()
         await refreshMe()
         await syncCategories()
+    }
+
+    /// Shows ㉓ once per install, and only while the system permission is still undecided.
+    func checkNotificationPrimer() async {
+        guard isSignedIn, !UserDefaults.standard.bool(forKey: Self.primerShownKey) else { return }
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        if status == .notDetermined {
+            showsNotificationPrimer = true
+        } else {
+            UserDefaults.standard.set(true, forKey: Self.primerShownKey)
+        }
+    }
+
+    func closeNotificationPrimer(enable: Bool) async {
+        UserDefaults.standard.set(true, forKey: Self.primerShownKey)
+        if enable { await requestNotifications() }
+        showsNotificationPrimer = false
     }
 
     func requestNotifications() async {
@@ -230,10 +257,26 @@ final class SessionStore {
         }
     }
 
+    /// Saves the completion locally first, so it reaches the server later if this send fails.
     func complete(deliveryId: String, source: CompletionSource) async {
-        await run {
-            try await $0.complete(deliveryId: deliveryId, source: source, at: Date())
-            lastResult = "completed \(deliveryId.prefix(8)) via \(source.rawValue)"
+        await completions.enqueue(PendingCompletion(deliveryId: deliveryId, source: source, completedAt: Date()))
+        let sent = await completions.flush()
+        let left = await completions.pending.count
+        lastResult = "completed \(deliveryId.prefix(8)) via \(source.rawValue) (sent \(sent), queued \(left))"
+    }
+
+    func flushCompletions() async {
+        guard isSignedIn else { return }
+        _ = await completions.flush()
+    }
+
+    private func send(_ item: PendingCompletion) async throws {
+        do {
+            try await call { try await $0.complete(deliveryId: item.deliveryId, source: item.source, at: item.completedAt) }
+            lastError = ""
+        } catch {
+            lastError = Self.describe(error)
+            throw error
         }
     }
 }
