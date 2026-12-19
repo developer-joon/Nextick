@@ -211,6 +211,8 @@ public final class APIClient: @unchecked Sendable {
         if !query.isEmpty {
             var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
             c.queryItems = query
+            // URLComponents leaves "+" raw, which the server reads as a space.
+            c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
             url = c.url!
         }
         var req = URLRequest(url: url)

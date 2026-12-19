@@ -86,7 +86,7 @@ public struct StartRequest: Encodable, Sendable {
     }
 }
 
-public struct Progress: Codable, Hashable, Sendable {
+public struct RoutineProgress: Codable, Hashable, Sendable {
     public let done: Int
     public let total: Int
 }
@@ -106,7 +106,7 @@ public struct RoutineSummary: Codable, Hashable, Sendable, Identifiable {
     public let baseDate: String?
     public let next: NextDelivery?
     public let ddays: Int?
-    public let progress: Progress
+    public let progress: RoutineProgress
     public let streak: Int?
 }
 
@@ -132,7 +132,7 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let baseDate: String?
     public let next: NextDelivery?
     public let ddays: Int?
-    public let progress: Progress
+    public let progress: RoutineProgress
     public let streak: Int?
     public let startDate: String?
     public let notifyTime: String
@@ -150,7 +150,7 @@ public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
     public let kind: RoutineKind
     public let status: String
     public let endedAt: Date
-    public let progress: Progress
+    public let progress: RoutineProgress
     public let rate: Int?
 }
 

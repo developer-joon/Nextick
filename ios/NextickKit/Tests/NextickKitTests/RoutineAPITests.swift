@@ -41,6 +41,12 @@ final class RoutineAPITests: XCTestCase {
                        ["category": "travel", "q": "일본", "sort": "latest", "cursor": "c1"])
     }
 
+    func testPlusInQueryIsPercentEncoded() async throws {
+        StubProtocol.handler = { _ in (200, Data(#"{"templates":[],"nextCursor":null}"#.utf8)) }
+        _ = try await makeClient().templates(query: "C++")
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.query, "q=C%2B%2B")
+    }
+
     func testTodayDecodesAndSendsTimeZone() async throws {
         StubProtocol.handler = { _ in
             (200, Data(#"{"units":[{"routineId":"r1","routineName":"여행","emoji":"✈️","unitKey":"item:0","title":"짐 싸기","buttonLabel":"완료","sendAt":"2027-03-01T00:00:00.000Z","state":"upcoming","deliveryId":null}]}"#.utf8))

@@ -45,8 +45,8 @@ public actor CompletionQueue {
             do {
                 try await send(item)
                 sent += 1
-            } catch APIError.http(let status, _) where (400..<500).contains(status) {
-                // Rejected for good; retrying would never succeed.
+            } catch APIError.http(let status, _) where (400..<500).contains(status) && status != 408 && status != 429 {
+                // Rejected for good (408/429 are transient and fall through to stop); retrying would never succeed.
             } catch {
                 break
             }
@@ -59,6 +59,7 @@ public actor CompletionQueue {
     private func persist() {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? encoder.encode(items) { try? data.write(to: fileURL, options: .atomic) }
     }
 }

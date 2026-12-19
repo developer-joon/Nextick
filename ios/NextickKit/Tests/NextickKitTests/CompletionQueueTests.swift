@@ -76,6 +76,26 @@ final class CompletionQueueTests: XCTestCase {
         XCTAssertEqual(ids, ["b", "c"])
     }
 
+    func testTransient4xxStopsAndKeeps() async {
+        let q = CompletionQueue(fileURL: url) { _ in throw APIError.http(status: 429, code: nil) }
+        await q.enqueue(item("a"))
+        await q.enqueue(item("b"))
+        let sent = await q.flush()
+        XCTAssertEqual(sent, 0)
+        let count = await q.pending.count
+        XCTAssertEqual(count, 2)
+    }
+
+    func testCreatesMissingDirectory() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qdir-\(UUID().uuidString)")
+        let file = dir.appendingPathComponent("q.json")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let q = CompletionQueue(fileURL: file) { _ in }
+        await q.enqueue(item("a"))
+        let reloaded = await CompletionQueue(fileURL: file) { _ in }.pending
+        XCTAssertEqual(reloaded.count, 1)
+    }
+
     func testCorruptFileStartsEmpty() async throws {
         try Data("not json".utf8).write(to: url)
         let q = CompletionQueue(fileURL: url) { _ in }
