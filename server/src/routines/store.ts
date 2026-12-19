@@ -103,3 +103,116 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
         u.itemPositions.map((p) => byPosition.get(p)!)])
   }
 }
+
+export class InvalidEdit extends Error {}
+
+export type EditPatch = {
+  name?: string; emoji?: string; buttonLabel?: string
+  baseDate?: string; startDate?: string; notifyMinutes?: number; timeZone?: string
+  items?: { id?: string; title: string; body?: string; offsetDays: number; buttonLabel?: string | null }[]
+  cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string }
+  list?: { perDay?: number; sendMode?: 'each' | 'bundle' }
+}
+
+export type EditResult = 'ok' | 'not_found' | 'not_active'
+
+export async function editRoutine(
+  c: PoolClient, userId: string, routineId: string, p: EditPatch, now: Date,
+): Promise<EditResult> {
+  const r = (await c.query<{ kind: string; status: string }>(
+    'select kind, status from routines where id = $1 and user_id = $2 for update', [routineId, userId])).rows[0]
+  if (!r || r.status === 'deleted') return 'not_found'
+  if (r.status !== 'active') return 'not_active'
+  if (p.baseDate !== undefined && r.kind !== 'date') throw new InvalidEdit()
+  if (p.startDate !== undefined && r.kind === 'date') throw new InvalidEdit()
+  if (p.items !== undefined && r.kind !== 'date') throw new InvalidEdit()
+  if (p.cycle !== undefined && r.kind !== 'cycle') throw new InvalidEdit()
+  if (p.list !== undefined && r.kind !== 'list') throw new InvalidEdit()
+
+  const sets: string[] = []
+  const vals: unknown[] = []
+  const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`) }
+  if (p.name !== undefined) set('name', p.name)
+  if (p.emoji !== undefined) set('emoji', p.emoji)
+  if (p.buttonLabel !== undefined) set('button_label', p.buttonLabel)
+  if (p.baseDate !== undefined) set('base_date', p.baseDate)
+  if (p.startDate !== undefined) set('start_date', p.startDate)
+  if (p.notifyMinutes !== undefined) set('notify_minutes', p.notifyMinutes)
+  if (p.timeZone !== undefined) set('time_zone', p.timeZone)
+  if (p.cycle) {
+    if (p.cycle.unit !== undefined) set('cycle_unit', p.cycle.unit)
+    if (p.cycle.interval !== undefined) set('cycle_interval', p.cycle.interval)
+    if (p.cycle.count !== undefined) set('cycle_count', p.cycle.count)
+    if (p.cycle.title !== undefined) set('cycle_title', p.cycle.title)
+    if (p.cycle.body !== undefined) set('cycle_body', p.cycle.body)
+  }
+  if (p.list) {
+    if (p.list.perDay !== undefined) set('list_per_day', p.list.perDay)
+    if (p.list.sendMode !== undefined) set('list_send_mode', p.list.sendMode)
+  }
+  set('updated_at', now)
+  vals.push(routineId)
+  await c.query(`update routines set ${sets.join(', ')} where id = $${vals.length}`, vals)
+
+  if (p.items) {
+    const own = new Set((await c.query<{ id: string }>(
+      'select id from routine_items where routine_id = $1', [routineId])).rows.map((x) => x.id))
+    const ids = p.items.map((i) => i.id).filter((x): x is string => x !== undefined)
+    if (ids.some((x) => !own.has(x)) || new Set(ids).size !== ids.length) throw new InvalidEdit()
+    // 삭제된 항목의 deliveries는 item_ids가 FK가 아니라서 그대로 남는다.
+    await c.query('delete from routine_items where routine_id = $1 and id <> all($2::uuid[])', [routineId, ids])
+    for (const [position, it] of p.items.entries()) {
+      if (it.id) {
+        await c.query(
+          `update routine_items set position = $1, title = $2, body = $3, button_label = $4, offset_days = $5 where id = $6`,
+          [position, it.title, it.body ?? '', it.buttonLabel ?? null, it.offsetDays, it.id])
+      } else {
+        await c.query(
+          `insert into routine_items (routine_id, position, title, body, button_label, offset_days) values ($1,$2,$3,$4,$5,$6)`,
+          [routineId, position, it.title, it.body ?? '', it.buttonLabel ?? null, it.offsetDays])
+      }
+    }
+  }
+
+  if (Object.keys(p).some((k) => k !== 'emoji')) await rescheduleRoutine(c, routineId, now)
+  return 'ok'
+}
+
+export async function deleteRoutine(c: PoolClient, userId: string, routineId: string, now: Date): Promise<boolean> {
+  const { rowCount } = await c.query(
+    `update routines set status = 'deleted', deleted_at = $3, updated_at = $3
+     where id = $1 and user_id = $2 and status <> 'deleted'`, [routineId, userId, now])
+  if (!rowCount) return false
+  await c.query(`update deliveries set status = 'cancelled' where routine_id = $1 and status = 'pending'`, [routineId])
+  return true
+}
+
+// 이 루틴의 현재 내용을 새 활성 루틴으로 복사한다. 템플릿 다운로드 수는 올리지 않는다.
+export async function restartRoutine(
+  c: PoolClient, userId: string, routineId: string, opts: StartOptions, now: Date,
+): Promise<string | null> {
+  const o = (await c.query(
+    `select kind from routines where id = $1 and user_id = $2 and status <> 'deleted' for update`,
+    [routineId, userId])).rows[0]
+  if (!o) return null
+  const isDate = o.kind === 'date'
+  const { rows } = await c.query(
+    `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
+       base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
+       cycle_title, cycle_body, list_per_day, list_send_mode, list_spacing_minutes, status)
+     select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
+       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
+       case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
+       case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
+       list_spacing_minutes, 'active'
+     from routines where id = $1 returning id`,
+    [routineId, isDate ? opts.baseDate : null, isDate ? null : opts.startDate,
+      opts.notifyMinutes, opts.timeZone, opts.perDay ?? null, opts.sendMode ?? null])
+  const newId: string = rows[0].id
+  await c.query(
+    `insert into routine_items (routine_id, position, title, body, button_label, offset_days)
+     select $1, position, title, body, button_label, offset_days from routine_items where routine_id = $2`,
+    [newId, routineId])
+  await rescheduleRoutine(c, newId, now)
+  return newId
+}
