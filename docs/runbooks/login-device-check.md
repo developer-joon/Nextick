@@ -88,17 +88,17 @@ ndb "select left(delivery_id::text,8) delivery, source, completed_at from comple
 확인이 끝나면 `deploy/deploy.sh --set auth.googleClientId=<...> --set-string auth.kakaoAppId=<카카오 앱 ID>`로 `devAuth`를 끈다(옵션을 빼면 꺼진다).
 
 ## 결과 기록
-실행일: / 기기: / iOS:
+실행일: 2026-12-20 / 기기: iPhone (TestFlight 1.0 (1)) / iOS: 미기록
 
 | # | 결과 (OK / 실패) | 메모 |
 |---|---|---|
-| 1 Apple | | |
-| 1 카카오 | | |
-| 1 Google | | |
-| 2 | | |
-| 3 | | |
-| 4 | | |
-| 5 | | |
-| 6 | | |
-| 7 카카오 | | |
-| 7 Google | | |
+| 1 Apple | OK | 약관 동의 후 가입, apple refresh token 저장, 이메일·이름 없음 |
+| 1 카카오 | OK | 닉네임 선택 동의, 서버는 사용자 ID만 저장 |
+| 1 Google | OK | 새 GCP 프로젝트(nextick-518222) 클라이언트 |
+| 2 | OK | 카카오 재로그인 → 같은 사용자(부지런한사슴9537) |
+| 3 | 미확인 | 토글 끔 상태는 따로 보지 않음 |
+| 4 | OK | 변경 저장됨, `성실한고래4612` 입력 시 중복 문구 |
+| 5 | 보류 | 루틴 화면이 아직 없어 TestFlight 빌드로는 확인 불가. 루틴 기능 구현 뒤 확인 |
+| 6 | OK(서버) | 사용자·identities·refresh_tokens 행 삭제, 워커·API 오류 로그 없음. iPhone 설정 목록은 미확인 |
+| 7 카카오 | OK | 탈퇴 후 DB 행 없음 |
+| 7 Google | OK | 탈퇴 후 DB 행 없음 |
