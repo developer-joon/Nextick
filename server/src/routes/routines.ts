@@ -54,7 +54,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     return d ?? reply.code(404).send({ error: 'not_found' })
   })
 
-  app.get('/v1/history', { preHandler: auth }, async (req) => ({ routines: await listHistory(pool, req.userId!, new Date()) }))
+  app.get('/v1/history', { preHandler: auth }, async (req) => ({ routines: await listHistory(pool, req.userId!) }))
 
   app.get('/v1/today', { preHandler: auth }, async (req, reply) => {
     const tz = (req.query as Record<string, unknown>).timeZone

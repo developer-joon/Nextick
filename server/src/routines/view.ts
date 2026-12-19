@@ -75,7 +75,7 @@ function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
       hasLive: live.length > 0,
     }
   })
-  const progress = { done: units.filter((u) => u.state === 'done').length, total: units.filter((u) => u.hasLive).length }
+  const progress = { done: units.filter((u) => u.state === 'done').length, total: units.filter((u) => u.hasLive || u.state === 'done').length }
   return { row, units: units.map(({ hasLive: _h, ...u }) => u), progress, deliveries }
 }
 
@@ -135,7 +135,7 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
   }
 }
 
-export async function listHistory(q: Q, userId: string, _now: Date) {
+export async function listHistory(q: Q, userId: string) {
   const l = await load(q,
     `user_id = $1 and (status in ('finished','stopped')
        or (status = 'deleted' and exists (select 1 from completions k join deliveries d on d.id = k.delivery_id

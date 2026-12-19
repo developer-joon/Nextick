@@ -134,6 +134,17 @@ describe('목록', () => {
 })
 
 describe('히스토리', () => {
+  it('완료됐지만 cancelled인 행만 있는 단위도 done이고 total에 들어간다', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await travel(userId)
+    const del = (await pool.query('select id from deliveries where routine_id = $1 order by send_at limit 1', [id])).rows[0].id
+    await complete(del, userId, '2027-02-24T01:00:00Z')
+    await pool.query(`update deliveries set status = 'cancelled' where id = $1`, [del])
+    const d = (await getRoutineDetail(pool, userId, id, NOW))!
+    expect(d.progress).toEqual({ done: 1, total: 3 })
+    expect(d.units.filter((u) => u.state === 'done')).toHaveLength(1)
+  })
+
   it('비어 있고, finished 루틴은 rate 67, deleted는 완료 있을 때만', async () => {
     const app = buildApp({ config: testConfig(), pool })
     const me = await createTestUser(pool)
@@ -143,16 +154,16 @@ describe('히스토리', () => {
     await complete(dels[0].id, me.userId, '2027-02-24T01:00:00Z')
     await complete(dels[1].id, me.userId, '2027-03-07T01:00:00Z')
     await pool.query(`update routines set status = 'finished', finished_at = '2027-03-10T00:00:00Z' where id = $1`, [id])
-    const h = await listHistory(pool, me.userId, NOW)
+    const h = await listHistory(pool, me.userId)
     expect(h).toHaveLength(1)
     expect(h[0]).toMatchObject({ id, status: 'finished', endedAt: '2027-03-10T00:00:00.000Z', progress: { done: 2, total: 3 }, rate: 67 })
 
     const gone = await travel(me.userId)
     await pool.query(`update routines set status = 'deleted', deleted_at = '2027-03-11T00:00:00Z' where id = $1`, [gone])
-    expect((await listHistory(pool, me.userId, NOW)).map((x) => x.id)).toEqual([id])
+    expect((await listHistory(pool, me.userId)).map((x) => x.id)).toEqual([id])
     const d0 = (await pool.query('select id from deliveries where routine_id = $1 limit 1', [gone])).rows[0].id
     await complete(d0, me.userId, '2027-02-24T01:00:00Z')
-    expect((await listHistory(pool, me.userId, NOW)).map((x) => x.id)).toEqual([gone, id])
+    expect((await listHistory(pool, me.userId)).map((x) => x.id)).toEqual([gone, id])
   })
 
   it('total 0이면 rate null', async () => {
@@ -160,7 +171,7 @@ describe('히스토리', () => {
     const id = await travel(me.userId)
     await pool.query(`update routines set status = 'stopped' where id = $1`, [id])
     await pool.query(`update deliveries set status = 'cancelled' where routine_id = $1`, [id])
-    const h = await listHistory(pool, me.userId, NOW)
+    const h = await listHistory(pool, me.userId)
     expect(h[0]).toMatchObject({ progress: { done: 0, total: 0 }, rate: null })
   })
 })
