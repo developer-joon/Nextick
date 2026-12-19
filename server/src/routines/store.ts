@@ -63,8 +63,7 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
     baseDate: r.base_date ?? undefined, startDate: r.start_date ?? undefined,
     items: items.map((i) => ({
       key: i.id, position: i.position, title: i.title, body: i.body,
-      // 저장값은 기준일 이전이 음수(-14), planUnits는 기준일 며칠 전(14)
-      buttonLabel: i.button_label, offsetDays: i.offset_days === null ? null : -i.offset_days,
+      buttonLabel: i.button_label, offsetDays: i.offset_days,
     })),
     cycle: r.kind === 'cycle'
       ? { unit: r.cycle_unit!, interval: r.cycle_interval!, count: r.cycle_count!, title: r.cycle_title ?? '', body: r.cycle_body ?? '' }

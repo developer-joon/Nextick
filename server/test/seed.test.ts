@@ -48,7 +48,7 @@ describe('seedOfficial', () => {
       `select i.offset_days from template_items i join templates t on t.id = i.template_id
        where t.slug = 'travel-abroad' order by i.position`,
     )
-    expect(rows.map((r) => r.offset_days)).toEqual([-120, -90, -60, -45, -30, -14, -3, -1])
+    expect(rows.map((r) => r.offset_days)).toEqual([120, 90, 60, 45, 30, 14, 3, 1])
   })
 
   it('동시에 돌려도 실패하거나 중복되지 않는다', async () => {

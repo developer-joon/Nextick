@@ -56,7 +56,7 @@ create table template_items (
   title text not null,
   body text not null default '',
   button_label text,
-  offset_days int,
+  offset_days int check (offset_days is null or offset_days >= 0),
   unique (template_id, position));
 
 alter table routines
@@ -89,7 +89,7 @@ create table routine_items (
   title text not null,
   body text not null default '',
   button_label text,
-  offset_days int,
+  offset_days int check (offset_days is null or offset_days >= 0),
   unique (routine_id, position) deferrable initially deferred);
 
 alter table deliveries
