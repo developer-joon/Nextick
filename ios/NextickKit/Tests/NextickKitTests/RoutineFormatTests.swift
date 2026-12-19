@@ -1,0 +1,24 @@
+import XCTest
+@testable import NextickKit
+
+final class RoutineFormatTests: XCTestCase {
+    func testDday() {
+        XCTAssertEqual(RoutineFormat.dday(45), "D-45")
+        XCTAssertEqual(RoutineFormat.dday(0), "D-day")
+        XCTAssertEqual(RoutineFormat.dday(-3), "D+3")
+    }
+
+    func testProgressStreakCycle() {
+        XCTAssertEqual(RoutineFormat.progressText(done: 3, total: 8), "3 / 8 완료")
+        XCTAssertEqual(RoutineFormat.cycleProgress(done: 14, total: 120), "14 / 120회")
+        XCTAssertEqual(RoutineFormat.streakText(12), "🔥 12일 연속")
+    }
+
+    func testTimeText() {
+        XCTAssertEqual(RoutineFormat.timeText(minutes: 9 * 60), "오전 9:00")
+        XCTAssertEqual(RoutineFormat.timeText(minutes: 13 * 60 + 30), "오후 1:30")
+        XCTAssertEqual(RoutineFormat.timeText(minutes: 0), "오전 12:00")
+        XCTAssertEqual(RoutineFormat.timeText(minutes: 12 * 60), "오후 12:00")
+        XCTAssertEqual(RoutineFormat.timeText(minutes: 9 * 60 + 5), "오전 9:05")
+    }
+}

@@ -95,21 +95,102 @@ public final class APIClient: @unchecked Sendable {
                            body: Body(deliveryId: deliveryId, source: source, completedAt: Self.iso(at)))
     }
 
+    public func categories() async throws -> [Category] {
+        struct Res: Decodable { let categories: [Category] }
+        let res: Res = try await decode(send("GET", "/v1/categories", body: Optional<String>.none))
+        return res.categories
+    }
+
+    public func templates(category: String? = nil, query: String? = nil, sort: String? = nil,
+                          cursor: String? = nil) async throws -> TemplatePage {
+        let items = [("category", category), ("q", query), ("sort", sort), ("cursor", cursor)]
+            .compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+        return try await decode(send("GET", "/v1/templates", query: items, body: Optional<String>.none))
+    }
+
+    public func template(id: String) async throws -> TemplateDetail {
+        try await decode(send("GET", "/v1/templates/\(id)", body: Optional<String>.none))
+    }
+
+    public func start(templateId: String, _ request: StartRequest) async throws -> String {
+        struct Res: Decodable { let routineId: String }
+        let res: Res = try await decode(send("POST", "/v1/templates/\(templateId)/start", body: request))
+        return res.routineId
+    }
+
+    public func routines() async throws -> [RoutineSummary] {
+        struct Res: Decodable { let routines: [RoutineSummary] }
+        let res: Res = try await decode(send("GET", "/v1/routines", body: Optional<String>.none), dates: true)
+        return res.routines
+    }
+
+    public func routine(id: String) async throws -> RoutineDetail {
+        try await decode(send("GET", "/v1/routines/\(id)", body: Optional<String>.none), dates: true)
+    }
+
+    public func editRoutine(id: String, _ edit: RoutineEdit) async throws -> RoutineDetail {
+        try await decode(send("PATCH", "/v1/routines/\(id)", body: edit), dates: true)
+    }
+
+    public func deleteRoutine(id: String) async throws {
+        _ = try await send("DELETE", "/v1/routines/\(id)", body: Optional<String>.none)
+    }
+
+    public func restart(routineId: String, _ request: StartRequest) async throws -> String {
+        struct Res: Decodable { let routineId: String }
+        let res: Res = try await decode(send("POST", "/v1/routines/\(routineId)/restart", body: request))
+        return res.routineId
+    }
+
+    public func history() async throws -> [HistoryItem] {
+        struct Res: Decodable { let routines: [HistoryItem] }
+        let res: Res = try await decode(send("GET", "/v1/history", body: Optional<String>.none), dates: true)
+        return res.routines
+    }
+
+    public func today(timeZone: String) async throws -> [TodayUnit] {
+        struct Res: Decodable { let units: [TodayUnit] }
+        let res: Res = try await decode(send("GET", "/v1/today", query: [URLQueryItem(name: "timeZone", value: timeZone)],
+                                             body: Optional<String>.none), dates: true)
+        return res.units
+    }
+
+    /// Returns the id of the (new or existing) snoozed delivery. 409 `already_completed` / `not_active` throw `APIError.http`.
+    public func snooze(deliveryId: String) async throws -> String {
+        struct Res: Decodable { let deliveryId: String }
+        let res: Res = try await decode(send("POST", "/v1/deliveries/\(deliveryId)/snooze", body: Optional<String>.none))
+        return res.deliveryId
+    }
+
     private static func iso(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
     }
 
-    private func decode<T: Decodable>(_ data: Data) throws -> T {
-        try JSONDecoder().decode(T.self, from: data)
+    private func decode<T: Decodable>(_ data: Data, dates: Bool = false) throws -> T {
+        let decoder = JSONDecoder()
+        if dates {
+            // Server sends `toISOString()` (with milliseconds).
+            decoder.dateDecodingStrategy = .custom { d in
+                let s = try d.singleValueContainer().decode(String.self)
+                let f = ISO8601DateFormatter()
+                f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                if let date = f.date(from: s) { return date }
+                f.formatOptions = [.withInternetDateTime]
+                if let date = f.date(from: s) { return date }
+                throw DecodingError.dataCorruptedError(in: try d.singleValueContainer(), debugDescription: "bad date \(s)")
+            }
+        }
+        return try decoder.decode(T.self, from: data)
     }
 
     @discardableResult
-    private func send<B: Encodable>(_ method: String, _ path: String, auth useAuth: Bool = true, body: B?) async throws -> Data {
+    private func send<B: Encodable>(_ method: String, _ path: String, auth useAuth: Bool = true,
+                                    query: [URLQueryItem] = [], body: B?) async throws -> Data {
         let token = useAuth ? await auth?.accessToken() : nil
-        let (data, status) = try await perform(method, path, token: token, body: body)
+        let (data, status) = try await perform(method, path, query: query, token: token, body: body)
         if status == 401, useAuth, let auth {
             let fresh = try await auth.refresh(after: token ?? "")
-            let (retryData, retryStatus) = try await perform(method, path, token: fresh, body: body)
+            let (retryData, retryStatus) = try await perform(method, path, query: query, token: fresh, body: body)
             if retryStatus == 401 { throw APIError.signedOut }
             return try check(retryData, retryStatus)
         }
@@ -124,8 +205,15 @@ public final class APIClient: @unchecked Sendable {
         return data
     }
 
-    private func perform<B: Encodable>(_ method: String, _ path: String, token: String?, body: B?) async throws -> (Data, Int) {
-        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+    private func perform<B: Encodable>(_ method: String, _ path: String, query: [URLQueryItem],
+                                        token: String?, body: B?) async throws -> (Data, Int) {
+        var url = baseURL.appendingPathComponent(path)
+        if !query.isEmpty {
+            var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            c.queryItems = query
+            url = c.url!
+        }
+        var req = URLRequest(url: url)
         req.httpMethod = method
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
