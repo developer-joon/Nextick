@@ -1,6 +1,7 @@
 import type pg from 'pg'
 import { withTx } from '../db.js'
 import type { ApnsClient } from './apns.js'
+import { finishRoutines } from '../routines/finish.js'
 import { buildPayload, type DeliveryRow } from './payload.js'
 
 export type WorkerDeps = { pool: pg.Pool; apns: ApnsClient }
@@ -20,9 +21,13 @@ type DueRow = {
   button_label: string
   send_at: Date
   attempts: number
+  unit_key: string | null
+  routine_name: string
+  routine_status: string
+  completed: boolean
 }
 
-type Outcome = keyof RunResult
+type Outcome = keyof RunResult | 'cancelled'
 
 // 발송 한 건을 자기 트랜잭션에서 잡고 보내고 기록한다. 잡을 행이 없으면 undefined.
 // 한 건씩 커밋하므로 이미 보낸 알림이 뒤 행의 실패로 롤백되어 다시 나가지 않는다.
@@ -30,16 +35,23 @@ type Outcome = keyof RunResult
 async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefined> {
   return withTx(deps.pool, async (c): Promise<Outcome | undefined> => {
     const due = await c.query<DueRow>(
-      `select id, routine_id, user_id, title, body, button_label, send_at, attempts
-         from deliveries
-        where status = 'pending' and next_attempt_at <= $1
-        order by next_attempt_at
+      `select d.id, d.routine_id, d.user_id, d.title, d.body, d.button_label, d.send_at, d.attempts, d.unit_key,
+              r.name as routine_name, r.status as routine_status,
+              exists (select 1 from completions k where k.delivery_id = d.id) as completed
+         from deliveries d join routines r on r.id = d.routine_id
+        where d.status = 'pending' and d.next_attempt_at <= $1
+        order by d.next_attempt_at
         limit 1
-          for no key update skip locked`,
+          for no key update of d skip locked`,
       [now],
     )
     const d = due.rows[0]
     if (!d) return undefined
+    // 이미 완료한 행, 활성이 아닌 루틴의 행은 보내지 않고 닫는다.
+    if (d.completed || d.routine_status !== 'active') {
+      await c.query(`update deliveries set status = 'cancelled' where id = $1`, [d.id])
+      return 'cancelled'
+    }
     if (d.send_at.getTime() < now.getTime() - MAX_AGE_MS) {
       await c.query(`update deliveries set status = 'expired' where id = $1`, [d.id])
       return 'expired'
@@ -51,6 +63,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     )
     const row: DeliveryRow = {
       id: d.id, routineId: d.routine_id, title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at,
+      unitKey: d.unit_key, routineName: d.routine_name,
     }
     const payload = buildPayload(row)
     const expiration = new Date(d.send_at.getTime() + MAX_AGE_MS)
@@ -107,7 +120,7 @@ export async function runOnce(
   for (let i = 0; i < batchSize && !shouldStop(); i++) {
     const outcome = await processOne(deps, now)
     if (!outcome) break
-    result[outcome]++
+    if (outcome !== 'cancelled') result[outcome]++
   }
   return result
 }
@@ -130,6 +143,12 @@ export function startWorker(
         }
       } catch (err) {
         console.error('worker: runOnce failed', err instanceof Error ? err.message : 'unknown')
+      }
+      try {
+        const n = await finishRoutines(deps.pool, clock())
+        if (n > 0) console.log(`worker: finished=${n}`)
+      } catch (err) {
+        console.error('worker: finishRoutines failed', err instanceof Error ? err.message : 'unknown')
       }
       if (stopping) break
       await new Promise<void>((resolve) => {

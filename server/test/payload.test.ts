@@ -10,6 +10,14 @@ describe('buildPayload', () => {
     expect(p.aps['thread-id']).toBe('r1')
     expect(p.aps.sound).toBe('default')
   })
+  it('unitKey와 routineName을 넣고, 옛 행은 null', () => {
+    const p: any = buildPayload({ id: 'd', routineId: 'r', title: 't', body: 'b', buttonLabel: '완료', sendAt: new Date(), unitKey: 'item:1', routineName: '여행' })
+    expect(p.unitKey).toBe('item:1')
+    expect(p.routineName).toBe('여행')
+    const legacy: any = buildPayload({ id: 'd', routineId: 'r', title: 't', body: 'b', buttonLabel: '완료', sendAt: new Date() })
+    expect(legacy.unitKey).toBeNull()
+    expect(legacy.routineName).toBeNull()
+  })
   it('긴 한글 본문은 4096바이트 안으로 자르고 …로 끝낸다', () => {
     const p = buildPayload({ id: 'd', routineId: 'r', title: '제목', body: '가'.repeat(3000), buttonLabel: '완료', sendAt: new Date() }) as any
     expect(Buffer.byteLength(JSON.stringify(p))).toBeLessThanOrEqual(4096)

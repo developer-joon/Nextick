@@ -161,6 +161,33 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     return routineId ? reply.code(201).send({ routineId }) : reply.code(404).send({ error: 'not_found' })
   })
 
+  app.post('/v1/deliveries/:id/snooze', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const out = await withTx(pool, async (c) => {
+      const d = (await c.query(
+        `select d.*, r.status as routine_status, r.time_zone from deliveries d join routines r on r.id = d.routine_id
+          where d.id = $1 and d.user_id = $2 for update of d`, [id, req.userId!])).rows[0]
+      if (!d) return { code: 404, body: { error: 'not_found' } }
+      if (d.routine_status !== 'active') return { code: 409, body: { error: 'not_active' } }
+      const done = await c.query(
+        `select 1 from completions k join deliveries x on x.id = k.delivery_id
+          where x.routine_id = $1 and x.unit_key is not distinct from $2 and (x.unit_key is not null or x.id = $3) limit 1`,
+        [d.routine_id, d.unit_key, id])
+      if (done.rowCount) return { code: 409, body: { error: 'already_completed' } }
+      const existing = (await c.query('select id from deliveries where snoozed_from = $1 limit 1', [id])).rows[0]
+      if (existing) return { code: 200, body: { deliveryId: existing.id as string } }
+      const at = DateTime.fromJSDate(d.send_at, { zone: d.time_zone ?? 'Asia/Seoul' }).plus({ days: 1 }).toJSDate()
+      if (d.status === 'pending') await c.query(`update deliveries set status = 'cancelled' where id = $1`, [id])
+      const ins = await c.query(
+        `insert into deliveries (routine_id, user_id, unit_key, item_ids, title, body, button_label, snoozed_from, send_at, next_attempt_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) returning id`,
+        [d.routine_id, d.user_id, d.unit_key, d.item_ids, d.title, d.body, d.button_label, id, at])
+      return { code: 201, body: { deliveryId: ins.rows[0].id as string } }
+    })
+    return reply.code(out.code).send(out.body)
+  })
+
   app.get('/v1/history', { preHandler: auth }, async (req) => ({ routines: await listHistory(pool, req.userId!) }))
 
   app.get('/v1/today', { preHandler: auth }, async (req, reply) => {

@@ -164,3 +164,14 @@ export async function listToday(q: Q, userId: string, timeZone: string, now: Dat
     .sort((a, b) => +a.at - +b.at)
     .map(({ at: _a, ...u }) => u)
 }
+
+// 완료 판정용: 활성 루틴을 view와 같은 규칙으로 읽는다(진행률, 마지막 단위 시각, 대기 행).
+export async function loadActiveProgress(q: Q) {
+  const l = await load(q, `status = 'active'`, [])
+  return buildAll(l).map((b) => ({
+    routineId: b.row.id,
+    progress: b.progress,
+    lastAt: b.units.reduce<Date | null>((m, u) => (!m || u.at > m ? u.at : m), null),
+    hasOpenPending: b.deliveries.some((d) => d.status === 'pending' && !d.completed_at),
+  }))
+}

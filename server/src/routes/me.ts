@@ -79,8 +79,15 @@ export function registerMeRoutes(
       [req.userId],
     )
     // 같은 카테고리 ID(공백·정규화 차이)는 하나만 남긴다. "완료"가 맨 앞.
+    const active = await pool.query<{ button_label: string }>(
+      `select r.button_label from routines r where r.user_id = $1 and r.status = 'active' and r.kind <> 'test' and r.button_label is not null
+       union
+       select i.button_label from routine_items i join routines r on r.id = i.routine_id
+        where r.user_id = $1 and r.status = 'active' and r.kind <> 'test' and i.button_label is not null`,
+      [req.userId],
+    )
     const byCategory = new Map<string, string>()
-    for (const label of [DEFAULT_LABEL, ...rows.map((r) => r.button_label)]) {
+    for (const label of [DEFAULT_LABEL, ...rows.map((r) => r.button_label), ...active.rows.map((r) => r.button_label)]) {
       const categoryId = categoryIdFor(label)
       if (!byCategory.has(categoryId)) byCategory.set(categoryId, label)
     }
