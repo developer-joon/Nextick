@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg'
 import { DateTime } from 'luxon'
 import { viewerFilter } from '../community/viewer.js'
+import type { SourceId } from '../data/types.js'
+import { fillPicks, pickInputs, validateInputs, validThreshold, type Workflow } from '../data/workflow.js'
 import { planUnits, splitByNow, type ScheduleInput } from './schedule.js'
 
 export type StartOptions = {
@@ -10,9 +12,36 @@ export type StartOptions = {
   timeZone: string
   perDay?: number
   sendMode?: 'each' | 'bundle'
+  // 워크플로우 대상('cycle' 또는 단계 위치) → 입력 이름 → 코드. 옛 앱은 보내지 않는다(undefined).
+  dataInputs?: Record<string, Record<string, string>>
 }
 
 export class TemplateNotFound extends Error {}
+
+// 시작할 때 워크플로우 입력이 모자라거나 잘못됐다. status·body 그대로 응답한다.
+export class DataInputError extends Error {
+  constructor(readonly status: 400 | 422, readonly body: Record<string, string>) { super(body.error) }
+}
+
+// 템플릿의 워크플로우(대상 → workflow)에 받은 입력을 채운다. 꺼진 소스, 빠진 입력, 선택지에 없는 코드는 DataInputError.
+async function fillWorkflows(
+  c: PoolClient, workflows: [string, Workflow][], dataInputs: StartOptions['dataInputs'], enabled: SourceId[],
+): Promise<Record<string, Workflow>> {
+  if (!workflows.length) return {}
+  if (dataInputs === undefined) throw new DataInputError(422, { error: 'data_inputs_required' })
+  if (workflows.some(([, w]) => !enabled.includes(w.source))) throw new DataInputError(422, { error: 'data_source_unavailable' })
+  for (const [target, w] of workflows) {
+    const given = dataInputs[target] ?? {}
+    if (pickInputs(w).some((n) => given[n] === undefined)) throw new DataInputError(422, { error: 'data_inputs_required', target })
+  }
+  const out: Record<string, Workflow> = {}
+  for (const [target, w] of workflows) {
+    const given = dataInputs[target] ?? {}
+    if (!(await validateInputs(c, w, given))) throw new DataInputError(400, { error: 'invalid_input' })
+    out[target] = fillPicks(w, given)
+  }
+  return out
+}
 
 export type RoutineRow = {
   user_id: string; name: string; button_label: string; kind: ScheduleInput['kind']
@@ -23,30 +52,36 @@ export type RoutineRow = {
 }
 
 export async function createRoutineFromTemplate(
-  c: PoolClient, userId: string, templateId: string, opts: StartOptions, now: Date,
+  c: PoolClient, userId: string, templateId: string, opts: StartOptions, now: Date, enabled: SourceId[] = [],
 ): Promise<string> {
   const t = (await c.query(
     `select t.* from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)
      ${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')} for update of t`,
     [templateId, userId])).rows[0]
   if (!t) throw new TemplateNotFound()
+  const itemWorkflows = (await c.query<{ position: number; workflow: Workflow }>(
+    'select position, workflow from template_items where template_id = $1 and workflow is not null order by position',
+    [templateId])).rows.map((i): [string, Workflow] => [String(i.position), i.workflow])
+  const filled = await fillWorkflows(c, t.workflow ? [['cycle', t.workflow], ...itemWorkflows] : itemWorkflows, opts.dataInputs, enabled)
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_format, list_columns, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,'active') returning id`,
+       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_format, list_columns, workflow, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'active') returning id`,
     [userId, t.name, t.emoji, t.category_id, t.kind, t.button_label, t.date_label, t.id,
       t.kind === 'date' ? opts.baseDate : null, t.kind === 'date' ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, t.cycle_unit, t.cycle_interval, t.cycle_count,
       t.cycle_title, t.cycle_body, t.cycle_weekdays,
       t.kind === 'list' ? (opts.perDay ?? t.list_per_day) : t.list_per_day,
       t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode,
-      t.list_format, t.list_columns])
+      t.list_format, t.list_columns, filled.cycle ?? null])
   const routineId: string = rows[0].id
+  // 단계의 workflow는 위치로 찾은 채운 workflow다.
   await c.query(
-    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields)
-     select $1, position, title, body, button_label, offset_days, fields from template_items where template_id = $2`,
-    [routineId, templateId])
+    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields, workflow)
+     select $1, position, title, body, button_label, offset_days, fields, ($3::jsonb)->(position::text)
+     from template_items where template_id = $2`,
+    [routineId, templateId, JSON.stringify(filled)])
   if (t.author_id !== userId) await c.query('update templates set downloads = downloads + 1 where id = $1', [templateId])
   await rescheduleRoutine(c, routineId, now)
   return routineId
@@ -148,6 +183,8 @@ export type EditPatch = {
   items?: { id?: string; title: string; body?: string; offsetDays: number; buttonLabel?: string | null }[]
   cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string; weekdays?: number[] | null }
   list?: { perDay?: number; sendMode?: 'each' | 'bundle' }
+  // target: 'cycle' 또는 routine_items.id. 받는 사람이 고르는 입력, 조건 기준값, 조건 켜기·끄기만 바꾼다.
+  workflows?: { target: string; inputs?: Record<string, string>; threshold?: number; conditionEnabled?: boolean }[]
 }
 
 export type EditResult = 'ok' | 'not_found' | 'not_active'
@@ -218,7 +255,10 @@ export async function editRoutine(
     }
   }
 
-  const replan = Object.keys(p).some((k) => k !== 'emoji')
+  for (const x of p.workflows ?? []) await editWorkflow(c, routineId, x)
+
+  // 워크플로우 설정은 발송 때 읽으므로 다시 계획하지 않는다.
+  const replan = Object.keys(p).some((k) => k !== 'emoji' && k !== 'workflows')
   if (replan && r.kind === 'list') {
     // 쓴 행이 있으면 남은 항목만 다시 계획한다. 시작일은 쓴 행의 마지막 현지 날짜 다음 날 이후로,
     // patch에 없으면 그중 알림 시각이 아직 오지 않은 가장 이른 날로 정한다(묶음 날짜 키 충돌 방지).
@@ -247,6 +287,30 @@ export async function editRoutine(
   return 'ok'
 }
 
+async function editWorkflow(c: PoolClient, routineId: string, x: NonNullable<EditPatch['workflows']>[number]): Promise<void> {
+  const cycle = x.target === 'cycle'
+  const w = (await c.query<{ workflow: Workflow | null }>(
+    cycle ? 'select workflow from routines where id = $1' : 'select workflow from routine_items where routine_id = $1 and id = $2',
+    cycle ? [routineId] : [routineId, x.target])).rows[0]?.workflow
+  if (!w) throw new InvalidEdit()
+  if (x.inputs) {
+    if (Object.keys(x.inputs).some((n) => !Object.hasOwn(w.inputs, n) || w.inputs[n]!.mode !== 'pick')) throw new InvalidEdit()
+    if (!(await validateInputs(c, w, x.inputs))) throw new InvalidEdit()
+    for (const [n, v] of Object.entries(x.inputs)) w.inputs[n] = { mode: 'pick', value: v }
+  }
+  if (x.threshold !== undefined || x.conditionEnabled !== undefined) {
+    if (!w.condition) throw new InvalidEdit()
+    if (x.threshold !== undefined) {
+      if (!validThreshold(w.source, w.condition.key, x.threshold)) throw new InvalidEdit()
+      w.condition.threshold = x.threshold
+    }
+    if (x.conditionEnabled !== undefined) w.condition.enabled = x.conditionEnabled
+  }
+  await c.query(
+    cycle ? 'update routines set workflow = $2 where id = $1' : 'update routine_items set workflow = $3 where routine_id = $1 and id = $2',
+    cycle ? [routineId, w] : [routineId, x.target, w])
+}
+
 export async function deleteRoutine(c: PoolClient, userId: string, routineId: string, now: Date): Promise<boolean> {
   const { rowCount } = await c.query(
     `update routines set status = 'deleted', deleted_at = $3, updated_at = $3
@@ -273,9 +337,9 @@ export async function restartRoutine(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
+       cycle_title, cycle_body, cycle_weekdays, workflow, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
      select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
-       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays,
+       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays, workflow,
        case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
        case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
        list_spacing_minutes, list_format, list_columns, 'active'
@@ -284,8 +348,8 @@ export async function restartRoutine(
       opts.notifyMinutes, opts.timeZone, opts.perDay ?? null, opts.sendMode ?? null])
   const newId: string = rows[0].id
   await c.query(
-    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields)
-     select $1, position, title, body, button_label, offset_days, fields from routine_items where routine_id = $2`,
+    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields, workflow)
+     select $1, position, title, body, button_label, offset_days, fields, workflow from routine_items where routine_id = $2`,
     [newId, routineId])
   await rescheduleRoutine(c, newId, now)
   return newId

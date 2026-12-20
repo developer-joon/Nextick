@@ -41,7 +41,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerCompletionRoutes(app, deps.pool, auth)
   registerCatalogRoutes(app, deps.pool, auth)
   registerCommunityRoutes(app, deps.pool, auth)
-  registerRoutineRoutes(app, deps.pool, auth)
+  registerRoutineRoutes(app, deps.pool, auth, dataEnvFromConfig(deps.config))
   registerCreationRoutes(app, deps.pool, auth)
   registerDataRoutes(app, deps.pool, dataEnvFromConfig(deps.config), auth)
   registerAdminRoutes(app, deps.pool, deps.config.adminApiKey, auth)

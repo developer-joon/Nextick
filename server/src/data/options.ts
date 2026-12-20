@@ -5,9 +5,39 @@ import { withTx } from '../db.js'
 import { enabledSources } from './registry.js'
 import { airStations } from './sources/air.js'
 import { stockList } from './sources/stock.js'
-import type { DataEnv, SourceId } from './types.js'
+import type { DataEnv, InputSpec, Source, SourceId } from './types.js'
 
 type Row = { code: string; name: string; extra?: Record<string, unknown> }
+export type Option = { code: string; name: string }
+
+// fromParent 입력의 선택지: 부모 코드 행의 extra[필드] 배열({id, name}). id·name이 문자열인 객체만 쓴다.
+export async function fromParentOptions(q: pg.Pool | pg.PoolClient, source: Source, spec: InputSpec, parent: string): Promise<Option[]> {
+  if (!spec.parent || typeof spec.options !== 'object') return []
+  const { rows } = await q.query<{ extra: Record<string, unknown> }>(
+    'select extra from data_options where source = $1 and input = $2 and code = $3',
+    [source.id, spec.parent, parent],
+  )
+  const list = rows[0]?.extra[spec.options.fromParent]
+  return (Array.isArray(list) ? list : [])
+    .filter((o): o is { id: string; name: string } => typeof o?.id === 'string' && typeof o?.name === 'string')
+    .map((o) => ({ code: o.id, name: o.name }))
+}
+
+// 코드가 그 입력의 선택지에 있으면 그 선택지를, 없으면 null. parent는 부모 입력의 코드(부모가 없으면 null).
+export async function findOption(
+  q: pg.Pool | pg.PoolClient, source: Source, spec: InputSpec, parent: string | null, code: string,
+): Promise<Option | null> {
+  if (spec.options === 'static') return source.staticOptions?.(spec.name, parent).find((o) => o.code === code) ?? null
+  if (spec.options === 'table') {
+    const { rows } = await q.query<Option>(
+      `select code, name from data_options where source = $1 and input = $2 and code = $3 and ($4::boolean is false or parent = $5)`,
+      [source.id, spec.name, code, spec.parent !== undefined, parent],
+    )
+    return rows[0] ?? null
+  }
+  if (parent === null) return null
+  return (await fromParentOptions(q, source, spec, parent)).find((o) => o.code === code) ?? null
+}
 
 // (source, input)에 행들을 upsert한다. replace면 목록에 없는 기존 행을 지운다.
 async function save(pool: pg.Pool, source: SourceId, input: string, list: Row[], replace: boolean): Promise<void> {

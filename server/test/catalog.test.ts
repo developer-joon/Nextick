@@ -113,12 +113,12 @@ describe('templates', () => {
     const d = (await app.inject({ method: 'GET', url: `/v1/templates/${t.id}`, headers: auth })).json()
     expect(d.dateLabel).toBe('출국일')
     expect(d.items).toHaveLength(8)
-    expect(d.items[0]).toEqual({ position: 1, title: expect.any(String), offsetDays: expect.any(Number), fields: [] })
+    expect(d.items[0]).toEqual({ position: 1, title: expect.any(String), offsetDays: expect.any(Number), fields: [], workflow: null })
     expect(d.cycle).toBeNull()
     expect(d.list).toBeNull()
     const c = (await app.inject({ method: 'GET', url: `/v1/templates/${s.id}`, headers: auth })).json()
     expect(c.items).toEqual([])
-    expect(c.cycle).toEqual({ unit: 'month', interval: 1, count: 120, weekdays: null })
+    expect(c.cycle).toEqual({ unit: 'month', interval: 1, count: 120, weekdays: null, workflow: null })
   })
 
   it('list 상세는 앞 5개만', async () => {

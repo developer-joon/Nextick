@@ -1,13 +1,16 @@
 import { DateTime } from 'luxon'
 import type { Pool, PoolClient } from 'pg'
+import { SOURCES } from '../data/registry.js'
+import { describeInputs, type Workflow } from '../data/workflow.js'
 import { planUnits, type Unit } from './schedule.js'
 import { buildScheduleInput, excludedItemIds, rowsBeforeStart, type ItemRow, type RoutineRow } from './store.js'
 
 type Q = Pool | PoolClient
 type Row = RoutineRow & {
   id: string; emoji: string; date_label: string | null; status: string; category_id: string | null
-  finished_at: Date | null; deleted_at: Date | null; updated_at: Date
+  finished_at: Date | null; deleted_at: Date | null; updated_at: Date; workflow: Workflow | null
 }
+type Item = ItemRow & { workflow: Workflow | null }
 type Delivery = {
   id: string; routine_id: string; unit_key: string | null; status: string; title: string
   body: string; button_label: string; item_ids: string[]; snoozed_from: string | null; send_at: Date; completed_at: Date | null
@@ -17,6 +20,7 @@ export type UnitState = 'done' | 'upcoming' | 'missed' | 'past'
 export type UnitView = {
   unitKey: string; title: string; body: string; buttonLabel: string; offsetDays: number | null
   sendAt: string | null; state: UnitState; deliveryId: string | null; completedAt: string | null
+  hasData: boolean; conditional: boolean
 }
 type Progress = { done: number; total: number }
 export type RoutineSummary = {
@@ -33,11 +37,11 @@ async function load(q: Q, where: string, params: unknown[]) {
     `select *, base_date::text as base_date_text, start_date::text as start_date_text
      from routines where kind <> 'test' and ${where}`, params)).rows
   const ids = routines.map((r) => r.id)
-  const items = new Map<string, ItemRow[]>()
+  const items = new Map<string, Item[]>()
   const deliveries = new Map<string, Delivery[]>()
   if (ids.length) {
-    for (const i of (await q.query<ItemRow & { routine_id: string }>(
-      `select routine_id, id, position, title, body, button_label, offset_days from routine_items
+    for (const i of (await q.query<Item & { routine_id: string }>(
+      `select routine_id, id, position, title, body, button_label, offset_days, workflow from routine_items
        where routine_id = any($1) order by position`, [ids])).rows)
       (items.get(i.routine_id) ?? items.set(i.routine_id, []).get(i.routine_id)!).push(i)
     for (const d of (await q.query<Delivery>(
@@ -51,7 +55,7 @@ async function load(q: Q, where: string, params: unknown[]) {
 
 type Built = { row: Row; units: (UnitView & { at: Date })[]; progress: Progress; deliveries: Delivery[] }
 
-function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
+function build(row: Row, items: Item[], deliveries: Delivery[]): Built {
   // 목록형 진행 중 수정 뒤에는 rescheduleRoutine과 같은 규칙으로 남은 항목만 계획하고,
   // start_date 전에 쓴 행은 그 행 그대로 단위로 보여 준다.
   const earlier = new Map<string, Unit>()
@@ -60,6 +64,7 @@ function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
       earlier.set(d.unit_key, { unitKey: d.unit_key, itemPositions: [], title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at })
   const planned = [...earlier.values(), ...planUnits(buildScheduleInput(row, items, excludedItemIds(row, deliveries)))]
   const offsetByPos = new Map(items.map((i) => [i.position, i.offset_days]))
+  const workflowByPos = new Map(items.map((i) => [i.position, i.workflow]))
   const byKey = new Map<string, Delivery[]>()
   for (const d of deliveries) if (d.unit_key) (byKey.get(d.unit_key) ?? byKey.set(d.unit_key, []).get(d.unit_key)!).push(d)
 
@@ -72,11 +77,13 @@ function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
       : live.some((d) => d.status === 'pending') ? 'upcoming'
       : live.length ? 'missed' : 'past'
     const latest = live[0] ?? null
+    const w = row.kind === 'cycle' ? row.workflow : row.kind === 'date' ? workflowByPos.get(u.itemPositions[0]!) ?? null : null
     return {
       unitKey: u.unitKey, title: u.title, body: u.body, buttonLabel: u.buttonLabel,
       offsetDays: row.kind === 'date' ? offsetByPos.get(u.itemPositions[0]!) ?? null : null,
       sendAt: iso(latest?.send_at ?? null), state, deliveryId: latest?.id ?? null,
       completedAt: iso(done?.completed_at ?? null), at: latest?.send_at ?? u.sendAt,
+      hasData: w !== null, conditional: w?.condition?.enabled ?? false,
       hasLive: live.length > 0,
     }
   })
@@ -142,6 +149,15 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
     items: (l.items.get(r.id) ?? []).map((i) => ({
       id: i.id, position: i.position, title: i.title, body: i.body, buttonLabel: i.button_label, offsetDays: i.offset_days,
     })),
+    // ④ 편집용 워크플로우 설정. 주기형은 'cycle', 기준 날짜형은 단계 id.
+    workflows: await Promise.all([
+      ...(r.workflow ? [['cycle', r.workflow] as const] : []),
+      ...(l.items.get(r.id) ?? []).filter((i) => i.workflow).map((i) => [i.id, i.workflow!] as const),
+    ].map(async ([target, w]) => ({
+      target, source: w.source, sourceName: SOURCES[w.source].name,
+      inputs: await describeInputs(q, w),
+      condition: w.condition && { ...w.condition, label: w.values.find((v) => v.key === w.condition!.key)?.label ?? '' },
+    }))),
   }
 }
 

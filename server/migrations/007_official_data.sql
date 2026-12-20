@@ -25,3 +25,10 @@ create table data_options (
   primary key (source, input, code)
 );
 create index data_options_name on data_options (source, input, name);
+
+-- 워크플로우: 기준 날짜형은 단계(template_items·routine_items)마다, 주기형은 루틴(templates·routines)에 하나.
+-- 모양은 src/data/workflow.ts의 Workflow. 템플릿의 '받는 사람이 고름' 입력은 value null, 사본에는 고른 값이 들어 있다.
+alter table templates add column workflow jsonb;
+alter table template_items add column workflow jsonb;
+alter table routines add column workflow jsonb;
+alter table routine_items add column workflow jsonb;

@@ -3,6 +3,7 @@ import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
+import { clearPicks, type Workflow } from '../data/workflow.js'
 import { withTx } from '../db.js'
 import type { PoolClient } from 'pg'
 import { announceTemplate } from '../push/messages.js'
@@ -146,7 +147,7 @@ type RoutineRow = {
   id: string; template_id: string | null; kind: 'date' | 'cycle' | 'list'; emoji: string; button_label: string
   date_label: string | null; cycle_unit: string | null; cycle_interval: number | null; cycle_count: number | null
   cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null; list_per_day: number | null; list_send_mode: string | null
-  list_format: string | null; list_columns: string[] | null
+  list_format: string | null; list_columns: string[] | null; workflow: Workflow | null
 }
 
 // 원본 출처(라이선스 표기)는 지우지 않는다. 사용자 메모는 뒤에 붙이고, 200자를 넘으면 메모 쪽만 자른다.
@@ -161,18 +162,22 @@ function mergeSourceNote(origin: string, note: string): string {
 const clip = (s: string | null, max: number) => (s === null ? null : s.slice(0, max))
 
 // 루틴의 구조만 템플릿 입력 body로 옮긴다. 날짜·알림·시간대·완료 기록은 가져오지 않는다.
+// 워크플로우는 받는 사람이 고른 값을 지우고, 조건 기준값·켜짐은 사본의 현재 값을 쓴다.
 async function shareBody(c: PoolClient, r: RoutineRow, b: Record<string, unknown>, sourceNote: string) {
-  const items = (await c.query<{ title: string; body: string; button_label: string | null; offset_days: number | null; fields: string[] }>(
-    'select title, body, button_label, offset_days, fields from routine_items where routine_id = $1 order by position', [r.id])).rows
+  const items = (await c.query<{
+    title: string; body: string; button_label: string | null; offset_days: number | null; fields: string[]; workflow: Workflow | null
+  }>('select title, body, button_label, offset_days, fields, workflow from routine_items where routine_id = $1 order by position', [r.id])).rows
   const common = { name: b.name, description: b.description, categoryId: b.categoryId, sourceNote,
     emoji: clip(r.emoji, 16), buttonLabel: clip(r.button_label, 20), published: true, kind: r.kind }
   if (r.kind === 'date') {
     return { ...common, dateLabel: clip(r.date_label, 20),
-      items: items.map((i) => ({ title: clip(i.title, 100), body: clip(i.body, 500), buttonLabel: clip(i.button_label, 20), offsetDays: i.offset_days })) }
+      items: items.map((i) => ({ title: clip(i.title, 100), body: clip(i.body, 500), buttonLabel: clip(i.button_label, 20), offsetDays: i.offset_days,
+        workflow: i.workflow && clearPicks(i.workflow) })) }
   }
   if (r.kind === 'cycle') {
     return { ...common, cycle: { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count,
-      title: clip(r.cycle_title, 100), body: clip(r.cycle_body ?? '', 500), weekdays: r.cycle_weekdays } }
+      title: clip(r.cycle_title, 100), body: clip(r.cycle_body ?? '', 500), weekdays: r.cycle_weekdays,
+      workflow: r.workflow && clearPicks(r.workflow) } }
   }
   return { ...common, list: { format: r.list_format, columns: r.list_columns?.map((x) => x.slice(0, 20)) ?? null,
     perDay: r.list_per_day, sendMode: r.list_send_mode, items: items.map((i) => ({ fields: i.fields.map((x) => x.slice(0, 200)) })) } }

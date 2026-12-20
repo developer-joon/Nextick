@@ -1,16 +1,17 @@
 import type { PoolClient } from 'pg'
 import { findBannedWord } from '../content/filter.js'
+import { parseWorkflow, validateInputs, workflowTexts, type Workflow } from '../data/workflow.js'
 import { announceTemplate } from '../push/messages.js'
 import { LIST_COLUMNS, listItemText, listRequired, type ListFormat } from './listText.js'
 
-type DateItem = { title: string; body: string; buttonLabel: string | null; offsetDays: number }
+type DateItem = { title: string; body: string; buttonLabel: string | null; offsetDays: number; workflow: Workflow | null }
 type Common = {
   name: string; emoji: string; categoryId: string; description: string; sourceNote: string
   published: boolean; buttonLabel: string
 }
 export type TemplateInput = Common & (
   | { kind: 'date'; dateLabel: string; items: DateItem[] }
-  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays: number[] | null } }
+  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays: number[] | null; workflow: Workflow | null } }
   | { kind: 'list'; list: { format: ListFormat; columns: string[]; perDay: number; sendMode: 'each' | 'bundle'; items: string[][] } }
 )
 
@@ -42,8 +43,11 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
     for (const it of b.items) {
       if (!isObj(it) || !str(it.title, 1, 100) || !optStr(it.body, 500) || !int(it.offsetDays, 0, 3650)) return null
       if (it.buttonLabel !== undefined && it.buttonLabel !== null && !str(it.buttonLabel, 1, 20)) return null
-      items.push({ title: it.title.trim(), body: (it.body as string | undefined) ?? '',
-        buttonLabel: (it.buttonLabel as string | null | undefined)?.trim() ?? null, offsetDays: it.offsetDays })
+      const title = it.title.trim()
+      const body = (it.body as string | undefined) ?? ''
+      const workflow = it.workflow === undefined || it.workflow === null ? null : parseWorkflow(it.workflow, [title, body], false)
+      if (workflow === null && it.workflow !== undefined && it.workflow !== null) return null
+      items.push({ title, body, buttonLabel: (it.buttonLabel as string | null | undefined)?.trim() ?? null, offsetDays: it.offsetDays, workflow })
     }
     return { ...common, kind: 'date', dateLabel: b.dateLabel.trim(), items }
   }
@@ -59,13 +63,18 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
       if (!c.weekdays.every((x, i, a) => int(x, 1, 7) && (i === 0 || x > (a[i - 1] as number)))) return null
       weekdays = c.weekdays as number[]
     }
-    return { ...common, kind: 'cycle',
-      cycle: { unit: c.unit, interval: c.interval, count: c.count, title: c.title.trim(), body: (c.body as string | undefined) ?? '', weekdays } }
+    const title = c.title.trim()
+    const body = (c.body as string | undefined) ?? ''
+    const workflow = c.workflow === undefined || c.workflow === null ? null : parseWorkflow(c.workflow, [title, body], true)
+    if (workflow === null && c.workflow !== undefined && c.workflow !== null) return null
+    return { ...common, kind: 'cycle', cycle: { unit: c.unit, interval: c.interval, count: c.count, title, body, weekdays, workflow } }
   }
 
   if (b.kind === 'list') {
     const l = b.list
     if (!isObj(l) || typeof l.format !== 'string' || !FORMATS.includes(l.format)) return null
+    // 목록형에는 워크플로우를 붙이지 않는다.
+    if (l.workflow !== undefined || (Array.isArray(l.items) && l.items.some((it) => isObj(it) && it.workflow !== undefined))) return null
     const format = l.format as ListFormat
     if (!int(l.perDay, 1, 100) || (l.sendMode !== 'each' && l.sendMode !== 'bundle')) return null
     let columns: string[]
@@ -95,9 +104,9 @@ export function bannedFieldOf(t: TemplateInput): string | null {
   }
   if (t.kind === 'date') {
     texts.dateLabel = t.dateLabel
-    texts.items = t.items.flatMap((i) => [i.title, i.body, i.buttonLabel ?? ''])
+    texts.items = t.items.flatMap((i) => [i.title, i.body, i.buttonLabel ?? '', ...workflowTexts(i.workflow)])
   } else if (t.kind === 'cycle') {
-    texts.cycle = [t.cycle.title, t.cycle.body]
+    texts.cycle = [t.cycle.title, t.cycle.body, ...workflowTexts(t.cycle.workflow)]
   } else {
     texts.list = [...t.list.columns, ...t.list.items.flat()]
   }
@@ -108,7 +117,7 @@ export type SaveResult = { templateId: string } | { error: 'invalid_template' } 
 
 // 템플릿 행의 입력 열. 새로 만들 때와 전체 수정할 때 같은 순서로 쓴다.
 const COLUMNS = ['category_id', 'kind', 'name', 'emoji', 'description', 'button_label', 'date_label',
-  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body', 'cycle_weekdays',
+  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body', 'cycle_weekdays', 'workflow',
   'list_per_day', 'list_send_mode', 'list_format', 'list_columns', 'published', 'source_note']
 
 function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
@@ -116,14 +125,16 @@ function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
   const ls = t.kind === 'list' ? t.list : null
   return [t.categoryId, t.kind, t.name, t.emoji || catEmoji, t.description, t.buttonLabel,
     t.kind === 'date' ? t.dateLabel : null,
-    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null, cy?.weekdays ?? null,
+    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null, cy?.weekdays ?? null, cy?.workflow ?? null,
     ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote]
 }
 
-// 카테고리 존재와 (공개일 때) 금칙어를 본다. 통과하면 카테고리 기본 이모지를 돌려준다.
+// 카테고리 존재, 워크플로우의 정한(fixed) 입력 코드, (공개일 때) 금칙어를 본다. 통과하면 카테고리 기본 이모지를 돌려준다.
 async function check(c: PoolClient, t: TemplateInput): Promise<{ catEmoji: string } | Exclude<SaveResult, { templateId: string }>> {
   const cat = (await c.query<{ emoji: string }>('select emoji from categories where id = $1', [t.categoryId])).rows[0]
   if (!cat) return { error: 'invalid_template' }
+  const workflows = t.kind === 'date' ? t.items.map((i) => i.workflow) : t.kind === 'cycle' ? [t.cycle.workflow] : []
+  for (const w of workflows) if (w && !(await validateInputs(c, w, {}))) return { error: 'invalid_template' }
   if (t.published) {
     const field = bannedFieldOf(t)
     if (field) return { error: 'banned_word', field }
@@ -135,8 +146,8 @@ async function insertItems(c: PoolClient, id: string, t: TemplateInput): Promise
   if (t.kind === 'date') {
     for (const [i, it] of t.items.entries()) {
       await c.query(
-        `insert into template_items (template_id, position, title, body, button_label, offset_days)
-         values ($1,$2,$3,$4,$5,$6)`, [id, i + 1, it.title, it.body, it.buttonLabel, it.offsetDays])
+        `insert into template_items (template_id, position, title, body, button_label, offset_days, workflow)
+         values ($1,$2,$3,$4,$5,$6,$7)`, [id, i + 1, it.title, it.body, it.buttonLabel, it.offsetDays, it.workflow])
     }
   } else if (t.kind === 'list') {
     for (const [i, fields] of t.list.items.entries()) {
@@ -181,15 +192,15 @@ export async function updateTemplate(c: PoolClient, id: string, t: TemplateInput
 export async function bannedFieldOfStored(c: PoolClient, id: string): Promise<string | null> {
   const t = (await c.query<{
     name: string; emoji: string; description: string; source_note: string; button_label: string; date_label: string | null
-    cycle_title: string | null; cycle_body: string | null; list_columns: string[] | null
+    cycle_title: string | null; cycle_body: string | null; list_columns: string[] | null; workflow: Workflow | null
   }>('select * from templates where id = $1', [id])).rows[0]
   if (!t) return null
-  const items = (await c.query<{ title: string; body: string; button_label: string | null; fields: string[] }>(
-    'select title, body, button_label, fields from template_items where template_id = $1', [id])).rows
+  const items = (await c.query<{ title: string; body: string; button_label: string | null; fields: string[]; workflow: Workflow | null }>(
+    'select title, body, button_label, fields, workflow from template_items where template_id = $1', [id])).rows
   const texts: Record<string, string | string[]> = {
     name: [t.name, t.emoji], description: t.description, sourceNote: t.source_note, buttonLabel: t.button_label,
-    dateLabel: t.date_label ?? '', cycle: [t.cycle_title ?? '', t.cycle_body ?? ''],
-    items: items.flatMap((i) => [i.title, i.body, i.button_label ?? '', ...i.fields]),
+    dateLabel: t.date_label ?? '', cycle: [t.cycle_title ?? '', t.cycle_body ?? '', ...workflowTexts(t.workflow)],
+    items: items.flatMap((i) => [i.title, i.body, i.button_label ?? '', ...i.fields, ...workflowTexts(i.workflow)]),
     columns: t.list_columns ?? [],
   }
   return findBannedWord(texts)?.field ?? null

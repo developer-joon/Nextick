@@ -1,10 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { fromParentOptions, type Option } from '../data/options.js'
 import { enabledSources } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
-
-type Option = { code: string; name: string }
 
 const LIMIT = 50
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
@@ -43,15 +42,7 @@ export function registerDataRoutes(app: FastifyInstance, pool: pg.Pool, env: Dat
     }
     // fromParent: 부모 코드 행의 extra[필드] 배열({id, name})이 선택지다.
     if (!spec.parent || parent === null) return { options: [] }
-    const { rows } = await pool.query<{ extra: Record<string, unknown> }>(
-      'select extra from data_options where source = $1 and input = $2 and code = $3',
-      [source.id, spec.parent, parent],
-    )
-    const list = rows[0]?.extra[spec.options.fromParent]
-    // id·name이 문자열인 객체만 쓴다.
-    const options = (Array.isArray(list) ? list : [])
-      .filter((o): o is { id: string; name: string } => typeof o?.id === 'string' && typeof o?.name === 'string')
-      .map((o) => ({ code: o.id, name: o.name }))
+    const options = await fromParentOptions(pool, source, spec, parent)
     return { options: options.filter(matches(q)).slice(0, LIMIT) }
   })
 }

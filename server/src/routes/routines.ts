@@ -3,10 +3,12 @@ import { DateTime, IANAZone } from 'luxon'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { viewerFilter } from '../community/viewer.js'
+import { enabledSources } from '../data/registry.js'
+import type { DataEnv } from '../data/types.js'
 import { withTx } from '../db.js'
 import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import {
-  createRoutineFromTemplate, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateHidden, TemplateNotFound,
+  createRoutineFromTemplate, DataInputError, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateHidden, TemplateNotFound,
   type EditPatch, type StartOptions,
 } from '../routines/store.js'
 
@@ -31,10 +33,15 @@ function parseStart(b: Record<string, unknown>): StartOptions | null {
   if (b.perDay !== undefined && !validPerDay(b.perDay)) return null
   if (b.sendMode !== undefined && !validSendMode(b.sendMode)) return null
   for (const k of ['baseDate', 'startDate'] as const) if (b[k] !== undefined && !realDate(b[k])) return null
+  // dataInputs: 대상 → 입력 이름 → 코드(문자열)
+  const di = b.dataInputs
+  if (di !== undefined && !(isObj(di) && Object.values(di).every((x) => isObj(x) && Object.values(x).every((v) => typeof v === 'string'))))
+    return null
   return {
     baseDate: b.baseDate as string | undefined, startDate: b.startDate as string | undefined,
     notifyMinutes, timeZone: b.timeZone,
     perDay: b.perDay as number | undefined, sendMode: b.sendMode as 'each' | 'bundle' | undefined,
+    dataInputs: di as StartOptions['dataInputs'],
   }
 }
 
@@ -91,10 +98,21 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
     if (l.sendMode !== undefined && !validSendMode(l.sendMode)) return null
     p.list = l as EditPatch['list']
   }
+  if (b.workflows !== undefined) {
+    if (!Array.isArray(b.workflows) || b.workflows.length > 101) return null
+    for (const w of b.workflows) {
+      if (!isObj(w) || !(w.target === 'cycle' || (typeof w.target === 'string' && UUID.test(w.target)))) return null
+      if (w.inputs !== undefined && !(isObj(w.inputs) && Object.values(w.inputs).every(nonEmpty))) return null
+      if (w.threshold !== undefined && !(typeof w.threshold === 'number' && Number.isFinite(w.threshold))) return null
+      if (w.conditionEnabled !== undefined && typeof w.conditionEnabled !== 'boolean') return null
+    }
+    p.workflows = b.workflows as EditPatch['workflows']
+  }
   return p
 }
 
-export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
+export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook, env: DataEnv): void {
+  const enabled = () => enabledSources(env).map((s) => s.id)
   app.post('/v1/templates/:id/start', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
@@ -110,10 +128,11 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     if (kind !== 'date' && !opts.startDate) return bad()
 
     try {
-      const routineId = await withTx(pool, (c) => createRoutineFromTemplate(c, req.userId!, id, opts, new Date()))
+      const routineId = await withTx(pool, (c) => createRoutineFromTemplate(c, req.userId!, id, opts, new Date(), enabled()))
       return reply.code(201).send({ routineId })
     } catch (e) {
       if (e instanceof TemplateNotFound) return reply.code(404).send({ error: 'not_found' })
+      if (e instanceof DataInputError) return reply.code(e.status).send(e.body)
       throw e
     }
   })
