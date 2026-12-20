@@ -52,7 +52,9 @@ export async function createRoutineFromTemplate(
 
 export type ItemRow = { id: string; position: number; title: string; body: string; button_label: string | null; offset_days: number | null }
 
-export function buildScheduleInput(r: RoutineRow, items: ItemRow[]): ScheduleInput {
+// exclude: 목록형에서 이미 쓴 항목(routine_items.id). 시작·다시 하기 경로에서는 비어 있다.
+export function buildScheduleInput(r: RoutineRow, items: ItemRow[], exclude: Set<string> = new Set()): ScheduleInput {
+  if (r.kind === 'list') items = items.filter((i) => !exclude.has(i.id))
   return {
     kind: r.kind, routineName: r.name, buttonLabel: r.button_label, timeZone: r.time_zone,
     notifyMinutes: r.notify_minutes,
@@ -70,7 +72,19 @@ export function buildScheduleInput(r: RoutineRow, items: ItemRow[]): ScheduleInp
   }
 }
 
-export async function rescheduleRoutine(c: PoolClient, routineId: string, now: Date): Promise<void> {
+// 이미 쓴 항목: 발송·만료·실패했거나 완료 기록이 있는 행의 item_ids.
+export async function consumedItemIds(c: PoolClient, routineId: string): Promise<Set<string>> {
+  const { rows } = await c.query<{ id: string }>(
+    `select distinct unnest(d.item_ids)::text as id from deliveries d
+     where d.routine_id = $1
+       and (d.status in ('sent','expired','failed')
+            or exists (select 1 from completions k where k.delivery_id = d.id))`, [routineId])
+  return new Set(rows.map((x) => x.id))
+}
+
+export async function rescheduleRoutine(
+  c: PoolClient, routineId: string, now: Date, exclude: Set<string> = new Set(),
+): Promise<void> {
   const r = (await c.query<RoutineRow>(
     `select *, base_date::text as base_date_text, start_date::text as start_date_text from routines where id = $1 for update`,
     [routineId])).rows[0]
@@ -80,7 +94,7 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
      where routine_id = $1 order by position`, [routineId])).rows
   const byPosition = new Map<number, string>(items.map((i) => [i.position, i.id]))
 
-  const input = buildScheduleInput(r, items)
+  const input = buildScheduleInput(r, items, exclude)
   const { future } = splitByNow(planUnits(input), now)
 
   const kept = (await c.query<{ unit_key: string }>(
@@ -179,7 +193,18 @@ export async function editRoutine(
     }
   }
 
-  if (Object.keys(p).some((k) => k !== 'emoji')) await rescheduleRoutine(c, routineId, now)
+  if (Object.keys(p).some((k) => k !== 'emoji')) {
+    // 목록형은 쓴 항목이 있으면 남은 항목만, 알림 시각이 아직 오지 않은 가장 이른 날부터 다시 계획한다.
+    const consumed = r.kind === 'list' ? await consumedItemIds(c, routineId) : new Set<string>()
+    if (consumed.size && p.startDate === undefined) {
+      const { notify_minutes: m, time_zone: zone } = (await c.query<{ notify_minutes: number; time_zone: string }>(
+        'select notify_minutes, time_zone from routines where id = $1', [routineId])).rows[0]!
+      const today = DateTime.fromJSDate(now, { zone }).startOf('day')
+      const first = today.set({ hour: Math.floor(m / 60), minute: m % 60 }) > DateTime.fromJSDate(now) ? today : today.plus({ days: 1 })
+      await c.query('update routines set start_date = $1 where id = $2', [first.toISODate(), routineId])
+    }
+    await rescheduleRoutine(c, routineId, now, consumed)
+  }
   // 지난 대기 행·미루기 행은 rescheduleRoutine이 일부러 남기므로 여기서 취소한다.
   if (removed.length) {
     await c.query(

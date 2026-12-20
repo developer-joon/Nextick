@@ -119,7 +119,7 @@ describe('list', () => {
   it('bundle', () => {
     const units = planUnits(list('bundle'))
     expect(units).toHaveLength(3)
-    expect(units.map((u) => u.unitKey)).toEqual(['day:1', 'day:2', 'day:3'])
+    expect(units.map((u) => u.unitKey)).toEqual(['day:2027-01-01', 'day:2027-01-02', 'day:2027-01-03'])
     expect(units[0].title).toBe('해외여행 · 오늘 3개')
     expect(units[0].body).toBe('항목0, 항목1, 항목2')
     expect(units[2].itemPositions).toEqual([6])

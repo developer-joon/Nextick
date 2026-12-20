@@ -88,14 +88,14 @@ export function planUnits(input: ScheduleInput): Unit[] {
     } else {
       for (let i = 0; i < input.items.length; i += perDay) {
         const group = input.items.slice(i, i + perDay)
-        const n = i / perDay + 1
+        const d = start.plus({ days: i / perDay })
         units.push({
-          unitKey: `day:${n}`,
+          unitKey: `day:${d.toISODate()}`,
           itemPositions: group.map((it) => it.position),
           title: `${routineName} · 오늘 ${group.length}개`,
           body: group.map((it) => it.title).join(', '),
           buttonLabel: input.buttonLabel,
-          sendAt: at(start.plus({ days: n - 1 }), notifyMinutes),
+          sendAt: at(d, notifyMinutes),
         })
       }
     }
