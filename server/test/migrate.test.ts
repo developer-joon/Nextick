@@ -8,7 +8,7 @@ describe('migrate', () => {
 
   it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적용하지 않는다', async () => {
     await pool.query('drop schema public cascade; create schema public')
-    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql'])
+    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql'])
     expect(await runMigrations(pool, 'migrations')).toEqual([])
   })
 
@@ -40,5 +40,19 @@ describe('migrate', () => {
       [u[0]!.id],
     )
     expect(r[0]).toEqual({ kind: 'test', status: 'active' })
+  })
+
+  it('005 적용 뒤 기존 공식 템플릿은 published이고 새 열·테이블이 있다', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    await runMigrations(pool, 'migrations')
+    const { rows } = await pool.query<{ published: boolean; likes: number; source_note: string }>(
+      `insert into templates (slug, is_official, category_id, kind, name) values ('t', true, 'etc', 'list', 't')
+       returning published, likes, source_note`,
+    )
+    expect(rows[0]).toEqual({ published: true, likes: 0, source_note: '' })
+    await pool.query('select user_id, template_id from template_likes')
+    await pool.query('select fields from template_items')
+    await pool.query('select fields from routine_items')
+    await pool.query('select list_format, list_columns from routines')
   })
 })
