@@ -4,6 +4,7 @@ import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { applyAction, resolveAction, targetNameSql, unsuspend, type TargetType } from '../community/moderation.js'
 import { withTx } from '../db.js'
+import { registerAdminPage } from './admin-page.js'
 import { UUID } from './catalog.js'
 
 const chars = (s: string) => [...s].length
@@ -39,6 +40,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
 
   // 키가 설정되지 않았으면 관리자 경로를 아예 만들지 않는다(404).
   if (!adminApiKey) return
+  registerAdminPage(app)
   const expected = digest(adminApiKey)
   const requireAdmin = async (req: FastifyRequest, reply: FastifyReply) => {
     const got = req.headers['x-admin-key']

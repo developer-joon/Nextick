@@ -58,6 +58,8 @@ k rollout restart deploy
 
 `patch`의 `stringData`는 다른 키를 건드리지 않고 이 키만 더하거나 바꾼다. 나중에 셸에서 다시 쓸 때도 출력하지 않고 변수로만 읽는다.
 
+브라우저에서는 `https://nextick.k6s.app/admin`(관리 콘솔)에 키를 넣어 신고·이의 제기를 처리한다. 키는 그 탭의 sessionStorage에만 남고 탭을 닫으면 지워진다. 같은 일을 curl로 하려면:
+
 ```sh
 export ADMIN_API_KEY="$(k get secret nextick-secrets -o jsonpath='{.data.ADMIN_API_KEY}' | base64 -d)"
 curl -s -H "x-admin-key: $ADMIN_API_KEY" 'https://nextick.k6s.app/admin/reports?status=open'      # 처리 안 된 신고(대상별)
