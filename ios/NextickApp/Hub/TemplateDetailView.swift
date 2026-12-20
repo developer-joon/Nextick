@@ -14,6 +14,9 @@ struct TemplateDetailView: View {
     @State private var detail: TemplateDetail?
     @State private var loadFailed = false
     @State private var showsAll = false
+    @State private var liked = false
+    @State private var likes = 0
+    @State private var likeInFlight = false
 
     private let previewCount = 4
 
@@ -30,7 +33,24 @@ struct TemplateDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
-        .task { if detail == nil { detail = preloaded; if preloaded == nil { await load() } } }
+        .toolbar {
+            if let detail {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await toggleLike(detail) } } label: {
+                        Image(systemName: liked ? "heart.fill" : "heart")
+                            .foregroundStyle(liked ? Theme.accent : Theme.secondaryText)
+                    }
+                    .accessibilityLabel(liked ? "좋아요 취소" : "좋아요")
+                }
+            }
+        }
+        .task {
+            if detail == nil {
+                detail = preloaded
+                if preloaded == nil { await load() }
+                if let detail { liked = detail.liked; likes = detail.likes }
+            }
+        }
     }
 
     private func content(_ detail: TemplateDetail) -> some View {
@@ -40,7 +60,7 @@ struct TemplateDetailView: View {
                 let items = showsAll ? detail.items : Array(detail.items.prefix(previewCount))
                 ForEach(items, id: \.position) { item in
                     HStack {
-                        Text(verbatim: item.title).font(.system(size: 15))
+                        Text(verbatim: itemTitle(detail, item)).font(.system(size: 15))
                         Spacer()
                         if detail.kind == .date, let days = item.offsetDays {
                             Text(verbatim: RoutineFormat.dday(days)).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.link)
@@ -71,8 +91,14 @@ struct TemplateDetailView: View {
 
     private func header(_ detail: TemplateDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "\(HubFormat.author(isOfficial: detail.isOfficial, nickname: detail.authorNickname)) · ⬇ \(HubFormat.downloads(detail.downloads))")
+            Text(verbatim: "\(HubFormat.author(isOfficial: detail.isOfficial, nickname: detail.authorNickname)) · ⬇ \(RoutineFormat.compactCount(detail.downloads))\(likes > 0 ? " · ♥ \(RoutineFormat.compactCount(likes))" : "")")
                 .font(.system(size: 12)).opacity(0.85)
+            if let origin = detail.originAuthorNickname {
+                Text(verbatim: "원작 by \(origin)").font(.system(size: 12)).opacity(0.85)
+            }
+            if !detail.sourceNote.isEmpty {
+                Text(verbatim: "자료 출처 · \(detail.sourceNote)").font(.system(size: 12)).opacity(0.85)
+            }
             Text(verbatim: "\(detail.emoji) \(detail.name)").font(.system(size: 20, weight: .heavy))
             Text(verbatim: detail.description).font(.system(size: 14)).opacity(0.9)
         }
@@ -80,6 +106,30 @@ struct TemplateDetailView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.cardGradient(for: detail.id), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func itemTitle(_ detail: TemplateDetail, _ item: TemplateItem) -> String {
+        guard detail.kind == .list, let format = detail.list?.format, !item.fields.isEmpty else { return item.title }
+        return ListFormat.itemText(format, item.fields).title
+    }
+
+    /// Optimistic: flips now, reverts if the request fails, otherwise takes the server's count.
+    private func toggleLike(_ detail: TemplateDetail) async {
+        guard !likeInFlight else { return }
+        likeInFlight = true
+        defer { likeInFlight = false }
+        let (prevLiked, prevLikes) = (liked, likes)
+        liked.toggle()
+        likes = max(0, likes + (liked ? 1 : -1))
+        let want = liked
+        do {
+            let result = try await session.call { try await $0.setLike(templateId: detail.id, liked: want) }
+            liked = result.liked
+            likes = result.likes
+        } catch {
+            liked = prevLiked
+            likes = prevLikes
+        }
     }
 
     private func load() async {

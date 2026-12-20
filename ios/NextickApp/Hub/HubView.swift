@@ -136,7 +136,7 @@ struct HubCard: View {
                 .background(Theme.cardGradient(for: template.id), in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: template.name).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                Text(verbatim: "\(template.summary) · ⬇ \(HubFormat.downloads(template.downloads))")
+                Text(verbatim: HubFormat.meta(summary: template.summary, downloads: template.downloads, likes: template.likes))
                     .font(.system(size: 13)).foregroundStyle(Theme.tertiaryText).lineLimit(1)
                 Text(verbatim: HubFormat.author(isOfficial: template.isOfficial, nickname: template.authorNickname)).font(.system(size: 12)).foregroundStyle(Theme.tertiaryText)
             }
@@ -155,6 +155,12 @@ enum HubFormat {
         guard n >= 1000 else { return "\(n)" }
         let tenths = n / 100
         return tenths % 10 == 0 ? "\(tenths / 10)k" : "\(tenths / 10).\(tenths % 10)k"
+    }
+
+    static func meta(summary: String, downloads: Int, likes: Int) -> String {
+        var text = "\(summary) · ⬇ \(RoutineFormat.compactCount(downloads))"
+        if likes > 0 { text += " · ♥ \(RoutineFormat.compactCount(likes))" }
+        return text
     }
 
     static func author(isOfficial: Bool, nickname: String?) -> String {
