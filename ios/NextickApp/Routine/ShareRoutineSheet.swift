@@ -76,6 +76,10 @@ struct ShareRoutineSheet: View {
                         if failed {
                             Text("올리지 못했어요. 다시 시도해 주세요.").foregroundStyle(Theme.destructive)
                         }
+                        if bannedField == "other" {
+                            Text("단계나 항목에 부적절한 표현이 있어요. 루틴을 수정한 뒤 다시 올려 주세요.")
+                                .foregroundStyle(Theme.destructive)
+                        }
                         Text("내 날짜·체크 기록은 공유되지 않고, 단계와 D-day 간격만 올라가요.")
                     }
                 }
@@ -85,7 +89,7 @@ struct ShareRoutineSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
+                    Button("취소") { dismiss() }.disabled(isSending)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("올리기") { Task { await send() } }.disabled(!canSend)
@@ -135,7 +139,11 @@ struct ShareRoutineSheet: View {
             onShared()
             dismiss()
         } catch let APIError.http(status, code, field) where status == 422 && code == "banned_word" {
-            bannedField = field == "description" || field == "sourceNote" ? field : "name"
+            // 제목·설명·출처만 이 화면에서 고칠 수 있다. 나머지(단계·항목 등)는 따로 안내한다.
+            switch field {
+            case "name", "description", "sourceNote": bannedField = field
+            default: bannedField = "other"
+            }
         } catch {
             failed = true
         }
