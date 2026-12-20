@@ -61,14 +61,11 @@ struct RoutineEditView: View {
         _sendMode = State(initialValue: detail.list?.sendMode ?? .each)
     }
 
-    /// Date-kind steps. A unit key is `item:<routine_items.id>`; body and button label are sent back
-    /// only when they differ from what the server would fill in anyway.
+    /// Date-kind steps from the raw items in position order; sent back as they are.
     static func items(of detail: RoutineDetail) -> [DraftItem] {
         guard detail.kind == .date else { return [] }
-        return detail.units.filter { $0.unitKey.hasPrefix("item:") }.map { u in
-            DraftItem(itemID: String(u.unitKey.dropFirst("item:".count)), title: u.title, offsetDays: u.offsetDays ?? 0,
-                      body: u.body == u.title ? nil : u.body,
-                      buttonLabel: u.buttonLabel == detail.buttonLabel ? nil : u.buttonLabel)
+        return detail.items.sorted { $0.position < $1.position }.map {
+            DraftItem(itemID: $0.id, title: $0.title, offsetDays: $0.offsetDays ?? 0, body: $0.body, buttonLabel: $0.buttonLabel)
         }
     }
 

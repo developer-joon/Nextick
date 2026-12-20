@@ -122,6 +122,16 @@ public struct UnitView: Codable, Hashable, Sendable {
     public let completedAt: Date?
 }
 
+/// A raw `routine_items` row (detail and edit only). Unit titles are push titles, not step names.
+public struct RoutineItem: Codable, Hashable, Sendable {
+    public let id: String
+    public let position: Int
+    public let title: String
+    public let body: String
+    public let buttonLabel: String?
+    public let offsetDays: Int?
+}
+
 public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let name: String
@@ -141,6 +151,8 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let cycle: CycleInfo?
     public let list: ListInfo?
     public let units: [UnitView]
+    /// Ordered by position; empty for cycle.
+    public let items: [RoutineItem]
 }
 
 public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {

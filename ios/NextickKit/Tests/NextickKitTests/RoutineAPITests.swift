@@ -64,7 +64,8 @@ final class RoutineAPITests: XCTestCase {
             {"id":"r1","name":"여행","emoji":"✈️","kind":"date","status":"active","dateLabel":"출발일","baseDate":"2027-03-01",
              "next":{"title":"여권","sendAt":"2027-02-01T00:00:00.000Z"},"ddays":45,"progress":{"done":3,"total":8},"streak":null,
              "startDate":null,"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료","cycle":null,"list":null,
-             "units":[{"unitKey":"item:a","title":"여권","body":"","buttonLabel":"완료","offsetDays":30,"sendAt":null,"state":"past","deliveryId":null,"completedAt":null}]}
+             "units":[{"unitKey":"item:a","title":"여권","body":"","buttonLabel":"완료","offsetDays":30,"sendAt":null,"state":"past","deliveryId":null,"completedAt":null}],
+             "items":[{"id":"a","position":1,"title":"여권 확인","body":"","buttonLabel":null,"offsetDays":30}]}
             """#.utf8))
         }
         let d = try await makeClient().routine(id: "r1")
@@ -72,6 +73,8 @@ final class RoutineAPITests: XCTestCase {
         XCTAssertEqual(d.ddays, 45)
         XCTAssertEqual(d.units.first?.state, .past)
         XCTAssertEqual(d.next?.title, "여권")
+        XCTAssertEqual(d.items.first?.title, "여권 확인")
+        XCTAssertNil(d.items.first?.buttonLabel)
     }
 
     func testSnoozeReturnsDeliveryId() async throws {
@@ -96,7 +99,7 @@ final class RoutineAPITests: XCTestCase {
         try await makeClient().deleteRoutine(id: "r1")
         XCTAssertEqual(StubProtocol.lastRequest?.httpMethod, "DELETE")
         StubProtocol.handler = { _ in
-            (200, Data(#"{"id":"r1","name":"새 이름","emoji":"✈️","kind":"cycle","status":"active","dateLabel":null,"baseDate":null,"next":null,"ddays":null,"progress":{"done":0,"total":0},"streak":null,"startDate":"2027-03-01","notifyTime":"21:30","timeZone":"Asia/Seoul","buttonLabel":"완료","cycle":{"unit":"day","interval":1,"count":10,"title":"t","body":null},"list":null,"units":[]}"#.utf8))
+            (200, Data(#"{"id":"r1","name":"새 이름","emoji":"✈️","kind":"cycle","status":"active","dateLabel":null,"baseDate":null,"next":null,"ddays":null,"progress":{"done":0,"total":0},"streak":null,"startDate":"2027-03-01","notifyTime":"21:30","timeZone":"Asia/Seoul","buttonLabel":"완료","cycle":{"unit":"day","interval":1,"count":10,"title":"t","body":null},"list":null,"units":[],"items":[]}"#.utf8))
         }
         let d = try await makeClient().editRoutine(id: "r1", RoutineEdit(name: "새 이름"))
         XCTAssertEqual(d.name, "새 이름")

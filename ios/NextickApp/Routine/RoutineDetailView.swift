@@ -16,6 +16,8 @@ struct RoutineDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var detail: RoutineDetail?
     @State private var loadFailed = false
+    /// 404: unknown, someone else's, or a dev test routine (e.g. from a stale notification).
+    @State private var notFound = false
     @State private var isOffline = false
     /// Checked here; kept even if a reload still says otherwise, since the queue delivers it later.
     @State private var checked: Set<String> = []
@@ -30,7 +32,9 @@ struct RoutineDetailView: View {
 
     var body: some View {
         Group {
-            if let detail {
+            if notFound {
+                notFoundView
+            } else if let detail {
                 content(detail)
             } else if loadFailed {
                 LoadFailedView(isOffline: isOffline) { Task { await load() } }
@@ -256,18 +260,39 @@ struct RoutineDetailView: View {
             .padding(.bottom, 4)
     }
 
+    private var notFoundView: some View {
+        VStack(spacing: 6) {
+            Text("찾을 수 없는 루틴이에요").font(.system(size: 16, weight: .bold))
+            Button("돌아가기") { dismiss() }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.link)
+                .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(20)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.horizontal, 16)
+    }
+
+    /// Date-kind unit titles are push titles (`이름 · D-n`); the step name is the raw item title.
+    private func stepTitle(_ u: UnitView, _ d: RoutineDetail) -> String {
+        guard d.kind == .date else { return u.title }
+        return d.items.first { "item:\($0.id)" == u.unitKey }?.title ?? u.title
+    }
+
     private func row(_ u: UnitView, _ d: RoutineDetail, trailing: String, highlight: Bool = false, strike: Bool = false,
                      titleColor: Color = .white, subtitle: Text?) -> some View {
         let done = isDone(u)
         let checkable = canCheck(u, d)
+        let title = stepTitle(u, d)
         return HStack(spacing: 12) {
             Button { check(u) } label: { CheckCircle(isOn: done) }
                 .buttonStyle(.plain)
                 .disabled(!checkable)
-                .accessibilityLabel(Text(verbatim: u.title))
+                .accessibilityLabel(Text(verbatim: title))
                 .accessibilityValue(done ? Text("완료") : Text(verbatim: ""))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: u.title)
+                Text(verbatim: title)
                     .font(.system(size: 15, weight: highlight ? .bold : .regular))
                     .strikethrough(done && strike)
                     .foregroundStyle(done ? Color(hex: 0x777777) : titleColor)
@@ -343,6 +368,8 @@ struct RoutineDetailView: View {
         do {
             detail = try await session.call { try await $0.routine(id: routineID) }
             loadFailed = false
+        } catch APIError.http(404, _) {
+            notFound = true
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }
             // Keep what is on screen; only an empty screen turns into the retry view.

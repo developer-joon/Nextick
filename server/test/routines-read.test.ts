@@ -58,6 +58,20 @@ describe('상세', () => {
     expect(d.next).toMatchObject({ sendAt: '2027-02-24T00:00:00.000Z' })
   })
 
+  it('date: 원본 items를 위치 순으로 준다(units title은 알림 제목)', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await travel(userId)
+    const d = (await getRoutineDetail(pool, userId, id, NOW))!
+    expect(d.items).toHaveLength(8)
+    const pos = d.items.map((i) => i.position)
+    expect(pos).toEqual([...pos].sort((a, b) => a - b))
+    expect(d.items[0]).toMatchObject({ title: '항공권 예약', offsetDays: 120, buttonLabel: null })
+    expect(d.items[0]!.body).toContain('항공권')
+    expect(d.items.every((i) => i.offsetDays !== null && i.offsetDays >= 0)).toBe(true)
+    expect(d.units.map((u) => u.unitKey)).toEqual(d.items.map((i) => `item:${i.id}`))
+    expect(d.units[0]!.title).not.toBe('항공권 예약')
+  })
+
   it('완료 하나 넣으면 done, progress 1/3', async () => {
     const { userId } = await createTestUser(pool)
     const id = await travel(userId)

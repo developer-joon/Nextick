@@ -132,6 +132,10 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
       ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body } : null,
     list: r.kind === 'list' ? { perDay: r.list_per_day, sendMode: r.list_send_mode, spacingMinutes: r.list_spacing_minutes } : null,
     units: b.units.map(({ at: _a, ...u }): UnitView => u),
+    // 수정 화면용 원본 항목(위치 순). units의 title은 알림 제목이라 단계 이름으로 쓸 수 없다.
+    items: (l.items.get(r.id) ?? []).map((i) => ({
+      id: i.id, position: i.position, title: i.title, body: i.body, buttonLabel: i.button_label, offsetDays: i.offset_days,
+    })),
   }
 }
 

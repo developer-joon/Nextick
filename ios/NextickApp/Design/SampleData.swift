@@ -56,16 +56,17 @@ enum SampleData {
         return ISO8601DateFormatter().string(from: date)
     }
 
-    private static func unit(_ key: String, _ title: String, _ state: String, sendAt: String?, offset: Int? = nil) -> String {
+    private static func unit(_ key: String, _ title: String, _ state: String, sendAt: String?, offset: Int? = nil,
+                             body: String? = nil) -> String {
         let send = sendAt.map { "\"\($0)\"" } ?? "null"
         let delivery = sendAt == nil ? "null" : "\"d-\(key)\""
         return """
-        {"unitKey":"\(key)","title":"\(title)","body":"\(title)","buttonLabel":"완료","offsetDays":\(offset.map(String.init) ?? "null"),
+        {"unitKey":"\(key)","title":"\(title)","body":"\(body ?? title)","buttonLabel":"완료","offsetDays":\(offset.map(String.init) ?? "null"),
          "sendAt":\(send),"state":"\(state)","deliveryId":\(delivery)}
         """
     }
 
-    /// ③ 도쿄 여행 준비.
+    /// ③ 도쿄 여행 준비, in the server's shape: unit titles are push titles, step names live in `items`.
     static var dateDetail: RoutineDetail {
         let steps: [(String, Int, String, Int)] = [
             ("항공권 예약", 120, "past", -75), ("숙소 예약", 90, "done", -45), ("휴가 신청", 60, "missed", -15),
@@ -73,12 +74,16 @@ enum SampleData {
             ("여행자 보험 가입", 14, "upcoming", 31), ("환전 · eSIM", 3, "upcoming", 42), ("짐 싸기", 1, "upcoming", 44),
         ]
         let units = steps.enumerated().map { i, s in
-            unit("item:i\(i)", s.0, s.2, sendAt: s.2 == "past" ? nil : at(s.3), offset: s.1)
+            unit("item:i\(i)", "도쿄 여행 준비 · \(RoutineFormat.dday(s.1))", s.2, sendAt: s.2 == "past" ? nil : at(s.3),
+                 offset: s.1, body: "\(s.0) 할 때예요")
+        }
+        let items = steps.enumerated().map { i, s in
+            #"{"id":"i\#(i)","position":\#(i + 1),"title":"\#(s.0)","body":"\#(s.0) 할 때예요","buttonLabel":null,"offsetDays":\#(s.1)}"#
         }
         return decode("""
         {"id":"r1","name":"도쿄 여행 준비","emoji":"✈️","kind":"date","status":"active","dateLabel":"출국일","baseDate":"2027-02-03",
          "ddays":45,"progress":{"done":1,"total":7},"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료",
-         "units":[\(units.joined(separator: ","))]}
+         "units":[\(units.joined(separator: ","))],"items":[\(items.joined(separator: ","))]}
         """)
     }
 
@@ -92,7 +97,8 @@ enum SampleData {
         return decode("""
         {"id":"r3","name":"영어 단어 하루 10개","emoji":"📖","kind":"list","status":"active","progress":{"done":120,"total":300},
          "streak":12,"startDate":"2026-09-01","notifyTime":"08:00","timeZone":"Asia/Seoul","buttonLabel":"외웠어요",
-         "list":{"perDay":4,"sendMode":"each","spacingMinutes":30},"units":[\(units.joined(separator: ","))]}
+         "list":{"perDay":4,"sendMode":"each","spacingMinutes":30},"units":[\(units.joined(separator: ","))],
+         "items":[\(words.enumerated().map { #"{"id":"w\#($0)","position":\#($0 + 1),"title":"\#($1)","body":"","buttonLabel":null,"offsetDays":null}"# }.joined(separator: ","))]}
         """)
     }
 
@@ -104,7 +110,7 @@ enum SampleData {
         {"id":"r2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","status":"active","progress":{"done":14,"total":120},
          "startDate":"2025-09-25","notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"넣었어요",
          "cycle":{"unit":"month","interval":1,"count":120,"title":"{{회차}}회차 납입","body":"적금 넣을 날이에요"},
-         "units":[\(units.joined(separator: ","))]}
+         "units":[\(units.joined(separator: ","))],"items":[]}
         """)
     }
 
@@ -112,7 +118,7 @@ enum SampleData {
     static var stoppedDetail: RoutineDetail {
         decode("""
         {"id":"r9","name":"해외 투자 비법 루틴","emoji":"📈","kind":"date","status":"stopped","dateLabel":"시작일","baseDate":"2027-01-10",
-         "ddays":20,"progress":{"done":2,"total":6},"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료","units":[]}
+         "ddays":20,"progress":{"done":2,"total":6},"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료","units":[],"items":[]}
         """)
     }
 
