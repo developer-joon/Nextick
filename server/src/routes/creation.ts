@@ -5,7 +5,8 @@ import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { withTx } from '../db.js'
 import type { PoolClient } from 'pg'
-import { parseTemplateInput, saveTemplate } from '../routines/create.js'
+import { announceTemplate } from '../push/messages.js'
+import { bannedFieldOfStored, parseTemplateInput, saveTemplate, updateTemplate } from '../routines/create.js'
 
 export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
   app.post('/v1/templates', { preHandler: auth }, async (req, reply) => {
@@ -17,6 +18,72 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
     if ('templateId' in res) return reply.code(201).send({ templateId: res.templateId })
     if (res.error === 'banned_word') return reply.code(422).send(res)
     return reply.code(400).send(res)
+  })
+
+  // 작성자 본인의 템플릿을 잠그고 돌려준다. 없거나 남의 것이면 'not_found', 숨김이면 'hidden'.
+  const lockOwn = async (c: PoolClient, id: string, userId: string) => {
+    const t = (await c.query<{ hidden: boolean; published: boolean }>(
+      'select hidden_at is not null as hidden, published from templates where id = $1 and author_id = $2 for update',
+      [id, userId])).rows[0]
+    if (!t) return 'not_found' as const
+    return t.hidden ? ('hidden' as const) : t
+  }
+  const lockedError = (reply: FastifyReply, r: 'not_found' | 'hidden') =>
+    reply.code(r === 'hidden' ? 409 : 404).send({ error: r })
+
+  app.patch('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const b = req.body as { published?: unknown } | null
+    if (typeof b?.published !== 'boolean') return reply.code(400).send({ error: 'invalid_input' })
+    const published = b.published
+    // 공개로 바꾸는 것만 정지 대상이다. 비공개 전환은 된다.
+    if (published && !(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
+    const res = await withTx(pool, async (c) => {
+      const t = await lockOwn(c, id, req.userId!)
+      if (typeof t === 'string') return t
+      if (published) {
+        const field = await bannedFieldOfStored(c, id)
+        if (field) return { banned: field }
+      }
+      await c.query('update templates set published = $2, updated_at = now() where id = $1', [id, published])
+      if (published) await announceTemplate(c, id)
+      return 'ok' as const
+    })
+    if (res === 'ok') return { published }
+    if (typeof res === 'string') return lockedError(reply, res)
+    return reply.code(422).send({ error: 'banned_word', field: res.banned })
+  })
+
+  app.put('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const input = parseTemplateInput(req.body)
+    if (!input) return reply.code(400).send({ error: 'invalid_template' })
+    if (input.published && !(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
+    const res = await withTx(pool, async (c) => {
+      const t = await lockOwn(c, id, req.userId!)
+      if (typeof t === 'string') return t
+      return updateTemplate(c, id, input)
+    })
+    if (typeof res === 'string') return lockedError(reply, res)
+    if ('templateId' in res) return { templateId: res.templateId }
+    if (res.error === 'banned_word') return reply.code(422).send(res)
+    return reply.code(400).send(res)
+  })
+
+  // 사본(routines.template_id)은 FK가 on delete set null이라 그대로 진행된다. 항목·좋아요·댓글은 cascade.
+  app.delete('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const res = await withTx(pool, async (c) => {
+      const t = await lockOwn(c, id, req.userId!)
+      if (typeof t === 'string') return t
+      await c.query('delete from templates where id = $1', [id])
+      return 'ok' as const
+    })
+    if (res !== 'ok') return lockedError(reply, res)
+    return reply.code(204).send()
   })
 
   const setLike = (liked: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {

@@ -99,41 +99,91 @@ export function bannedFieldOf(t: TemplateInput): string | null {
 
 export type SaveResult = { templateId: string } | { error: 'invalid_template' } | { error: 'banned_word'; field: string }
 
-export async function saveTemplate(
-  c: PoolClient, authorId: string, t: TemplateInput, originTemplateId: string | null = null,
-): Promise<SaveResult> {
+// 템플릿 행의 입력 열. 새로 만들 때와 전체 수정할 때 같은 순서로 쓴다.
+const COLUMNS = ['category_id', 'kind', 'name', 'emoji', 'description', 'button_label', 'date_label',
+  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body',
+  'list_per_day', 'list_send_mode', 'list_format', 'list_columns', 'published', 'source_note']
+
+function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
+  const cy = t.kind === 'cycle' ? t.cycle : null
+  const ls = t.kind === 'list' ? t.list : null
+  return [t.categoryId, t.kind, t.name, t.emoji || catEmoji, t.description, t.buttonLabel,
+    t.kind === 'date' ? t.dateLabel : null,
+    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null,
+    ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote]
+}
+
+// 카테고리 존재와 (공개일 때) 금칙어를 본다. 통과하면 카테고리 기본 이모지를 돌려준다.
+async function check(c: PoolClient, t: TemplateInput): Promise<{ catEmoji: string } | Exclude<SaveResult, { templateId: string }>> {
   const cat = (await c.query<{ emoji: string }>('select emoji from categories where id = $1', [t.categoryId])).rows[0]
   if (!cat) return { error: 'invalid_template' }
   if (t.published) {
     const field = bannedFieldOf(t)
     if (field) return { error: 'banned_word', field }
   }
-  const cy = t.kind === 'cycle' ? t.cycle : null
-  const ls = t.kind === 'list' ? t.list : null
-  const { rows } = await c.query<{ id: string }>(
-    `insert into templates (author_id, is_official, category_id, kind, name, emoji, description, button_label, date_label,
-       cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
-       list_per_day, list_send_mode, list_format, list_columns, published, source_note, origin_template_id)
-     values ($1,false,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) returning id`,
-    [authorId, t.categoryId, t.kind, t.name, t.emoji || cat.emoji, t.description, t.buttonLabel,
-      t.kind === 'date' ? t.dateLabel : null,
-      cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null,
-      ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote, originTemplateId])
-  const id = rows[0]!.id
+  return { catEmoji: cat.emoji }
+}
+
+async function insertItems(c: PoolClient, id: string, t: TemplateInput): Promise<void> {
   if (t.kind === 'date') {
     for (const [i, it] of t.items.entries()) {
       await c.query(
         `insert into template_items (template_id, position, title, body, button_label, offset_days)
          values ($1,$2,$3,$4,$5,$6)`, [id, i + 1, it.title, it.body, it.buttonLabel, it.offsetDays])
     }
-  } else if (ls) {
-    for (const [i, fields] of ls.items.entries()) {
-      const { title, body } = listItemText(ls.format, fields)
+  } else if (t.kind === 'list') {
+    for (const [i, fields] of t.list.items.entries()) {
+      const { title, body } = listItemText(t.list.format, fields)
       await c.query(
         `insert into template_items (template_id, position, title, body, fields) values ($1,$2,$3,$4,$5)`,
         [id, i + 1, title, body, fields])
     }
   }
+}
+
+export async function saveTemplate(
+  c: PoolClient, authorId: string, t: TemplateInput, originTemplateId: string | null = null,
+): Promise<SaveResult> {
+  const ok = await check(c, t)
+  if (!('catEmoji' in ok)) return ok
+  const { rows } = await c.query<{ id: string }>(
+    `insert into templates (author_id, is_official, origin_template_id, ${COLUMNS.join(', ')})
+     values ($1, false, $2, ${COLUMNS.map((_, i) => `$${i + 3}`).join(', ')}) returning id`,
+    [authorId, originTemplateId, ...columnValues(t, ok.catEmoji)])
+  const id = rows[0]!.id
+  await insertItems(c, id, t)
   if (t.published) await announceTemplate(c, id)
   return { templateId: id }
+}
+
+// 전체 수정: 행은 그대로 두고(id, 다운로드, 좋아요, 작성자, 출처, 만든 시각) 내용과 항목만 바꾼다.
+// 작성자 확인과 숨김 확인은 호출한 쪽에서 한다.
+export async function updateTemplate(c: PoolClient, id: string, t: TemplateInput): Promise<SaveResult> {
+  const ok = await check(c, t)
+  if (!('catEmoji' in ok)) return ok
+  await c.query(
+    `update templates set ${COLUMNS.map((col, i) => `${col} = $${i + 2}`).join(', ')}, updated_at = now() where id = $1`,
+    [id, ...columnValues(t, ok.catEmoji)])
+  await c.query('delete from template_items where template_id = $1', [id])
+  await insertItems(c, id, t)
+  if (t.published) await announceTemplate(c, id)
+  return { templateId: id }
+}
+
+// 저장된 템플릿의 글을 금칙어 검사용 입력으로 되살린다. 비공개를 공개로 바꿀 때 쓴다.
+export async function bannedFieldOfStored(c: PoolClient, id: string): Promise<string | null> {
+  const t = (await c.query<{
+    name: string; emoji: string; description: string; source_note: string; button_label: string; date_label: string | null
+    cycle_title: string | null; cycle_body: string | null; list_columns: string[] | null
+  }>('select * from templates where id = $1', [id])).rows[0]
+  if (!t) return null
+  const items = (await c.query<{ title: string; body: string; button_label: string | null; fields: string[] }>(
+    'select title, body, button_label, fields from template_items where template_id = $1', [id])).rows
+  const texts: Record<string, string | string[]> = {
+    name: [t.name, t.emoji], description: t.description, sourceNote: t.source_note, buttonLabel: t.button_label,
+    dateLabel: t.date_label ?? '', cycle: [t.cycle_title ?? '', t.cycle_body ?? ''],
+    items: items.flatMap((i) => [i.title, i.body, i.button_label ?? '', ...i.fields]),
+    columns: t.list_columns ?? [],
+  }
+  return findBannedWord(texts)?.field ?? null
 }

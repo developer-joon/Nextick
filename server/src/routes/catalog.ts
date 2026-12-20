@@ -28,17 +28,21 @@ export function templateSummary(r: SummaryRow): string {
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export const SELECT = `
-  select t.id, t.name, t.emoji, t.kind, t.category_id, t.downloads, t.is_official, t.description,
+export const SELECT_COLUMNS = `
+  t.id, t.name, t.emoji, t.kind, t.category_id, t.downloads, t.is_official, t.description,
          t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count,
          t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, t.author_id, u.nickname as author_nickname,
          case when o.is_official then 'Nextick 공식'
               when o.id is not null and o.author_id is null then '탈퇴한 사용자'
               when o.author_id is distinct from t.author_id then ou.nickname end as origin_author_nickname,
-         (select count(*)::int from template_items i where i.template_id = t.id) as item_count
+         (select count(*)::int from template_items i where i.template_id = t.id) as item_count`
+
+export const SELECT_FROM = `
   from templates t left join users u on u.id = t.author_id
     left join templates o on o.id = t.origin_template_id
-    left join users ou on ou.id = o.author_id
+    left join users ou on ou.id = o.author_id`
+
+export const SELECT = `select${SELECT_COLUMNS}${SELECT_FROM}
   where t.hidden_at is null`
 
 const HUB = ' and t.published'

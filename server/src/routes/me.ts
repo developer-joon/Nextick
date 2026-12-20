@@ -8,6 +8,7 @@ import { normalizeNickname } from '../accounts/nickname.js'
 import { deleteUser } from '../accounts/deleteUser.js'
 import { withTx } from '../db.js'
 import { categoryIdFor } from '../push/category.js'
+import { SELECT_COLUMNS, SELECT_FROM, toSummary, type Row } from './catalog.js'
 
 const DEFAULT_LABEL = '완료'
 
@@ -158,6 +159,93 @@ export function registerMeRoutes(
       return settingsView(rows[0])
     },
   )
+
+  // 내가 올린 루틴(㊲). 숨긴 것도 포함한다. 숨긴 것에는 최신 조치 ID를 붙인다.
+  app.get('/v1/me/templates', { preHandler: auth }, async (req) => {
+    const { rows } = await pool.query<Row & { published: boolean; hidden: boolean; action_id: string | null; comments: number }>(
+      `select${SELECT_COLUMNS}, t.published, t.hidden_at is not null as hidden,
+         (select a.id from moderation_actions a where a.target_type = 'template' and a.target_id = t.id
+           order by a.created_at desc limit 1) as action_id,
+         (select count(*)::int from comments cm where cm.template_id = t.id and cm.hidden_at is null) as comments
+       ${SELECT_FROM}
+       where t.author_id = $1 order by t.created_at desc, t.id`,
+      [req.userId])
+    return {
+      templates: rows.map((r) => ({
+        ...toSummary(r), published: r.published, hidden: r.hidden, comments: r.comments,
+        ...(r.hidden && r.action_id ? { actionId: r.action_id } : {}),
+      })),
+    }
+  })
+
+  // 내 데이터 받기. 토큰, 기기 토큰, 공급자 ID는 넣지 않는다.
+  app.get('/v1/me/export', { preHandler: auth }, async (req, reply) => {
+    const uid = req.userId
+    const q = async <T extends object>(sql: string) => (await pool.query<T>(sql, [uid])).rows
+    const user = (await pool.query<SettingsRow & { nickname: string | null; bio: string; created_at: Date }>(
+      `select nickname, bio, created_at, ${SETTINGS_COLUMNS} from users where id = $1`, [uid])).rows[0]
+    if (!user) return reply.code(401).send({ error: 'unauthorized' })
+
+    const routines = await q<{ id: string }>(
+      `select id, template_id as "templateId", name, kind, emoji, status, button_label as "buttonLabel",
+              category_id as "categoryId", date_label as "dateLabel", base_date::text as "baseDate", start_date::text as "startDate",
+              notify_minutes as "notifyMinutes", time_zone as "timeZone", cycle_unit as "cycleUnit", cycle_interval as "cycleInterval",
+              cycle_count as "cycleCount", cycle_title as "cycleTitle", cycle_body as "cycleBody", list_per_day as "listPerDay",
+              list_send_mode as "listSendMode", list_format as "listFormat", list_columns as "listColumns",
+              created_at as "createdAt", finished_at as "finishedAt", deleted_at as "deletedAt"
+         from routines where user_id = $1 and kind <> 'test' order by created_at, id`)
+    const by = <T extends { routineId: string }>(rows: T[]) => {
+      const m = new Map<string, Omit<T, 'routineId'>[]>()
+      for (const { routineId, ...rest } of rows) m.set(routineId, [...(m.get(routineId) ?? []), rest])
+      return m
+    }
+    const items = by(await q<{ routineId: string }>(
+      `select i.routine_id as "routineId", i.position, i.title, i.body, i.button_label as "buttonLabel",
+              i.offset_days as "offsetDays", i.fields
+         from routine_items i join routines r on r.id = i.routine_id where r.user_id = $1 and r.kind <> 'test'
+         order by i.routine_id, i.position`))
+    const deliveries = by(await q<{ routineId: string }>(
+      `select routine_id as "routineId", send_at as "sendAt", status from deliveries
+        where user_id = $1 order by routine_id, send_at, id`))
+    const completions = by(await q<{ routineId: string }>(
+      `select d.routine_id as "routineId", d.title, c.completed_at as "completedAt", c.source
+         from completions c join deliveries d on d.id = c.delivery_id where c.user_id = $1
+         order by d.routine_id, c.completed_at, c.id`))
+
+    const templates = await q<{ id: string }>(
+      `select id, name, emoji, kind, category_id as "categoryId", description, button_label as "buttonLabel",
+              source_note as "sourceNote", published, hidden_at is not null as hidden, downloads, likes,
+              date_label as "dateLabel", cycle_unit as "cycleUnit", cycle_interval as "cycleInterval",
+              cycle_count as "cycleCount", cycle_title as "cycleTitle", cycle_body as "cycleBody",
+              list_per_day as "listPerDay", list_send_mode as "listSendMode", list_format as "listFormat",
+              list_columns as "listColumns", created_at as "createdAt"
+         from templates where author_id = $1 order by created_at, id`)
+    const tItems = by(await q<{ routineId: string }>(
+      `select i.template_id as "routineId", i.position, i.title, i.body, i.button_label as "buttonLabel",
+              i.offset_days as "offsetDays", i.fields
+         from template_items i join templates t on t.id = i.template_id where t.author_id = $1
+         order by i.template_id, i.position`))
+
+    reply.header('Content-Disposition', 'attachment; filename="nextick-export.json"')
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: { nickname: user.nickname, bio: user.bio, createdAt: user.created_at },
+      settings: settingsView(user),
+      routines: routines.map((r) => ({
+        ...r, items: items.get(r.id) ?? [], deliveries: deliveries.get(r.id) ?? [], completions: completions.get(r.id) ?? [],
+      })),
+      templates: templates.map((t) => ({ ...t, items: tItems.get(t.id) ?? [] })),
+      comments: await q(
+        `select template_id as "templateId", body, created_at as "createdAt", hidden_at is not null as hidden
+           from comments where user_id = $1 order by created_at, id`),
+      following: (await q<{ nickname: string }>(
+        `select u.nickname from follows f join users u on u.id = f.target_id where f.user_id = $1 order by f.created_at`)).map((r) => r.nickname),
+      blocks: (await q<{ nickname: string }>(
+        `select u.nickname from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at`)).map((r) => r.nickname),
+      likes: (await q<{ template_id: string }>(
+        'select template_id from template_likes where user_id = $1 order by created_at')).map((r) => r.template_id),
+    }
+  })
 
   app.delete('/v1/me', { preHandler: auth }, async (req, reply) => {
     const { rows } = await pool.query<{ apple_refresh_token: string }>(
