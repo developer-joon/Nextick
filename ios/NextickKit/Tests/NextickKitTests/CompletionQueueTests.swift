@@ -116,4 +116,30 @@ final class CompletionQueueTests: XCTestCase {
         XCTAssertEqual(total, 1)
         XCTAssertEqual(rec.all, ["a"])
     }
+
+    func testEnqueueDuringFlushIsSentBySameFlush() async {
+        let rec = Recorder()
+        let q = CompletionQueue(fileURL: url) { p in
+            rec.add(p.deliveryId)
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        await q.enqueue(item("a"))
+        async let first = q.flush()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        await q.enqueue(item("b"))
+        let sent = await first
+        XCTAssertEqual(sent, 2)
+        XCTAssertEqual(rec.all, ["a", "b"])
+        let pending = await q.pending
+        XCTAssertTrue(pending.isEmpty)
+    }
+
+    func testClearRemovesItemsAndFile() async {
+        let q = CompletionQueue(fileURL: url) { _ in throw URLError(.notConnectedToInternet) }
+        await q.enqueue(item("a"))
+        await q.clear()
+        let pending = await q.pending
+        XCTAssertTrue(pending.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
 }

@@ -111,7 +111,7 @@ struct RoutineCard: View {
     private static let monthDay: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "M/d"
-        f.timeZone = .current
+        f.timeZone = .autoupdatingCurrent
         return f
     }()
 }

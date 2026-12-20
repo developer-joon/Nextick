@@ -17,7 +17,10 @@ struct NextickApp: App {
                 .onOpenURL { _ = ProviderSignIn.handleOpenURL($0) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { Task { await refresh(); await store.appBecameActive() } }
+            if phase == .active {
+                Task { await store.appBecameActive() }
+                Task { await refresh() }
+            }
         }
         .onChange(of: store.isSignedIn) { _, signedIn in
             if signedIn { Task { await refresh() } } else { routines.clear() }

@@ -35,13 +35,20 @@ public actor CompletionQueue {
         persist()
     }
 
+    /// Drops everything, including the file (sign-out).
+    public func clear() {
+        items = []
+        try? FileManager.default.removeItem(at: fileURL)
+    }
+
     /// Sends in order. Returns how many were sent. A 4xx answer drops the item; any other error stops the flush.
+    /// Items enqueued while a flush is running are sent by that same flush.
     public func flush() async -> Int {
         guard !flushing else { return 0 }
         flushing = true
         defer { flushing = false }
         var sent = 0
-        for item in items {
+        while let item = items.first {
             do {
                 try await send(item)
                 sent += 1

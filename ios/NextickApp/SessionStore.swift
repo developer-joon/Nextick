@@ -164,6 +164,7 @@ final class SessionStore {
         isSignedIn = false
         me = nil
         lastPushedAccessToken = nil
+        await completions.clear()
         UNUserNotificationCenter.current().setNotificationCategories([])
         WatchBridge.shared.signOut()
     }
