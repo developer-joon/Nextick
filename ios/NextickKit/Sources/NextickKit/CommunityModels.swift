@@ -176,6 +176,8 @@ public enum PushLink: Decodable, Equatable, Sendable {
     case template(String)
     case user(String)
     case myTemplates
+    /// 받은 조치 list in 내 정보 (comment hides, suspensions, appeal results).
+    case myActions
     case none
 
     private enum Key: String, CodingKey { case type, id }
@@ -188,6 +190,7 @@ public enum PushLink: Decodable, Equatable, Sendable {
         case ("template", let id?): self = .template(id)
         case ("user", let id?): self = .user(id)
         case ("my_templates", _): self = .myTemplates
+        case ("my_actions", _): self = .myActions
         default: self = .none
         }
     }

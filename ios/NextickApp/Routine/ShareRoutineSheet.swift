@@ -16,6 +16,7 @@ struct ShareRoutineSheet: View {
     @State private var isSending = false
     @State private var failed = false
     @State private var bannedField: String?
+    @State private var failure: CommunityFailure?
 
     init(detail: RoutineDetail, session: SessionStore, onShared: @escaping () -> Void) {
         self.detail = detail
@@ -96,6 +97,7 @@ struct ShareRoutineSheet: View {
                 }
             }
             .task { await loadCategories() }
+            .failureAlert($failure)
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(isSending)
@@ -145,7 +147,8 @@ struct ShareRoutineSheet: View {
             default: bannedField = "other"
             }
         } catch {
-            failed = true
+            // 409 hidden: 원본 템플릿이 운영 정책으로 숨겨져 다시 올릴 수 없다.
+            if CommunityFailure(error) == .hidden { failure = .hidden } else { failed = true }
         }
     }
 }

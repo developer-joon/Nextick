@@ -1,14 +1,15 @@
 import NextickKit
 import SwiftUI
 
-/// How a community write failed, in the three ways the screens tell the user.
+/// How a community write failed, in the ways the screens tell the user.
 enum CommunityFailure: Equatable {
-    case bannedWord, suspended, other
+    case bannedWord, suspended, hidden, other
 
     init(_ error: Error) {
         if case APIError.http(let status, let code, _) = error {
             if status == 422, code == "banned_word" { self = .bannedWord; return }
             if status == 403, code == "suspended" { self = .suspended; return }
+            if status == 409, code == "hidden" { self = .hidden; return }
         }
         self = .other
     }
@@ -17,6 +18,7 @@ enum CommunityFailure: Equatable {
         switch self {
         case .bannedWord: "부적절한 표현이 있어요. 고쳐서 다시 저장해 주세요."
         case .suspended: "운영 정책으로 이용이 제한된 계정이에요."
+        case .hidden: "운영 정책에 따라 숨겨진 루틴이에요"
         case .other: "잠시 후 다시 시도해 주세요."
         }
     }

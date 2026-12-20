@@ -17,6 +17,9 @@ struct HistoryDetailView: View {
     @State private var notFound = false
     @State private var isOffline = false
     @State private var showsRestart = false
+    /// 409 `hidden` from 다시 하기; shown once the restart sheet is gone.
+    @State private var restartFailure: CommunityFailure?
+    @State private var failure: CommunityFailure?
     @State private var showsAll = false
 
     private let previewCount = 3
@@ -40,9 +43,13 @@ struct HistoryDetailView: View {
             guard detail == nil else { return }
             if let preloaded { detail = preloaded } else { await load() }
         }
-        .sheet(isPresented: $showsRestart) {
+        .sheet(isPresented: $showsRestart, onDismiss: {
+            failure = restartFailure
+            restartFailure = nil
+        }) {
             if let detail { restartSheet(detail) }
         }
+        .failureAlert($failure)
     }
 
     private func content(_ d: RoutineDetail) -> some View {
@@ -163,8 +170,18 @@ struct HistoryDetailView: View {
         }
     }
 
+    /// 409 `hidden`: the source template was hidden by moderation, so the sheet closes and an alert explains why.
     private func restart(_ request: StartRequest) async throws -> String {
-        let id = try await session.call { try await $0.restart(routineId: item.id, request) }
+        let id: String
+        do {
+            id = try await session.call { try await $0.restart(routineId: item.id, request) }
+        } catch {
+            if CommunityFailure(error) == .hidden {
+                restartFailure = .hidden
+                showsRestart = false
+            }
+            throw error
+        }
         await session.syncCategories()
         await routines.reload()
         await onRestarted()

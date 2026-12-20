@@ -27,6 +27,8 @@ final class RoutineStore {
     var openProfileID: String?
     /// Set by a notification tap; 내 정보 opens ㊲ and clears it.
     var opensMyTemplates = false
+    /// Set by a notification tap; 내 정보 opens 받은 조치 and clears it.
+    var opensMyActions = false
 
     /// `nil` until the first successful load.
     private(set) var routines: [RoutineSummary]?
@@ -80,5 +82,6 @@ final class RoutineStore {
         openTemplateID = nil
         openProfileID = nil
         opensMyTemplates = false
+        opensMyActions = false
     }
 }

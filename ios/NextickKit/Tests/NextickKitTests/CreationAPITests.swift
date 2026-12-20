@@ -90,6 +90,7 @@ final class CreationAPITests: XCTestCase {
             (200, Data(#"{"id":"t1","name":"토익","emoji":"🔤","kind":"list","categoryId":"study","summary":"s","downloads":3,"isOfficial":false,"authorNickname":"a","likes":7,"sourceNote":"책","originAuthorNickname":"원작","liked":true,"description":"","dateLabel":null,"buttonLabel":"완료","items":[{"position":1,"title":"a · b","offsetDays":null,"fields":["a","b"]}],"cycle":null,"list":{"format":"vocab","columns":["단어","뜻","예문"],"perDay":3,"sendMode":"each","itemCount":10}}"#.utf8))
         }
         let d = try await makeClient().template(id: "t1")
+        XCTAssertNil(StubProtocol.lastRequest?.url?.query)
         XCTAssertEqual(d.likes, 7); XCTAssertTrue(d.liked)
         XCTAssertEqual(d.sourceNote, "책"); XCTAssertEqual(d.originAuthorNickname, "원작")
         XCTAssertEqual(d.list?.format, .vocab); XCTAssertEqual(d.list?.columns, ["단어", "뜻", "예문"])
@@ -101,7 +102,8 @@ final class CreationAPITests: XCTestCase {
         StubProtocol.handler = { _ in
             (200, Data(#"{"id":"t1","name":"이사","emoji":"📦","kind":"date","categoryId":"travel","summary":"s","downloads":0,"isOfficial":false,"likes":0,"sourceNote":"","liked":false,"description":"","dateLabel":"이사일","buttonLabel":"완료","items":[{"position":1,"title":"예약","offsetDays":30,"fields":[],"body":"견적","buttonLabel":"했어요"}],"cycle":null,"list":null,"published":false}"#.utf8))
         }
-        let d = try await makeClient().template(id: "t1")
+        let d = try await makeClient().template(id: "t1", edit: true)
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.query, "edit=1")
         XCTAssertEqual(d.published, false)
         XCTAssertEqual(d.items.first?.body, "견적"); XCTAssertEqual(d.items.first?.buttonLabel, "했어요")
     }

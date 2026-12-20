@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Screens the 내 정보 stack can push.
 enum MyInfoRoute: Hashable {
-    case myTemplates, following, blocked, notifications, privacy, sources, delete
+    case myTemplates, myActions, following, blocked, notifications, privacy, sources, delete
     case profile(String)
     case template(String)
 }
@@ -35,6 +35,7 @@ struct MyInfoView: View {
                 }
                 Section {
                     row("내가 올린 루틴", detail: counts.templates.map(String.init)) { path.append(.myTemplates) }
+                    row("받은 조치") { path.append(.myActions) }
                     row("팔로잉", detail: store.me?.following.map(String.init)) { path.append(.following) }
                     row("차단한 사용자", detail: counts.blocked.map(String.init)) { path.append(.blocked) }
                     row("알림 설정") { path.append(.notifications) }
@@ -60,6 +61,11 @@ struct MyInfoView: View {
             guard opens else { return }
             path = [.myTemplates]
             routines.opensMyTemplates = false
+        }
+        .onChange(of: routines.opensMyActions, initial: true) { _, opens in
+            guard opens else { return }
+            path = [.myActions]
+            routines.opensMyActions = false
         }
     }
 
@@ -95,6 +101,8 @@ struct MyInfoView: View {
         switch route {
         case .myTemplates:
             MyTemplatesView(session: store, routines: routines)
+        case .myActions:
+            MyActionsView(session: store)
         case .following:
             FollowingView(session: store, onOpenProfile: { if !$0.isEmpty { path.append(.profile($0)) } })
         case .blocked:

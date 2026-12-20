@@ -108,8 +108,11 @@ public final class APIClient: @unchecked Sendable {
         return try await decode(send("GET", "/v1/templates", query: items, body: Optional<String>.none))
     }
 
-    public func template(id: String) async throws -> TemplateDetail {
-        try await decode(send("GET", "/v1/templates/\(id)", body: Optional<String>.none))
+    /// `edit: true` asks for the author's full payload (every item, bodies, buttons, cycle text, `published`);
+    /// the server ignores it for anyone else. Without it the author gets the same capped detail as everyone.
+    public func template(id: String, edit: Bool = false) async throws -> TemplateDetail {
+        try await decode(send("GET", "/v1/templates/\(id)", query: edit ? [URLQueryItem(name: "edit", value: "1")] : [],
+                              body: Optional<String>.none))
     }
 
     public func start(templateId: String, _ request: StartRequest) async throws -> String {

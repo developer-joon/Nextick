@@ -201,6 +201,7 @@ final class CommunityModelsTests: XCTestCase {
         XCTAssertEqual(link(#"{"type":"template","id":"t1"}"#), .template("t1"))
         XCTAssertEqual(link(#"{"type":"user","id":"u1"}"#), .user("u1"))
         XCTAssertEqual(link(#"{"type":"my_templates"}"#), .myTemplates)
+        XCTAssertEqual(link(#"{"type":"my_actions"}"#), .myActions)
         XCTAssertEqual(link(#"{"type":"none"}"#), .none)
         XCTAssertEqual(link(#"{"type":"future_thing","id":"x"}"#), .none)
         XCTAssertEqual(PushLink(userInfo: [:]), .none)

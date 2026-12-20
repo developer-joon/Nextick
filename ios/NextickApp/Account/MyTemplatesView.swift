@@ -22,6 +22,8 @@ struct MyTemplatesView: View {
 
     private struct EditTarget: Identifiable {
         let detail: TemplateDetail
+        /// From the ㊲ row, for when the detail does not carry `published`.
+        let published: Bool
         var id: String { detail.id }
     }
 
@@ -58,7 +60,8 @@ struct MyTemplatesView: View {
             CreateFlowView(session: session, routines: routines)
         }
         .fullScreenCover(item: $editing, onDismiss: { Task { await load() } }) { target in
-            CreateFlowView(session: session, routines: routines, store: CreateStore(session: session, editing: target.detail))
+            CreateFlowView(session: session, routines: routines,
+                           store: CreateStore(session: session, editing: target.detail, published: target.published))
         }
         .alert("루틴을 삭제할까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                presenting: deleting) { template in
@@ -152,8 +155,8 @@ struct MyTemplatesView: View {
     private func edit(_ template: MyTemplate) async {
         await busy(template) {
             do {
-                let detail = try await session.call { try await $0.template(id: template.id) }
-                editing = EditTarget(detail: detail)
+                let detail = try await session.call { try await $0.template(id: template.id, edit: true) }
+                editing = EditTarget(detail: detail, published: template.published)
             } catch {
                 if isGone(error) { await load() } else { failure = .other }
             }
@@ -192,11 +195,13 @@ struct MyTemplatesView: View {
     }
 
     /// The row carries the action id; the action itself comes from `myActions()`.
+    /// With no action on record (none, or purged) there is nothing to retry, so the fixed hidden message is shown.
     private func openReason(_ template: MyTemplate) async {
+        guard let actionId = template.actionId else { failure = .hidden; return }
         await busy(template) {
             do {
                 let actions = try await session.call { try await $0.myActions() }
-                if let action = actions.first(where: { $0.id == template.actionId }) { reason = action } else { failure = .other }
+                if let action = actions.first(where: { $0.id == actionId }) { reason = action } else { failure = .hidden }
             } catch {
                 failure = .other
             }

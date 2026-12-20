@@ -120,7 +120,7 @@ private struct AppealSheet: View {
                                     action: a.action, reason: a.reason, createdAt: a.createdAt,
                                     appeal: appeal, appealedAt: Date(), resolution: a.resolution))
         } catch {
-            guard case APIError.http(409, _, _) = error else { failure = .other; return }
+            guard case APIError.http(409, _, _) = error else { failure = CommunityFailure(error); return }
             if let fresh = try? await session.call({ try await $0.myActions() }).first(where: { $0.id == action.id }) {
                 onSent(fresh)
             }

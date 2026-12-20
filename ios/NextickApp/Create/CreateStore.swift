@@ -90,17 +90,18 @@ final class CreateStore {
             loadCategories: { try await session.call { try await $0.categories() } })
     }
 
-    /// Edit mode for one of my templates. `detail` must come from the author's own request,
+    /// Edit mode for one of my templates. `detail` must come from the author's `template(id:edit: true)`,
     /// which carries every item, the item bodies and buttons, the cycle text and `published`.
-    convenience init(session: SessionStore, editing detail: TemplateDetail) {
+    /// `published` (from the ㊲ row) is used only when the detail lacks it.
+    convenience init(session: SessionStore, editing detail: TemplateDetail, published: Bool = true) {
         self.init(
             createTemplate: { request in try await session.call { try await $0.updateTemplate(id: detail.id, request) } },
             loadCategories: { try await session.call { try await $0.categories() } })
-        prefill(detail)
+        prefill(detail, published: published)
     }
 
     /// Fills every field from a saved template and starts on 2/3; the kind stays fixed.
-    func prefill(_ detail: TemplateDetail) {
+    func prefill(_ detail: TemplateDetail, published fallback: Bool = true) {
         isEditing = true
         step = .form
         kind = detail.kind
@@ -108,7 +109,7 @@ final class CreateStore {
         emoji = detail.emoji
         description = detail.description
         sourceNote = detail.sourceNote
-        published = detail.published ?? true
+        published = detail.published ?? fallback
         pendingCategoryID = detail.categoryId
         switch detail.kind {
         case .date:

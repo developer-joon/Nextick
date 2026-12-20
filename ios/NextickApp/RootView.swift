@@ -41,6 +41,7 @@ struct RootView: View {
                 case .template(let id): routines.openTemplateID = id; routines.selectedTab = .hub
                 case .user(let id): routines.openProfileID = id; routines.selectedTab = .hub
                 case .myTemplates: routines.opensMyTemplates = true; routines.selectedTab = .me
+                case .myActions: routines.opensMyActions = true; routines.selectedTab = .me
                 case .none: break
                 }
                 store.openedLink = nil
