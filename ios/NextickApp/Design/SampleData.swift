@@ -49,6 +49,27 @@ enum SampleData {
       {"position":6,"title":"온라인 체크인","offsetDays":1},{"position":7,"title":"출국","offsetDays":0}]}
     """)
 
+    static let profile: Profile = decode("""
+    {"id":"u1","nickname":"짠테크왕","bio":"10년째 내집마련 준비 중","color":1,"routines":12,"followers":1240,"downloads":3100,"following":false,
+     "templates":[
+      {"id":"t2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","categoryId":"saving","summary":"120회 · 매월 반복","downloads":860,"isOfficial":false,"authorId":"u1","authorNickname":"짠테크왕","likes":0},
+      {"id":"t4","name":"연말정산 준비","emoji":"💳","kind":"date","categoryId":"saving","summary":"6단계 · 1월 15일 기준","downloads":210,"isOfficial":false,"authorId":"u1","authorNickname":"짠테크왕","likes":0},
+      {"id":"t5","name":"비상금 6개월 모으기","emoji":"💰","kind":"cycle","categoryId":"saving","summary":"26회 · 격주 반복","downloads":150,"isOfficial":false,"authorId":"u1","authorNickname":"짠테크왕","likes":0}
+     ]}
+    """)
+
+    static let followingUsers: [FollowingUser] = [
+        FollowingUser(id: "u1", nickname: "짠테크왕", color: 1, routines: 12),
+        FollowingUser(id: "u2", nickname: "이사고수", color: 2, routines: 5),
+        FollowingUser(id: "u3", nickname: "하늘", color: 3, routines: 2),
+    ]
+
+    static let blockedUsers: [BlockedUser] = [
+        BlockedUser(id: "u9", nickname: "익명의 광고왕", color: 5,
+                    blockedAt: Calendar(identifier: .gregorian).date(from: DateComponents(
+                        timeZone: TimeZone(identifier: "Asia/Seoul"), year: 2026, month: 10, day: 12, hour: 12))!),
+    ]
+
     static let commentPage: CommentPage = {
         let now = Date()
         func ago(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }

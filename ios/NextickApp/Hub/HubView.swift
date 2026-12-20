@@ -1,12 +1,18 @@
 import NextickKit
 import SwiftUI
 
+/// Screens the hub stack can push: ⑦ a routine, ⑬ an author.
+enum HubRoute: Hashable {
+    case template(String)
+    case profile(String)
+}
+
 /// ⑥ 루틴 허브.
 struct HubView: View {
     let session: SessionStore
     let routines: RoutineStore
     @State private var hub: HubStore
-    @State private var path: [String] = []
+    @State private var path: [HubRoute] = []
     @State private var showsCategories = false
     @State private var showsCreate = false
 
@@ -36,12 +42,20 @@ struct HubView: View {
                         .foregroundStyle(Theme.link)
                 }
             }
-            .navigationDestination(for: String.self) { id in
-                TemplateDetailView(templateID: id, session: session, routines: routines,
-                                   onStarted: { path = [] },
-                                   onLikesChanged: { hub.setLikes(templateID: $0, likes: $1) },
-                                   onHidden: { path = []; Task { await hub.reload() } },
-                                   onHubStale: { Task { await hub.reload() } })
+            .navigationDestination(for: HubRoute.self) { route in
+                switch route {
+                case .template(let id):
+                    TemplateDetailView(templateID: id, session: session, routines: routines,
+                                       onStarted: { path = [] },
+                                       onLikesChanged: { hub.setLikes(templateID: $0, likes: $1) },
+                                       onHidden: { path = []; Task { await hub.reload() } },
+                                       onHubStale: { Task { await hub.reload() } },
+                                       onOpenProfile: { if !$0.isEmpty { path.append(.profile($0)) } })
+                case .profile(let id):
+                    ProfileView(userID: id, session: session,
+                                onOpenTemplate: { path.append(.template($0)) },
+                                onHidden: { path = []; Task { await hub.reload() } })
+                }
             }
             .navigationDestination(isPresented: $showsCategories) {
                 CategoryListView(categories: hub.categories) { category in
@@ -59,7 +73,7 @@ struct HubView: View {
         .onChange(of: hub.categoryID) { Task { await hub.reload() } }
         .onChange(of: routines.openTemplateID, initial: true) { _, id in
             guard let id else { return }
-            path = [id]
+            path = [.template(id)]
             routines.openTemplateID = nil
         }
     }
@@ -112,7 +126,7 @@ struct HubView: View {
                 .padding(.top, 40)
         } else {
             ForEach(hub.templates) { template in
-                Button { path.append(template.id) } label: { HubCard(template: template, likes: hub.likes(for: template)) }
+                Button { path.append(.template(template.id)) } label: { HubCard(template: template, likes: hub.likes(for: template)) }
                     .buttonStyle(.plain)
                     .task { await hub.loadMoreIfNeeded(current: template) }
             }

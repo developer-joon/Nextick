@@ -16,7 +16,7 @@ struct TemplateDetailView: View {
     var onHidden: () -> Void = {}
     /// A user other than this routine's author was blocked: the hub list is stale but ⑦ stays open.
     var onHubStale: () -> Void = {}
-    /// Opens ⑬ for a user id from a comment. Task 9 wires this up.
+    /// Opens ⑬ for a user id, from the author line or a comment.
     var onOpenProfile: (String) -> Void = { _ in }
 
     @State private var detail: TemplateDetail?
@@ -134,8 +134,17 @@ struct TemplateDetailView: View {
 
     private func header(_ detail: TemplateDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "\(HubFormat.author(isOfficial: detail.isOfficial, nickname: detail.authorNickname)) · ⬇ \(RoutineFormat.compactCount(detail.downloads))\(likes > 0 ? " · ♥ \(RoutineFormat.compactCount(likes))" : "")")
-                .font(.system(size: 12)).opacity(0.85)
+            HStack(spacing: 0) {
+                let author = Text(verbatim: HubFormat.author(isOfficial: detail.isOfficial, nickname: detail.authorNickname))
+                if !detail.isOfficial, let authorId = detail.authorId, !authorId.isEmpty, detail.authorNickname != nil {
+                    Button { onOpenProfile(authorId) } label: { author.underline() }
+                        .buttonStyle(.plain)
+                } else {
+                    author
+                }
+                Text(verbatim: " · ⬇ \(RoutineFormat.compactCount(detail.downloads))\(likes > 0 ? " · ♥ \(RoutineFormat.compactCount(likes))" : "")")
+            }
+            .font(.system(size: 12)).opacity(0.85)
             if let origin = detail.originAuthorNickname {
                 Text(verbatim: "원작 by \(origin)").font(.system(size: 12)).opacity(0.85)
             }
