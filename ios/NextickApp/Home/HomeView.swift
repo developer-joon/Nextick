@@ -144,7 +144,7 @@ private struct OfflineBanner: View {
 }
 
 /// ㊷ when nothing has loaded yet.
-private struct LoadFailedView: View {
+struct LoadFailedView: View {
     let isOffline: Bool
     let retry: () -> Void
 

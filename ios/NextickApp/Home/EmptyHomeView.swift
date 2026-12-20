@@ -19,7 +19,7 @@ struct EmptyHomeView: View {
                     .padding(.bottom, 20)
                 VStack(spacing: 12) {
                     ForEach(store.recommended) { template in
-                        Button { store.selectedTab = .hub } label: { TemplateRow(template: template) }
+                        Button { store.openTemplateID = template.id; store.selectedTab = .hub } label: { TemplateRow(template: template) }
                             .buttonStyle(.plain)
                     }
                 }

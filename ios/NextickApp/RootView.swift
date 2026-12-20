@@ -10,7 +10,7 @@ struct RootView: View {
                 HomeView(store: routines)
                     .tabItem { Label("내 루틴", systemImage: "smallcircle.filled.circle") }
                     .tag(AppTab.home)
-                PlaceholderView(title: "루틴 허브")
+                HubView(session: store, routines: routines)
                     .tabItem { Label("루틴 허브", systemImage: "house") }
                     .tag(AppTab.hub)
                 PlaceholderView(title: "히스토리")

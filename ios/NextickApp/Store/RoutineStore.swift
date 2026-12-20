@@ -13,6 +13,8 @@ final class RoutineStore {
     var selectedTab: AppTab = .home
     /// Set when a home card is tapped; routine detail navigation hooks in here.
     var selectedRoutineID: String?
+    /// Set by the empty home's recommendations; the hub opens this template's detail and clears it.
+    var openTemplateID: String?
 
     /// `nil` until the first successful load.
     private(set) var routines: [RoutineSummary]?
@@ -62,5 +64,6 @@ final class RoutineStore {
         isOffline = false
         selectedTab = .home
         selectedRoutineID = nil
+        openTemplateID = nil
     }
 }

@@ -1,0 +1,173 @@
+import NextickKit
+import SwiftUI
+
+/// ⑥ 루틴 허브.
+struct HubView: View {
+    let session: SessionStore
+    let routines: RoutineStore
+    @State private var hub: HubStore
+    @State private var path: [String] = []
+    @State private var showsCategories = false
+
+    init(session: SessionStore, routines: RoutineStore, hub: HubStore? = nil) {
+        self.session = session
+        self.routines = routines
+        _hub = State(initialValue: hub ?? HubStore(session: session))
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    searchField
+                    controls
+                    list
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Theme.background)
+            .navigationTitle("루틴 허브")
+            .navigationDestination(for: String.self) { id in
+                TemplateDetailView(templateID: id, session: session, routines: routines) { path = [] }
+            }
+            .navigationDestination(isPresented: $showsCategories) {
+                CategoryListView(categories: hub.categories) { category in
+                    hub.categoryID = category.id
+                    showsCategories = false
+                }
+            }
+        }
+        .task { await hub.start() }
+        .task(id: hub.query) { await hub.search() }
+        .onChange(of: hub.sort) { Task { await hub.reload() } }
+        .onChange(of: hub.categoryID) { Task { await hub.reload() } }
+        .onChange(of: routines.openTemplateID, initial: true) { _, id in
+            guard let id else { return }
+            path = [id]
+            routines.openTemplateID = nil
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.tertiaryText)
+            TextField("여행, 적금, 이사, 영어…", text: $hub.query)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+        }
+        .padding(12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var controls: some View {
+        VStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Chip(title: "인기", isOn: hub.sort == .popular) { hub.sort = .popular }
+                    Chip(title: "최신", isOn: hub.sort == .latest) { hub.sort = .latest }
+                    Chip(title: "전체", isOn: hub.categoryID == nil) { hub.categoryID = nil }
+                    ForEach(hub.chipCategories, id: \.id) { category in
+                        Chip(title: "\(category.emoji) \(category.name)", isOn: hub.categoryID == category.id) {
+                            hub.categoryID = category.id
+                        }
+                    }
+                }
+            }
+            HStack {
+                if let selected = hub.categories.first(where: { $0.id == hub.categoryID }),
+                   !hub.chipCategories.contains(selected) {
+                    Chip(title: "\(selected.emoji) \(selected.name)", isOn: true) { hub.categoryID = nil }
+                }
+                Spacer()
+                Button("전체 카테고리 ›") { showsCategories = true }
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.link)
+            }
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        if hub.loadFailed, hub.templates.isEmpty {
+            LoadFailedView(isOffline: false) { Task { await hub.reload() } }
+                .padding(.top, 40)
+        } else if hub.templates.isEmpty, !hub.isLoading {
+            Text("맞는 루틴이 없어요")
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.top, 40)
+        } else {
+            ForEach(hub.templates) { template in
+                Button { path.append(template.id) } label: { HubCard(template: template) }
+                    .buttonStyle(.plain)
+                    .task { await hub.loadMoreIfNeeded(current: template) }
+            }
+            if hub.isLoading { ProgressView().padding() }
+        }
+    }
+}
+
+private struct Chip: View {
+    let title: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .font(.system(size: 14, weight: .semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .foregroundStyle(isOn ? .white : Theme.secondaryText)
+                .background(isOn ? Theme.accent : Theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct HubCard: View {
+    let template: TemplateSummary
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(verbatim: template.emoji)
+                .font(.system(size: 28))
+                .frame(width: 56, height: 56)
+                .background(Theme.cardGradient(for: template.id), in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: template.name).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                Text(verbatim: "\(template.summary) · ⬇ \(HubFormat.downloads(template.downloads))")
+                    .font(.system(size: 13)).foregroundStyle(Theme.tertiaryText).lineLimit(1)
+                Text(verbatim: HubFormat.author(isOfficial: template.isOfficial, nickname: template.authorNickname)).font(.system(size: 12)).foregroundStyle(Theme.tertiaryText)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+enum HubFormat {
+    /// 1200 -> "1.2k", 999 -> "999".
+    static func downloads(_ n: Int) -> String {
+        guard n >= 1000 else { return "\(n)" }
+        let tenths = n / 100
+        return tenths % 10 == 0 ? "\(tenths / 10)k" : "\(tenths / 10).\(tenths % 10)k"
+    }
+
+    static func author(isOfficial: Bool, nickname: String?) -> String {
+        isOfficial ? "by Nextick 공식" : "by \(nickname ?? "")"
+    }
+}
+
+#if DEBUG
+#Preview("허브") {
+    let hub = HubStore(
+        loadPage: { _, _, _, _ in SampleData.templatePage },
+        loadCategories: { SampleData.categories })
+    return HubView(session: .shared, routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }), hub: hub)
+        .preferredColorScheme(.dark)
+}
+#endif
