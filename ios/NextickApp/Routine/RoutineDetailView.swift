@@ -28,6 +28,8 @@ struct RoutineDetailView: View {
     @State private var isRemoving = false
     @State private var removeFailed = false
     @State private var showsNextDay = false
+    @State private var showsShare = false
+    @State private var showsSharedBanner = false
     @State private var didFocus = false
 
     var body: some View {
@@ -50,6 +52,7 @@ struct RoutineDetailView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("수정") { showsEdit = true }
+                        Button("허브에 공유") { showsShare = true }
                         Button("삭제", role: .destructive) { showsDelete = true }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -73,6 +76,28 @@ struct RoutineDetailView: View {
                     deleteAfterEdit = true
                     showsEdit = false
                 })
+            }
+        }
+        .sheet(isPresented: $showsShare) {
+            if let detail {
+                ShareRoutineSheet(detail: detail, session: session, onShared: {
+                    withAnimation { showsSharedBanner = true }
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        withAnimation { showsSharedBanner = false }
+                    }
+                })
+            }
+        }
+        .overlay(alignment: .top) {
+            if showsSharedBanner {
+                Text("허브에 올렸어요")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Theme.done)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .sheet(isPresented: $showsDelete, onDismiss: { if deleted { dismiss() } }) {
