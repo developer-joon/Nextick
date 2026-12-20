@@ -42,12 +42,22 @@ enum SampleData {
 
     static let templateDetail: TemplateDetail = decode("""
     {"id":"t1","name":"해외여행 준비 체크리스트","emoji":"✈️","kind":"date","categoryId":"travel","summary":"8단계 · 출국일 기준",
-     "downloads":1200,"isOfficial":true,"likes":340,"liked":false,"sourceNote":"외교부 해외안전여행 · 항공사 안내","originAuthorNickname":"여행러","description":"출국일만 넣으면 단계별로 알려드려요","dateLabel":"출국일","buttonLabel":"완료",
+     "downloads":1200,"isOfficial":true,"comments":24,"likes":340,"liked":false,"sourceNote":"외교부 해외안전여행 · 항공사 안내","originAuthorNickname":"여행러","description":"출국일만 넣으면 단계별로 알려드려요","dateLabel":"출국일","buttonLabel":"완료",
      "items":[{"position":0,"title":"항공권 예약","offsetDays":120},{"position":1,"title":"숙소 예약","offsetDays":90},
       {"position":2,"title":"여권 만료일 확인","offsetDays":45},{"position":3,"title":"비자/입국 서류 확인","offsetDays":30},
       {"position":4,"title":"환전","offsetDays":7},{"position":5,"title":"짐 싸기","offsetDays":2},
       {"position":6,"title":"온라인 체크인","offsetDays":1},{"position":7,"title":"출국","offsetDays":0}]}
     """)
+
+    static let commentPage: CommentPage = {
+        let now = Date()
+        func ago(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }
+        return CommentPage(comments: [
+            Comment(id: "c1", userId: "u1", nickname: "짠테크왕", color: 1, body: "비자 단계가 D-30이면 미국은 늦어요. ESTA는 더 일찍 하세요!", createdAt: ago(2), mine: false),
+            Comment(id: "c2", userId: "me", nickname: "나", color: 2, body: "덕분에 여권 만료 놓칠 뻔한 걸 잡았어요 감사합니다 🙏", createdAt: ago(5), mine: true),
+            Comment(id: "c3", userId: "u3", nickname: "하늘", color: 3, body: "eSIM은 D-3이면 충분했어요.", createdAt: ago(8), mine: false),
+        ], nextCursor: nil)
+    }()
 
     /// ISO time `days` from today at `hour:minute` local, so "오늘" rows show in previews.
     private static func at(_ days: Int, _ hour: Int = 9, _ minute: Int = 0) -> String {

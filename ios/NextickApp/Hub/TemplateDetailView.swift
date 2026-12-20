@@ -12,6 +12,10 @@ struct TemplateDetailView: View {
     var preloaded: TemplateDetail?
     /// Reports the server's like count after a successful like/unlike so the hub list can follow.
     var onLikesChanged: (String, Int) -> Void = { _, _ in }
+    /// The routine was reported or its author blocked: the hub should pop back and reload.
+    var onHidden: () -> Void = {}
+    /// Opens ⑬ for a user id from a comment. Task 9 wires this up.
+    var onOpenProfile: (String) -> Void = { _ in }
 
     @State private var detail: TemplateDetail?
     @State private var loadFailed = false
@@ -19,6 +23,10 @@ struct TemplateDetailView: View {
     @State private var liked = false
     @State private var likes = 0
     @State private var likeInFlight = false
+    @State private var showsComments = false
+    @State private var showsReport = false
+    @State private var showsBlock = false
+    @State private var failure: CommunityFailure?
 
     private let previewCount = 4
 
@@ -37,6 +45,11 @@ struct TemplateDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let detail {
+                if canReportTemplate(detail, myID: session.me?.id) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TemplateMenu(onReport: { showsReport = true }, onBlock: { showsBlock = true })
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { Task { await toggleLike(detail) } } label: {
                         Image(systemName: liked ? "heart.fill" : "heart")
@@ -46,6 +59,19 @@ struct TemplateDetailView: View {
                 }
             }
         }
+        .navigationDestination(isPresented: $showsComments) {
+            if let detail {
+                CommentsView(templateID: detail.id, session: session, initialCount: detail.comments ?? 0,
+                             onOpenProfile: onOpenProfile, onUserHidden: onHidden)
+            }
+        }
+        .sheet(isPresented: $showsReport) {
+            ReportSheet(target: ReportTarget(type: .template, id: templateID), session: session, onSent: onHidden)
+        }
+        .blockConfirmation(name: detail?.authorNickname, isPresented: $showsBlock) {
+            if let authorId = detail?.authorId { Task { await block(authorId) } }
+        }
+        .failureAlert($failure)
         .task {
             if detail == nil {
                 if let preloaded { apply(preloaded) } else { await load() }
@@ -69,6 +95,16 @@ struct TemplateDetailView: View {
                     .padding(14)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
                 }
+                Button { showsComments = true } label: {
+                    HStack {
+                        Text("댓글 \(detail.comments ?? 0)").font(.system(size: 15))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                    }
+                    .padding(14)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
                 if !showsAll, detail.items.count > previewCount {
                     Button { showsAll = true } label: {
                         Text("+ \(detail.items.count - previewCount)단계 더보기")
@@ -130,6 +166,15 @@ struct TemplateDetailView: View {
         } catch {
             liked = prevLiked
             likes = prevLikes
+        }
+    }
+
+    private func block(_ userID: String) async {
+        do {
+            _ = try await session.call { try await $0.setBlock(userId: userID, blocked: true) }
+            onHidden()
+        } catch {
+            if isGone(error) { onHidden() } else { failure = CommunityFailure(error) }
         }
     }
 
