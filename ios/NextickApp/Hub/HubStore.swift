@@ -63,6 +63,7 @@ final class HubStore {
             let page = try await loadPage(categoryID, requested, sort.rawValue, nil)
             guard mine == generation else { return }
             templates = page.templates
+            likeOverrides = [:]
             loadedQuery = requested
             nextCursor = page.nextCursor
             loadFailed = false
