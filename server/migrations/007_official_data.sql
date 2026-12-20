@@ -3,3 +3,25 @@ alter table templates add column cycle_weekdays smallint[]
   check (cycle_weekdays is null or (cardinality(cycle_weekdays) between 1 and 7 and cycle_weekdays <@ array[1,2,3,4,5,6,7]::smallint[]));
 alter table routines add column cycle_weekdays smallint[]
   check (cycle_weekdays is null or (cardinality(cycle_weekdays) between 1 and 7 and cycle_weekdays <@ array[1,2,3,4,5,6,7]::smallint[]));
+
+-- 공식 데이터 캐시: (소스, 입력값)마다 마지막으로 받은 값. 실패하면 failed_at만 바꾸고 이전 값은 둔다.
+create table data_cache (
+  source text not null,
+  input_key text not null,
+  values jsonb,
+  fetched_at timestamptz,
+  failed_at timestamptz,
+  primary key (source, input_key)
+);
+
+-- 공식 데이터 입력 선택지(종목, 측정소, 역 등)
+create table data_options (
+  source text not null,
+  input text not null,
+  code text not null,
+  name text not null,
+  parent text,
+  extra jsonb not null default '{}',
+  primary key (source, input, code)
+);
+create index data_options_name on data_options (source, input, name);

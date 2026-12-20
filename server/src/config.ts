@@ -20,6 +20,12 @@ export type Config = {
     googleClientId?: string
     kakaoAppId?: string
   }
+  // 공식 데이터. 키는 로그·오류 메시지에 남기지 않는다.
+  data: {
+    sources: string[]
+    keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string }
+    bases: { koreaexim: string; dataGoKr: string; seoulSubway: string }
+  }
 }
 
 const REQUIRED = ['DATABASE_URL', 'JWT_SECRET', 'APNS_KEY_P8', 'APNS_KEY_ID', 'APNS_TEAM_ID'] as const
@@ -65,6 +71,19 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       },
       googleClientId: optional(env.GOOGLE_CLIENT_ID),
       kakaoAppId: optional(env.KAKAO_APP_ID),
+    },
+    data: {
+      sources: (env.DATA_SOURCES || 'fx,weather,air,subway').split(',').map((s) => s.trim()).filter(Boolean),
+      keys: {
+        dataGoKr: optional(env.DATA_GO_KR_KEY),
+        koreaexim: optional(env.KOREAEXIM_KEY),
+        seoulSubway: optional(env.SEOUL_SUBWAY_KEY),
+      },
+      bases: {
+        koreaexim: env.KOREAEXIM_BASE_URL || 'https://oapi.koreaexim.go.kr',
+        dataGoKr: env.DATA_GO_KR_BASE_URL || 'https://apis.data.go.kr',
+        seoulSubway: env.SEOUL_SUBWAY_BASE_URL || 'http://swopenapi.seoul.go.kr',
+      },
     },
   }
 }

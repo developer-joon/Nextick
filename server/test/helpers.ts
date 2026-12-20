@@ -35,6 +35,12 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
       googleClientId: 'test-google-client',
       kakaoAppId: '1234',
     },
+    // 테스트는 실제 API를 부르지 않는다. 기본 주소는 닫힌 포트다.
+    data: {
+      sources: ['fx', 'weather', 'air', 'subway'],
+      keys: { dataGoKr: 'test-datagokr-key', koreaexim: 'test-koreaexim-key', seoulSubway: 'test-subway-key' },
+      bases: { koreaexim: 'http://127.0.0.1:9', dataGoKr: 'http://127.0.0.1:9', seoulSubway: 'http://127.0.0.1:9' },
+    },
     ...overrides,
   }
 }
@@ -112,25 +118,46 @@ export async function fakeJwks(): Promise<{
   }
 }
 
-// GET 요청의 authorization 헤더를 handler에 넘기고 그 응답을 돌려주는 가짜 카카오 API 서버.
-export async function startFakeKakao(
-  handler: (authorization: string) => { status: number; body?: unknown },
-): Promise<{ url: string; close(): Promise<void> }> {
+export type FakeHttpRequest = { method: string; url: URL; headers: http.IncomingHttpHeaders }
+export type FakeHttpResponse = { status: number; body?: unknown; delayMs?: number }
+
+// 요청을 handler에 넘기고 그 응답(JSON)을 돌려주는 가짜 HTTP 서버. delayMs만큼 늦게 응답할 수 있다.
+export async function startFakeHttp(
+  handler: (req: FakeHttpRequest) => FakeHttpResponse,
+): Promise<{ url: string; requests: FakeHttpRequest[]; close(): Promise<void> }> {
+  const requests: FakeHttpRequest[] = []
+  const timers = new Set<NodeJS.Timeout>()
   const server = http.createServer((req, res) => {
-    const { status, body } = handler(req.headers.authorization ?? '')
-    res.writeHead(status, { 'content-type': 'application/json' })
-    res.end(JSON.stringify(body ?? {}))
+    const r: FakeHttpRequest = { method: req.method ?? 'GET', url: new URL(req.url ?? '/', 'http://fake'), headers: req.headers }
+    requests.push(r)
+    const { status, body, delayMs } = handler(r)
+    const send = () => {
+      res.writeHead(status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(body ?? {}))
+    }
+    if (!delayMs) return send()
+    const t = setTimeout(() => { timers.delete(t); send() }, delayMs)
+    timers.add(t)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as AddressInfo).port
   return {
     url: `http://127.0.0.1:${port}`,
+    requests,
     close: () =>
       new Promise<void>((resolve) => {
+        for (const t of timers) clearTimeout(t)
         server.close(() => resolve())
         server.closeAllConnections()
       }),
   }
+}
+
+// GET 요청의 authorization 헤더를 handler에 넘기고 그 응답을 돌려주는 가짜 카카오 API 서버.
+export async function startFakeKakao(
+  handler: (authorization: string) => { status: number; body?: unknown },
+): Promise<{ url: string; close(): Promise<void> }> {
+  return startFakeHttp((req) => handler(req.headers.authorization ?? ''))
 }
 
 export async function createTestUser(
