@@ -23,6 +23,7 @@ final class HubStore {
     private var nextCursor: String?
     private var generation = 0
     private var started = false
+    private var loadedQuery: String?
 
     private let loadPage: Loader
     private let loadCategories: @MainActor () async throws -> [NextickKit.Category]
@@ -44,14 +45,16 @@ final class HubStore {
     var chipCategories: [NextickKit.Category] { Array(categories.prefix(4)) }
 
     func start() async {
+        let firstTime = !started
         started = true
         if categories.isEmpty { categories = (try? await loadCategories()) ?? [] }
-        await reload()
+        if firstTime || (templates.isEmpty && !isLoading) { await reload() }
     }
 
     /// Restarts from the first page. A newer call makes an older in-flight one discard its result.
     func reload() async {
         generation += 1
+        loadedQuery = trimmedQuery
         let mine = generation
         isLoading = true
         defer { if mine == generation { isLoading = false } }
@@ -62,7 +65,7 @@ final class HubStore {
             nextCursor = page.nextCursor
             loadFailed = false
         } catch {
-            if mine == generation, !(error is CancellationError) { loadFailed = true }
+            if mine == generation, !Task.isCancelled, !(error is CancellationError), (error as? URLError)?.code != .cancelled { loadFailed = true }
         }
     }
 
@@ -70,7 +73,7 @@ final class HubStore {
     func search() async {
         guard started else { return }
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, trimmedQuery != loadedQuery else { return }
         await reload()
     }
 

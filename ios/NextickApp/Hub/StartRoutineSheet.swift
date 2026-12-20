@@ -13,14 +13,17 @@ struct StartRoutineSheet: View {
 
     /// `nil` until the user picks one (date kind only); the button stays disabled meanwhile.
     @State private var baseDate: Date?
-    @State private var startDate = Date()
-    @State private var notifyTime = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var startDate: Date
+    @State private var notifyTime: Date
+    @State private var showsDatePicker = false
+    @State private var draftDate = Date()
     @State private var perDay: Int
     @State private var sendMode: SendMode
     @State private var isSubmitting = false
     @State private var errorMessage: LocalizedStringKey?
 
     init(kind: RoutineKind, dateLabel: String? = nil, defaultPerDay: Int? = nil, defaultSendMode: SendMode? = nil,
+         initialNotifyMinutes: Int? = nil, initialBaseDate: Date? = nil, initialStartDate: Date? = nil,
          submitTitle: LocalizedStringKey = "루틴 시작하기", onSubmit: @escaping (StartRequest) async throws -> String) {
         self.kind = kind
         self.dateLabel = dateLabel
@@ -28,6 +31,11 @@ struct StartRoutineSheet: View {
         self.defaultSendMode = defaultSendMode
         self.submitTitle = submitTitle
         self.onSubmit = onSubmit
+        let minutes = initialNotifyMinutes ?? 9 * 60
+        _notifyTime = State(initialValue: Calendar.current.date(
+            bySettingHour: (minutes / 60) % 24, minute: minutes % 60, second: 0, of: Date()) ?? Date())
+        _baseDate = State(initialValue: initialBaseDate)
+        _startDate = State(initialValue: initialStartDate ?? Date())
         _perDay = State(initialValue: max(defaultPerDay ?? 10, 1))
         _sendMode = State(initialValue: defaultSendMode ?? .each)
     }
@@ -39,12 +47,13 @@ struct StartRoutineSheet: View {
             Text("내 루틴에 추가").font(.system(size: 16, weight: .heavy)).frame(maxWidth: .infinity, alignment: .leading)
             if kind == .date {
                 row(Text(verbatim: dateLabel ?? "기준 날짜")) {
-                    if let current = baseDate {
-                        DatePicker("", selection: Binding(get: { current }, set: { baseDate = $0 }), displayedComponents: .date)
-                            .labelsHidden()
-                    } else {
-                        Button("날짜 선택 ›") { baseDate = Date() }.foregroundStyle(Theme.link)
+                    Button {
+                        draftDate = baseDate ?? Date()
+                        showsDatePicker = true
+                    } label: {
+                        if let baseDate { Text(verbatim: Self.dayString(baseDate) + " ›") } else { Text("날짜 선택 ›") }
                     }
+                    .foregroundStyle(baseDate == nil ? Theme.link : .white)
                 }
             } else {
                 row(Text("시작일")) {
@@ -79,6 +88,21 @@ struct StartRoutineSheet: View {
         }
         .padding(16)
         .background(Theme.surface, in: UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
+        .sheet(isPresented: $showsDatePicker) {
+            VStack {
+                DatePicker("", selection: $draftDate, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                Button("선택") { baseDate = draftDate; showsDatePicker = false }
+                    .font(.system(size: 17, weight: .bold))
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+                    .foregroundStyle(.white)
+            }
+            .padding(16)
+            .presentationDetents([.medium])
+            .preferredColorScheme(.dark)
+        }
     }
 
     private func row<Trailing: View>(_ label: Text, @ViewBuilder trailing: () -> Trailing) -> some View {
