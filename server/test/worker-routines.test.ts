@@ -2,12 +2,13 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from
 import type pg from 'pg'
 import { resolve } from 'node:path'
 import { exportPKCS8, generateKeyPair } from 'jose'
+import { withTx } from '../src/db.js'
 import { buildApp } from '../src/app.js'
 import { seedOfficial } from '../src/seed.js'
 import { createApnsClient, type ApnsClient } from '../src/push/apns.js'
 import { runOnce } from '../src/push/worker.js'
 import { finishRoutines } from '../src/routines/finish.js'
-import { createRoutineFromTemplate } from '../src/routines/store.js'
+import { createRoutineFromTemplate, snoozeDelivery } from '../src/routines/store.js'
 import { createTestUser, resetDb, startFakeApns, testConfig, testPool } from './helpers.js'
 
 let pool: pg.Pool
@@ -107,27 +108,40 @@ describe('워커: 완료·비활성', () => {
 })
 
 describe('POST /v1/deliveries/:id/snooze', () => {
-  it('Asia/Seoul: 다음 날 같은 현지 시각, 201', async () => {
+  const snoozeAt = (userId: string, id: string, now: Date) =>
+    withTx(pool, (c) => snoozeDelivery(c, userId, id, now))
+  const rowOf = async (id: string) => (await pool.query('select * from deliveries where id = $1', [id])).rows[0]
+
+  it('Asia/Seoul: 3일 전 09:00 알림을 14:00에 탭하면 내일 09:00(서울), 201', async () => {
     const me = await createTestUser(pool)
     const r = await newRoutine(me.userId, 'Asia/Seoul')
     const id = await addRow(me.userId, r, new Date('2027-03-01T00:00:00Z'), 'item:1', 'sent')
-    const res = await snooze(app(), me.auth, id)
-    expect(res.statusCode).toBe(201)
-    const row = (await pool.query('select * from deliveries where id = $1', [res.json().deliveryId])).rows[0]
-    expect(row.send_at.toISOString()).toBe('2027-03-02T00:00:00.000Z')
+    const res = await snoozeAt(me.userId, id, new Date('2027-03-04T05:00:00Z')) // 14:00 KST
+    expect(res.code).toBe(201)
+    const row = await rowOf((res.body as { deliveryId: string }).deliveryId)
+    expect(row.send_at.toISOString()).toBe('2027-03-05T00:00:00.000Z')
     expect(row.next_attempt_at).toEqual(row.send_at)
     expect(row.snoozed_from).toBe(id)
     expect(row.unit_key).toBe('item:1')
     expect(row.status).toBe('pending')
   })
 
-  it('America/New_York 서머타임 경계: 09:00 EST -> 09:00 EDT', async () => {
+  it('America/New_York 서머타임 경계: 09:00 EST 알림, 당일 10:00 탭 -> 다음 날 09:00 EDT', async () => {
     const me = await createTestUser(pool)
     const r = await newRoutine(me.userId, 'America/New_York')
-    const id = await addRow(me.userId, r, new Date('2027-03-13T14:00:00Z'), 'item:1', 'sent')
-    const res = await snooze(app(), me.auth, id)
-    const row = (await pool.query('select send_at from deliveries where id = $1', [res.json().deliveryId])).rows[0]
+    const id = await addRow(me.userId, r, new Date('2027-03-13T14:00:00Z'), 'item:1', 'sent') // 09:00 EST
+    const res = await snoozeAt(me.userId, id, new Date('2027-03-13T15:00:00Z')) // 10:00 EST
+    const row = await rowOf((res.body as { deliveryId: string }).deliveryId)
     expect(row.send_at.toISOString()).toBe('2027-03-14T13:00:00.000Z')
+  })
+
+  it('cancelled 원본은 409 not_active', async () => {
+    const me = await createTestUser(pool)
+    const r = await newRoutine(me.userId)
+    const id = await addRow(me.userId, r, new Date('2027-03-01T00:00:00Z'), 'item:1', 'cancelled')
+    const res = await snooze(app(), me.auth, id)
+    expect(res.statusCode).toBe(409)
+    expect(res.json()).toEqual({ error: 'not_active' })
   })
 
   it('time_zone이 null인 옛 루틴은 Asia/Seoul', async () => {

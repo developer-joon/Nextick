@@ -5,7 +5,7 @@ import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
 import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import {
-  createRoutineFromTemplate, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, TemplateNotFound,
+  createRoutineFromTemplate, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateNotFound,
   type EditPatch, type StartOptions,
 } from '../routines/store.js'
 
@@ -20,7 +20,7 @@ const parseTime = (v: unknown): number | null => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null
 }
 const validZone = (v: unknown): v is string => typeof v === 'string' && IANAZone.isValidZone(v)
-const validPerDay = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1
+const validPerDay = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 100
 const validSendMode = (v: unknown): v is 'each' | 'bundle' => v === 'each' || v === 'bundle'
 
 // 시작/다시 하기 body 검증. 잘못되면 null.
@@ -57,7 +57,7 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
   }
   if (b.timeZone !== undefined) { if (!validZone(b.timeZone)) return null; p.timeZone = b.timeZone }
   if (b.items !== undefined) {
-    if (!Array.isArray(b.items) || b.items.length === 0) return null
+    if (!Array.isArray(b.items) || b.items.length === 0 || b.items.length > 100) return null
     p.items = []
     for (const it of b.items) {
       if (!isObj(it) || !nonEmpty(it.title)) return null
@@ -73,8 +73,8 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
     const c = b.cycle
     if (!isObj(c)) return null
     if (c.unit !== undefined && c.unit !== 'day' && c.unit !== 'week' && c.unit !== 'month') return null
-    if (c.interval !== undefined && !posInt(c.interval)) return null
-    if (c.count !== undefined && !posInt(c.count)) return null
+    if (c.interval !== undefined && (!posInt(c.interval) || c.interval > 365)) return null
+    if (c.count !== undefined && (!posInt(c.count) || c.count > 1000)) return null
     if (c.title !== undefined && !nonEmpty(c.title)) return null
     if (c.body !== undefined && typeof c.body !== 'string') return null
     p.cycle = c as EditPatch['cycle']
@@ -154,7 +154,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     const opts = parseStart(isObj(req.body) ? req.body : {})
     if (!opts) return reply.code(400).send({ error: 'invalid_start' })
     const kind = (await pool.query(
-      `select kind from routines where id = $1 and user_id = $2 and status <> 'deleted'`, [id, req.userId!])).rows[0]?.kind
+      `select kind from routines where id = $1 and user_id = $2 and kind <> 'test'`, [id, req.userId!])).rows[0]?.kind
     if (!kind) return reply.code(404).send({ error: 'not_found' })
     if (kind === 'date' ? !opts.baseDate : !opts.startDate) return reply.code(400).send({ error: 'invalid_start' })
     const routineId = await withTx(pool, (c) => restartRoutine(c, req.userId!, id, opts, new Date()))
@@ -164,27 +164,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.post('/v1/deliveries/:id/snooze', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
-    const out = await withTx(pool, async (c) => {
-      const d = (await c.query(
-        `select d.*, r.status as routine_status, r.time_zone from deliveries d join routines r on r.id = d.routine_id
-          where d.id = $1 and d.user_id = $2 for update of d`, [id, req.userId!])).rows[0]
-      if (!d) return { code: 404, body: { error: 'not_found' } }
-      if (d.routine_status !== 'active') return { code: 409, body: { error: 'not_active' } }
-      const done = await c.query(
-        `select 1 from completions k join deliveries x on x.id = k.delivery_id
-          where x.routine_id = $1 and x.unit_key is not distinct from $2 and (x.unit_key is not null or x.id = $3) limit 1`,
-        [d.routine_id, d.unit_key, id])
-      if (done.rowCount) return { code: 409, body: { error: 'already_completed' } }
-      const existing = (await c.query('select id from deliveries where snoozed_from = $1 limit 1', [id])).rows[0]
-      if (existing) return { code: 200, body: { deliveryId: existing.id as string } }
-      const at = DateTime.fromJSDate(d.send_at, { zone: d.time_zone ?? 'Asia/Seoul' }).plus({ days: 1 }).toJSDate()
-      if (d.status === 'pending') await c.query(`update deliveries set status = 'cancelled' where id = $1`, [id])
-      const ins = await c.query(
-        `insert into deliveries (routine_id, user_id, unit_key, item_ids, title, body, button_label, snoozed_from, send_at, next_attempt_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) returning id`,
-        [d.routine_id, d.user_id, d.unit_key, d.item_ids, d.title, d.body, d.button_label, id, at])
-      return { code: 201, body: { deliveryId: ins.rows[0].id as string } }
-    })
+    const out = await withTx(pool, (c) => snoozeDelivery(c, req.userId!, id, new Date()))
     return reply.code(out.code).send(out.body)
   })
 

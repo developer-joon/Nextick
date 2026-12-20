@@ -87,6 +87,7 @@ ndb "select left(c.delivery_id::text,8) delivery, d.unit_key, c.source, c.comple
 | 6 | 루틴 삭제 | 남은 알림 없음, 히스토리에 기록 |
 | 7 | Watch 앱 오늘 목록에서 완료 | `source=watch` 완료 1건 |
 | 8 | 1시간 이상 둔 뒤 알림 버튼 완료(로그인 런북 5번) | 완료 1건 |
+| 9 | 하루 넘게 지난 알림에서 `내일 다시` | 바로 다시 오지 않고 탭한 날의 다음 날 같은 현지 시각에 옴 |
 
 ### 항목별 메모
 - **1**: 시작 직후 `routines`에 행 1개, `deliveries`에 `status=pending` 3개(미래 알림), 지난 단계 5개는 알림이 아니라 상세 화면에만 보인다.
@@ -97,6 +98,7 @@ ndb "select left(c.delivery_id::text,8) delivery, d.unit_key, c.source, c.comple
 - **6**: 삭제 뒤 `routines.status=deleted`(`deleted_at` 채워짐), 해당 루틴의 `status=pending` 행이 남아 있지 않아야 한다(`cancelled`로 바뀐 것은 정상). 앱 히스토리에는 기록이 남는다.
 - **7**: Watch에서 완료한 뒤 `completions.source=watch`인 행을 찾는다.
 - **8**: 액세스 토큰은 1시간 뒤 만료된다. `devAuth` 없이 실제 계정으로 로그인한 상태에서 앱을 1시간 이상 두고 알림 버튼을 누른다. 앱이 리프레시한 뒤 완료 1건이 기록되고 로그아웃되지 않아야 한다. 통과하면 로그인 런북 5번도 같은 결과로 적는다.
+- **9**: 알림을 받고 하루 넘게 둔 뒤 `내일 다시`를 누른다. 새 `pending` 행의 `send_at`이 탭한 날 +1일, 원래 알림과 같은 현지 시각인지 본다. 과거 시각이면 즉시 발송되므로 실패.
 
 ## 결과 기록
 실행일: ______ / 기기: iPhone ______, Watch ______ / 빌드: TestFlight 1.0 (___) / iOS: ______
@@ -111,3 +113,4 @@ ndb "select left(c.delivery_id::text,8) delivery, d.unit_key, c.source, c.comple
 | 6 | | |
 | 7 | | |
 | 8 | | |
+| 9 | | |

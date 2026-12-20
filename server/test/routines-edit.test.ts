@@ -256,6 +256,46 @@ describe('HTTP', () => {
     expect((await app.inject({ method: 'POST', url, headers: other.auth, payload: body })).statusCode).toBe(404)
     expect((await app.inject({ method: 'POST', url, headers: me.auth, payload: { ...body, baseDate: undefined } })).statusCode).toBe(400)
     await tx((c) => deleteRoutine(c, me.userId, id, NOW))
-    expect(await tx((c) => restartRoutine(c, me.userId, id, { baseDate: '2099-05-10', notifyMinutes: 420, timeZone: 'Asia/Seoul' }, NOW))).toBeNull()
+    // R8: 삭제된 루틴도 다시 하기 가능
+    const again = await app.inject({ method: 'POST', url, headers: me.auth, payload: body })
+    expect(again.statusCode).toBe(201)
+    const n2 = (await pool.query('select status from routines where id = $1', [again.json().routineId])).rows[0]
+    expect(n2.status).toBe('active')
+    // 다른 사람의 루틴은 여전히 null
+    expect(await tx((c) => restartRoutine(c, other.userId, id, { baseDate: '2099-05-10', notifyMinutes: 420, timeZone: 'Asia/Seoul' }, NOW))).toBeNull()
+  })
+
+  it('legacy kind=test 루틴은 PATCH·restart 404', async () => {
+    const app = buildApp({ config: testConfig(), pool })
+    const me = await createTestUser(pool)
+    const id = (await pool.query(`insert into routines (user_id, name) values ($1,'t') returning id`, [me.userId])).rows[0].id
+    expect((await pool.query('select kind from routines where id = $1', [id])).rows[0].kind).toBe('test')
+    expect((await patch(app, me.auth, id, { emoji: 'x' })).statusCode).toBe(404)
+    const r = await app.inject({ method: 'POST', url: `/v1/routines/${id}/restart`, headers: me.auth,
+      payload: { startDate: '2099-05-10', notifyTime: '07:00', timeZone: 'Asia/Seoul' } })
+    expect(r.statusCode).toBe(404)
+  })
+
+  it('상한 초과는 400 (PATCH invalid_edit, start/restart invalid_start)', async () => {
+    const app = buildApp({ config: testConfig(), pool })
+    const me = await createTestUser(pool)
+    const id = await travel(me.userId, '2099-03-10')
+    const item = { title: 't', offsetDays: 0 }
+    const edits: Record<string, unknown>[] = [
+      { items: Array.from({ length: 101 }, () => item) },
+      { cycle: { count: 1001 } }, { cycle: { interval: 366 } }, { list: { perDay: 101 } },
+    ]
+    for (const e of edits) {
+      const r = await patch(app, me.auth, id, e)
+      expect(r.statusCode).toBe(400)
+      expect(r.json()).toEqual({ error: 'invalid_edit' })
+    }
+    expect((await patch(app, me.auth, id, { items: Array.from({ length: 100 }, () => item) })).statusCode).toBe(200)
+    const body = { baseDate: '2099-05-10', notifyTime: '07:00', timeZone: 'Asia/Seoul', perDay: 101 }
+    for (const url of [`/v1/routines/${id}/restart`, `/v1/templates/${await tplId('travel-abroad')}/start`]) {
+      const r = await app.inject({ method: 'POST', url, headers: me.auth, payload: body })
+      expect(r.statusCode).toBe(400)
+      expect(r.json()).toEqual({ error: 'invalid_start' })
+    }
   })
 })

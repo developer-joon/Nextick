@@ -237,6 +237,8 @@ struct RoutineEditView: View {
         defer { isSaving = false }
         do {
             let fresh = try await session.call { try await $0.editRoutine(id: detail.id, edit) }
+            // 버튼 문구가 바뀌면 새 알림 카테고리를 등록해야 한다.
+            if edit.buttonLabel != nil || edit.items != nil { await session.syncCategories() }
             onSaved(fresh)
             dismiss()
         } catch APIError.http(400, _) {

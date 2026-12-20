@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg'
+import { DateTime } from 'luxon'
 import { planUnits, splitByNow, type ScheduleInput } from './schedule.js'
 
 export type StartOptions = {
@@ -120,7 +121,7 @@ export async function editRoutine(
   c: PoolClient, userId: string, routineId: string, p: EditPatch, now: Date,
 ): Promise<EditResult> {
   const r = (await c.query<{ kind: string; status: string }>(
-    'select kind, status from routines where id = $1 and user_id = $2 for update', [routineId, userId])).rows[0]
+    "select kind, status from routines where id = $1 and user_id = $2 and kind <> 'test' for update", [routineId, userId])).rows[0]
   if (!r || r.status === 'deleted') return 'not_found'
   if (r.status !== 'active') return 'not_active'
   if (p.baseDate !== undefined && r.kind !== 'date') throw new InvalidEdit()
@@ -202,7 +203,7 @@ export async function restartRoutine(
   c: PoolClient, userId: string, routineId: string, opts: StartOptions, now: Date,
 ): Promise<string | null> {
   const o = (await c.query(
-    `select kind from routines where id = $1 and user_id = $2 and status <> 'deleted' for update`,
+    `select kind from routines where id = $1 and user_id = $2 and kind <> 'test' for update`,
     [routineId, userId])).rows[0]
   if (!o) return null
   const isDate = o.kind === 'date'
@@ -225,4 +226,33 @@ export async function restartRoutine(
     [newId, routineId])
   await rescheduleRoutine(c, newId, now)
   return newId
+}
+
+export type SnoozeResult = { code: number; body: { error: string } | { deliveryId: string } }
+
+// 내일 같은 현지 시각에 다시 보낸다. 기준일은 탭한 시점(now)이다.
+export async function snoozeDelivery(c: PoolClient, userId: string, id: string, now: Date): Promise<SnoozeResult> {
+  const d = (await c.query(
+    `select d.*, r.status as routine_status, r.time_zone from deliveries d join routines r on r.id = d.routine_id
+      where d.id = $1 and d.user_id = $2 for update of d`, [id, userId])).rows[0]
+  if (!d) return { code: 404, body: { error: 'not_found' } }
+  if (d.routine_status !== 'active') return { code: 409, body: { error: 'not_active' } }
+  const done = await c.query(
+    `select 1 from completions k join deliveries x on x.id = k.delivery_id
+      where x.routine_id = $1 and x.unit_key is not distinct from $2 and (x.unit_key is not null or x.id = $3) limit 1`,
+    [d.routine_id, d.unit_key, id])
+  if (done.rowCount) return { code: 409, body: { error: 'already_completed' } }
+  const existing = (await c.query('select id from deliveries where snoozed_from = $1 limit 1', [id])).rows[0]
+  if (existing) return { code: 200, body: { deliveryId: existing.id as string } }
+  if (d.status === 'cancelled') return { code: 409, body: { error: 'not_active' } }
+  const zone = d.time_zone ?? 'Asia/Seoul'
+  const orig = DateTime.fromJSDate(d.send_at, { zone })
+  const at = DateTime.fromJSDate(now, { zone }).plus({ days: 1 })
+    .set({ hour: orig.hour, minute: orig.minute, second: 0, millisecond: 0 }).toJSDate()
+  if (d.status === 'pending') await c.query(`update deliveries set status = 'cancelled' where id = $1`, [id])
+  const ins = await c.query(
+    `insert into deliveries (routine_id, user_id, unit_key, item_ids, title, body, button_label, snoozed_from, send_at, next_attempt_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) returning id`,
+    [d.routine_id, d.user_id, d.unit_key, d.item_ids, d.title, d.body, d.button_label, id, at])
+  return { code: 201, body: { deliveryId: ins.rows[0].id as string } }
 }
