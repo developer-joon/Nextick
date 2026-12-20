@@ -4,6 +4,7 @@ import type { Config } from './config.js'
 import { requireUser } from './auth.js'
 import { createAppleClient, type AppleClient } from './accounts/apple.js'
 import { defaultProviderEndpoints, type ProviderEndpoints } from './accounts/providers.js'
+import { registerAdminRoutes } from './routes/admin.js'
 import { registerAuthRoutes } from './routes/auth.js'
 import { registerCatalogRoutes } from './routes/catalog.js'
 import { registerCommunityRoutes } from './routes/community.js'
@@ -40,6 +41,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerCommunityRoutes(app, deps.pool, auth)
   registerRoutineRoutes(app, deps.pool, auth)
   registerCreationRoutes(app, deps.pool, auth)
+  registerAdminRoutes(app, deps.pool, deps.config.adminApiKey, auth)
   if (deps.config.devAuthEnabled) registerDevRoutes(app, deps.pool, auth)
   return app
 }

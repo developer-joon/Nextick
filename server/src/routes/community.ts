@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { findBannedWord } from '../content/filter.js'
 import { withTx } from '../db.js'
@@ -31,6 +32,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
     if (id === req.userId) return reply.code(400).send({ error: 'self_follow' })
+    if (on && !(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     // 내가 차단·신고한 사용자는 팔로우할 수 없다(404). 상대가 나를 차단·신고했으면 푸시하지 않는다.
     const target = (await pool.query<{ notify: boolean; visible: boolean }>(
       `select (u.notify_new_follower${viewerFilter({ author: '$2' }, 'u.id')}) as notify,
@@ -109,6 +111,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
   app.post('/v1/templates/:id/comments', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (!(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     const raw = (req.body as Record<string, unknown> | null)?.body
     const body = typeof raw === 'string' ? raw.trim() : ''
     if (chars(body) < 1 || chars(body) > 300) return reply.code(400).send({ error: 'invalid_input' })
@@ -166,6 +169,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
   })
 
   app.post('/v1/reports', { preHandler: auth }, async (req, reply) => {
+    if (!(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     const b = (req.body ?? {}) as Record<string, unknown>
     const { targetType, targetId, reason, detail } = b
     if (typeof targetType !== 'string' || !REPORT_TYPES.includes(targetType)

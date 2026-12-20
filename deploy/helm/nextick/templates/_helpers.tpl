@@ -32,6 +32,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: SIWA_KEY_ID, optional: true } }
 - name: SIWA_KEY_P8
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: SIWA_KEY_P8, optional: true } }
+- name: ADMIN_API_KEY
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: ADMIN_API_KEY, optional: true } }
 - name: GOOGLE_CLIENT_ID
   value: {{ .Values.auth.googleClientId | quote }}
 - name: KAKAO_APP_ID

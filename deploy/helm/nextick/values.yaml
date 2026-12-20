@@ -7,6 +7,7 @@ image:
 # 비밀값은 차트가 만들지 않는다. 미리 만든 Secret의 이름만 적는다.
 # 필요한 키: POSTGRES_PASSWORD, JWT_SECRET, APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID
 # 선택 키(Apple 로그인): SIWA_KEY_ID, SIWA_KEY_P8
+# 선택 키(관리자 API, 없으면 /admin/* 가 404): ADMIN_API_KEY
 existingSecret: nextick-secrets
 
 # 개발용 로그인(/v1/dev/*). 공개 서버이므로 실기기 확인 때만 잠깐 켠다.

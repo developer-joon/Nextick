@@ -20,6 +20,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     role: 'api',
     jwtSecret: 'test-secret',
     devAuthEnabled: true,
+    adminApiKey: '',
     apns: {
       keyP8: '',
       keyId: 'TESTKEYID',

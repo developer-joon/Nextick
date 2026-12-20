@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { withTx } from '../db.js'
 import type { PoolClient } from 'pg'
@@ -10,6 +11,8 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
   app.post('/v1/templates', { preHandler: auth }, async (req, reply) => {
     const input = parseTemplateInput(req.body)
     if (!input) return reply.code(400).send({ error: 'invalid_template' })
+    // 비공개 저장은 정지돼도 된다.
+    if (input.published && !(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     const res = await withTx(pool, (c) => saveTemplate(c, req.userId!, input))
     if ('templateId' in res) return reply.code(201).send({ templateId: res.templateId })
     if (res.error === 'banned_word') return reply.code(422).send(res)
@@ -19,6 +22,7 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
   const setLike = (liked: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (liked && !(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     const likes = await withTx(pool, async (c) => {
       const t = (await c.query<{ likes: number }>(
         `select t.likes from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)
@@ -41,6 +45,7 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
   app.post('/v1/routines/:id/share', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (!(await assertActive(pool, req.userId))) return reply.code(403).send({ error: 'suspended' })
     const b = (typeof req.body === 'object' && req.body !== null ? req.body : {}) as Record<string, unknown>
     const res = await withTx(pool, async (c) => {
       const r = (await c.query<RoutineRow>(

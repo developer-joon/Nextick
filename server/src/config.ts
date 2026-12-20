@@ -4,6 +4,8 @@ export type Config = {
   role: 'api' | 'worker'
   jwtSecret: string
   devAuthEnabled: boolean
+  // 비어 있으면 관리자 경로(/admin/*)를 열지 않는다
+  adminApiKey: string
   apns: {
     keyP8: string
     keyId: string
@@ -44,6 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     role,
     jwtSecret: env.JWT_SECRET!,
     devAuthEnabled: env.DEV_AUTH_ENABLED === 'true',
+    adminApiKey: env.ADMIN_API_KEY ?? '',
     apns: {
       keyP8: env.APNS_KEY_P8!,
       keyId: env.APNS_KEY_ID!,

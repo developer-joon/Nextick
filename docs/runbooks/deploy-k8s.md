@@ -45,6 +45,36 @@ Secret이 바뀌어도 실행 중인 파드는 환경변수를 다시 읽지 않
 
 `POSTGRES_PASSWORD`는 DB가 처음 만들어질 때만 적용된다. 나중에 Secret만 바꾸면 앱이 DB에 접속하지 못한다(바꾸려면 DB 안에서 `alter user`도 함께 한다).
 
+## 관리자 API 키 (`ADMIN_API_KEY`)
+신고 처리용 `/admin/*` 경로는 헤더 `x-admin-key`가 이 키와 같아야 열린다. 키가 없으면 모든 관리자 경로가 404다(`optional`). 값은 화면에 찍지 않고, 저장소나 문서에 적지 않는다. 비밀번호 관리자에만 보관한다.
+
+```sh
+k() { kubectl --context k6s-cluster -n nextick "$@"; }
+ADMIN_API_KEY="$(openssl rand -hex 32)"          # 출력하지 않고 변수에만 담는다
+k patch secret nextick-secrets --type merge \
+  -p "{\"stringData\":{\"ADMIN_API_KEY\":\"$ADMIN_API_KEY\"}}"
+k rollout restart deploy
+```
+
+`patch`의 `stringData`는 다른 키를 건드리지 않고 이 키만 더하거나 바꾼다. 나중에 셸에서 다시 쓸 때도 출력하지 않고 변수로만 읽는다.
+
+```sh
+export ADMIN_API_KEY="$(k get secret nextick-secrets -o jsonpath='{.data.ADMIN_API_KEY}' | base64 -d)"
+curl -s -H "x-admin-key: $ADMIN_API_KEY" 'https://nextick.k6s.app/admin/reports?status=open'      # 처리 안 된 신고(대상별)
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"reason":"스팸 광고"}' https://nextick.k6s.app/admin/templates/<id>/hide
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"reason":"욕설"}' https://nextick.k6s.app/admin/comments/<id>/hide
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"reason":"반복 스팸"}' https://nextick.k6s.app/admin/users/<id>/suspend
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST https://nextick.k6s.app/admin/users/<id>/unsuspend
+curl -s -H "x-admin-key: $ADMIN_API_KEY" https://nextick.k6s.app/admin/appeals                     # 처리 안 된 이의 제기
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"resolution":"reverted"}' https://nextick.k6s.app/admin/actions/<id>/resolve   # 또는 upheld
+```
+
+키가 새었으면 같은 방법으로 새 키를 만들어 덮어쓰고 재시작한다.
+
 ## 배포 / 업데이트
 
 `server/` 변경은 먼저 커밋한다(커밋 안 된 변경이 있으면 스크립트가 멈춘다). 저장소 어디서든:
