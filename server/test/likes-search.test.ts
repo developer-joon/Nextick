@@ -112,4 +112,13 @@ describe('invalid query', () => {
       expect(r.json()).toEqual({ error: 'invalid_query' })
     }
   })
+
+  it('q가 50자를 넘으면 400', async () => {
+    const app = buildApp({ config: testConfig(), pool })
+    const { auth } = await createTestUser(pool)
+    const r = await get(app, auth, `/v1/templates?${q('가'.repeat(51))}`)
+    expect(r.statusCode).toBe(400)
+    expect(r.json()).toEqual({ error: 'invalid_query' })
+    expect((await get(app, auth, `/v1/templates?${q(` ${'가'.repeat(50)} `)}`)).statusCode).toBe(200)
+  })
 })

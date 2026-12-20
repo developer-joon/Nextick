@@ -32,6 +32,7 @@ const SELECT = `
          t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count,
          t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, u.nickname as author_nickname,
          case when o.is_official then 'Nextick 공식'
+              when o.id is not null and o.author_id is null then '탈퇴한 사용자'
               when o.author_id is distinct from t.author_id then ou.nickname end as origin_author_nickname,
          (select count(*)::int from template_items i where i.template_id = t.id) as item_count
   from templates t left join users u on u.id = t.author_id
@@ -83,7 +84,9 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       where += ` and t.category_id = $${params.length}`
     }
     let nameFirst = ''
-    const words = (qs.q ?? '').split(/\s+/).filter(Boolean)
+    const q = (qs.q ?? '').trim()
+    if (q.length > 50) return reply.code(400).send({ error: 'invalid_query' })
+    const words = q.split(/\s+/).filter(Boolean).slice(0, 5)
     if (words.length > 0) {
       const like = (w: string) => {
         params.push(`%${w.replace(/[\\%_]/g, '\\$&')}%`)

@@ -48,7 +48,7 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
       const origin = r.template_id
         ? (await c.query<{ source_note: string }>('select source_note from templates where id = $1', [r.template_id])).rows[0]
         : undefined
-      const sourceNote = typeof b.sourceNote === 'string' && b.sourceNote !== '' ? b.sourceNote : (origin?.source_note ?? '')
+      const sourceNote = mergeSourceNote(origin?.source_note ?? '', typeof b.sourceNote === 'string' ? b.sourceNote.trim() : '')
       const input = parseTemplateInput(await shareBody(c, r, b, sourceNote))
       if (!input) return { error: 'invalid_template' } as const
       return saveTemplate(c, req.userId!, input, origin ? r.template_id : null)
@@ -69,19 +69,31 @@ type RoutineRow = {
   list_format: string | null; list_columns: string[] | null
 }
 
+// 원본 출처(라이선스 표기)는 지우지 않는다. 사용자 메모는 뒤에 붙이고, 200자를 넘으면 메모 쪽만 자른다.
+function mergeSourceNote(origin: string, note: string): string {
+  if (origin === '') return note
+  if (note === '' || origin.includes(note)) return origin
+  const room = 200 - origin.length - ' · '.length
+  return room > 0 ? `${origin} · ${note.slice(0, room)}` : origin
+}
+
+// 루틴 편집은 템플릿 상한보다 길게 둘 수 있어서, parseTemplateInput 상한에 맞춰 자른다.
+const clip = (s: string | null, max: number) => (s === null ? null : s.slice(0, max))
+
 // 루틴의 구조만 템플릿 입력 body로 옮긴다. 날짜·알림·시간대·완료 기록은 가져오지 않는다.
 async function shareBody(c: PoolClient, r: RoutineRow, b: Record<string, unknown>, sourceNote: string) {
   const items = (await c.query<{ title: string; body: string; button_label: string | null; offset_days: number | null; fields: string[] }>(
     'select title, body, button_label, offset_days, fields from routine_items where routine_id = $1 order by position', [r.id])).rows
   const common = { name: b.name, description: b.description, categoryId: b.categoryId, sourceNote,
-    emoji: r.emoji, buttonLabel: r.button_label, published: true, kind: r.kind }
+    emoji: clip(r.emoji, 16), buttonLabel: clip(r.button_label, 20), published: true, kind: r.kind }
   if (r.kind === 'date') {
-    return { ...common, dateLabel: r.date_label,
-      items: items.map((i) => ({ title: i.title, body: i.body, buttonLabel: i.button_label, offsetDays: i.offset_days })) }
+    return { ...common, dateLabel: clip(r.date_label, 20),
+      items: items.map((i) => ({ title: clip(i.title, 100), body: clip(i.body, 500), buttonLabel: clip(i.button_label, 20), offsetDays: i.offset_days })) }
   }
   if (r.kind === 'cycle') {
-    return { ...common, cycle: { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body ?? '' } }
+    return { ...common, cycle: { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count,
+      title: clip(r.cycle_title, 100), body: clip(r.cycle_body ?? '', 500) } }
   }
-  return { ...common, list: { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode,
-    items: items.map((i) => ({ fields: i.fields })) } }
+  return { ...common, list: { format: r.list_format, columns: r.list_columns?.map((x) => x.slice(0, 20)) ?? null,
+    perDay: r.list_per_day, sendMode: r.list_send_mode, items: items.map((i) => ({ fields: i.fields.map((x) => x.slice(0, 200)) })) } }
 }

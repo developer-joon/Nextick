@@ -3,6 +3,8 @@ import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
 import { normalizeNickname } from '../accounts/nickname.js'
+import { deleteUser } from '../accounts/deleteUser.js'
+import { withTx } from '../db.js'
 import { categoryIdFor } from '../push/category.js'
 
 const DEFAULT_LABEL = '완료'
@@ -58,7 +60,7 @@ export function registerMeRoutes(
       'select apple_refresh_token from identities where user_id = $1 and apple_refresh_token is not null',
       [req.userId],
     )
-    await pool.query('delete from users where id = $1', [req.userId])
+    await withTx(pool, (c) => deleteUser(c, req.userId!))
     // 운영 DB 삭제가 먼저다. 해지 실패는 응답을 막지 않고 기록만 남긴다(토큰·오류 내용은 남기지 않는다).
     for (const { apple_refresh_token } of rows) {
       try {

@@ -139,6 +139,25 @@ describe('DELETE /v1/me', () => {
     }
   })
 
+  it('탈퇴하면 비공개 템플릿은 지우고 공개 템플릿은 남기며, 누른 좋아요 수를 되돌린다', async () => {
+    const { app } = setup()
+    const a = await createTestUser(pool)
+    const b = await createTestUser(pool)
+    const tpl = async (authorId: string, published: boolean) =>
+      (await pool.query<{ id: string }>(
+        `insert into templates (author_id, kind, name, category_id, date_label, published, likes)
+         values ($1, 'date', 't', 'etc', '날', $2, 1) returning id`, [authorId, published])).rows[0]!.id
+    const priv = await tpl(a.userId, false)
+    const pub = await tpl(a.userId, true)
+    const liked = await tpl(b.userId, true)
+    await pool.query('insert into template_likes (user_id, template_id) values ($1, $2)', [a.userId, liked])
+    expect((await app.inject({ method: 'DELETE', url: '/v1/me', headers: a.auth })).statusCode).toBe(204)
+    const rows = (await pool.query<{ id: string; likes: number }>('select id, likes from templates where id = any($1)', [[priv, pub, liked]])).rows
+    expect(rows.find((r) => r.id === priv)).toBeUndefined()
+    expect(rows.find((r) => r.id === pub)).toBeDefined()
+    expect(rows.find((r) => r.id === liked)!.likes).toBe(0)
+  })
+
   it('Apple 사용자 탈퇴 시 저장된 refresh token으로 revoke를 부른다', async () => {
     const { app, revoked } = setup()
     const u = await createTestUser(pool)

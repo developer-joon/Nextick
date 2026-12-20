@@ -153,6 +153,12 @@ describe('금칙어', () => {
     const r2 = await post(a, auth, listBody({ list: { format: 'sentence', perDay: 1, sendMode: 'each', items: [{ fields: ['씨발', ''] }] } }))
     expect(r2.json()).toEqual({ error: 'banned_word', field: 'list' })
   })
+  it('이모지에 금칙어가 있으면 422, field는 name', async () => {
+    const { auth } = await createTestUser(pool)
+    const r = await post(app(), auth, dateBody({ emoji: '씨발' }))
+    expect(r.statusCode).toBe(422)
+    expect(r.json()).toEqual({ error: 'banned_word', field: 'name' })
+  })
 })
 
 describe('다운로드 수', () => {

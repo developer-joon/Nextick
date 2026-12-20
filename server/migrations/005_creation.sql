@@ -20,3 +20,7 @@ create table template_likes (
   primary key (user_id, template_id));
 
 create index templates_hub on templates (published, hidden_at, downloads desc);
+
+-- 묶음 발송 단위 키가 day:N에서 day:<YYYY-MM-DD>로 바뀌었다. 기존 행을 새 형식으로 옮긴다.
+update deliveries d set unit_key = 'day:' || (r.start_date + (substr(d.unit_key,5)::int - 1))::text
+  from routines r where r.id = d.routine_id and d.unit_key ~ '^day:\d+$';

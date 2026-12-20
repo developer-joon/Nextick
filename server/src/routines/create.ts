@@ -83,7 +83,7 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
 // 금칙어 검사 대상. 공개 경로에서만 쓴다.
 export function bannedFieldOf(t: TemplateInput): string | null {
   const texts: Record<string, string | string[]> = {
-    name: t.name, description: t.description, sourceNote: t.sourceNote, buttonLabel: t.buttonLabel,
+    name: [t.name, t.emoji], description: t.description, sourceNote: t.sourceNote, buttonLabel: t.buttonLabel,
   }
   if (t.kind === 'date') {
     texts.dateLabel = t.dateLabel

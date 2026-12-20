@@ -73,7 +73,23 @@ describe('POST /v1/routines/:id/share', () => {
     expect(d.originAuthorNickname).toBe(nick)
     expect(d.cycle).toMatchObject({ unit: 'week', interval: 1, count: 10 })
     const own = await share(a, B, rid, { sourceNote: '내 출처' })
-    expect((await detail(a, B, own.json().templateId)).sourceNote).toBe('내 출처')
+    expect((await detail(a, B, own.json().templateId)).sourceNote).toBe('NGSL, CC BY-SA 4.0 · 내 출처')
+    const blank = await share(a, B, rid, { sourceNote: '   ' })
+    expect((await detail(a, B, blank.json().templateId)).sourceNote).toBe('NGSL, CC BY-SA 4.0')
+
+    await pool.query('delete from users where id = $1', [A.userId])
+    expect((await detail(a, B, r.json().templateId)).originAuthorNickname).toBe('탈퇴한 사용자')
+  })
+
+  it('템플릿 상한보다 긴 단계 제목(150자)도 잘라서 공유된다', async () => {
+    const a = app()
+    const A = await createTestUser(pool)
+    const rid = (await startOn(a, A, await officialId())).json().routineId
+    await pool.query("update routine_items set title = repeat('가', 150) where routine_id = $1 and position = 1", [rid])
+    const r = await share(a, A, rid)
+    expect(r.statusCode).toBe(201)
+    const t = (await pool.query('select title from template_items where template_id = $1 and position = 1', [r.json().templateId])).rows[0]
+    expect(t.title).toBe('가'.repeat(100))
   })
 
   it('목록형 공유: 형식·칸·항목 fields 복사, 상세에 list.format/columns, items.fields', async () => {

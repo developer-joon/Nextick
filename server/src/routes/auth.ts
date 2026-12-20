@@ -5,6 +5,7 @@ import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
 import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
 import { insertUserWithNickname } from '../accounts/nickname.js'
+import { deleteUser } from '../accounts/deleteUser.js'
 import {
   InvalidCredentialError,
   ProviderDisabledError,
@@ -237,10 +238,13 @@ export function registerAuthRoutes(
       }
       // Apple이 문서의 account-delete 외에 account-deleted로도 보낸다.
       if (event.type === 'account-delete' || event.type === 'account-deleted') {
-        await pool.query(
-          `delete from users where id in (select user_id from identities where provider = 'apple' and subject = $1)`,
-          [event.sub],
-        )
+        await withTx(pool, async (c) => {
+          const { rows } = await c.query<{ user_id: string }>(
+            `select user_id from identities where provider = 'apple' and subject = $1`,
+            [event.sub],
+          )
+          for (const { user_id } of rows) await deleteUser(c, user_id)
+        })
       } else if (event.type === 'consent-revoked') {
         const { rows } = await pool.query<{ user_id: string }>(
           `select user_id from identities where provider = 'apple' and subject = $1`,

@@ -1,4 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
+import { copyFile, mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runMigrations } from '../src/migrate.js'
 import { testPool } from './helpers.js'
 
@@ -54,5 +57,25 @@ describe('migrate', () => {
     await pool.query('select fields from template_items')
     await pool.query('select fields from routine_items')
     await pool.query('select list_format, list_columns from routines')
+  })
+
+  it('005는 묶음 발송 키 day:N을 day:<날짜>로 옮긴다', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    const dir = await mkdtemp(join(tmpdir(), 'mig-'))
+    for (const f of ['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql']) {
+      await copyFile(join('migrations', f), join(dir, f))
+    }
+    await runMigrations(pool, dir)
+    const { rows: u } = await pool.query<{ id: string }>('insert into users default values returning id')
+    const { rows: r } = await pool.query<{ id: string }>(
+      `insert into routines (user_id, name, kind, start_date) values ($1, 'r', 'list', '2026-12-30') returning id`, [u[0]!.id])
+    for (const key of ['day:1', 'day:3', 'item:1']) {
+      await pool.query(
+        `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at, unit_key)
+         values ($1, $2, 't', 'b', '완료', now(), now(), $3)`, [r[0]!.id, u[0]!.id, key])
+    }
+    await runMigrations(pool, 'migrations')
+    const { rows } = await pool.query<{ unit_key: string }>('select unit_key from deliveries order by unit_key')
+    expect(rows.map((x) => x.unit_key)).toEqual(['day:2026-12-30', 'day:2027-01-01', 'item:1'])
   })
 })
