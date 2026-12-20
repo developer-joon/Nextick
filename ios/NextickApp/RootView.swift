@@ -13,7 +13,7 @@ struct RootView: View {
                 HubView(session: store, routines: routines)
                     .tabItem { Label("루틴 허브", systemImage: "house") }
                     .tag(AppTab.hub)
-                PlaceholderView(title: "히스토리")
+                HistoryView(session: store, routines: routines)
                     .tabItem { Label("히스토리", systemImage: "clock") }
                     .tag(AppTab.history)
                 MyInfoView(store: store)
@@ -42,17 +42,6 @@ struct RootView: View {
             }
         } else {
             LoginView()
-        }
-    }
-}
-
-/// Stand-in until the hub and history screens exist.
-private struct PlaceholderView: View {
-    let title: LocalizedStringKey
-
-    var body: some View {
-        NavigationStack {
-            Theme.background.ignoresSafeArea().navigationTitle(title)
         }
     }
 }
