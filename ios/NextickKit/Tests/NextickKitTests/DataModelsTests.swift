@@ -74,6 +74,9 @@ final class DataModelsTests: XCTestCase {
         XCTAssertEqual(c.workflow?.values.first?.label, "환율")
         let s = try JSONDecoder().decode(TemplateSummary.self, from: Data(#"{"id":"t1","name":"a","emoji":"x","kind":"date","categoryId":"c","summary":"s","downloads":0,"isOfficial":true,"authorNickname":null,"likes":0,"hasData":true,"conditional":false}"#.utf8))
         XCTAssertEqual(s.hasData, true)
+        XCTAssertNil(s.sourceName)
+        let named = try JSONDecoder().decode(TemplateSummary.self, from: Data(#"{"id":"t1","name":"a","emoji":"x","kind":"date","categoryId":"c","summary":"s","downloads":0,"isOfficial":true,"authorNickname":null,"likes":0,"hasData":true,"conditional":false,"sourceName":"환율"}"#.utf8))
+        XCTAssertEqual(named.sourceName, "환율")
         XCTAssertEqual(s.conditional, false)
     }
 

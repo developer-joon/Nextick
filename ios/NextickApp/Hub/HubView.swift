@@ -173,7 +173,8 @@ struct HubCard: View {
                 Text(verbatim: HubFormat.meta(summary: template.summary, downloads: template.downloads, likes: likes))
                     .font(.system(size: 13)).foregroundStyle(Theme.tertiaryText).lineLimit(1)
                 Text(verbatim: HubFormat.author(isOfficial: template.isOfficial, nickname: template.authorNickname)).font(.system(size: 12)).foregroundStyle(Theme.tertiaryText)
-                DataBadges(hasData: template.hasData ?? false, conditional: template.conditional ?? false)
+                DataBadges(hasData: template.hasData ?? false, conditional: template.conditional ?? false,
+                           sourceName: template.sourceName)
             }
             Spacer(minLength: 0)
         }

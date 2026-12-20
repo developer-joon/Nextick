@@ -101,8 +101,10 @@ struct RoutineDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .navigationDestination(item: $openDelivery) {
-            DeliveryDetailView(deliveryID: $0.deliveryID, session: session, routines: routines)
+        .navigationDestination(item: $openDelivery) { link in
+            DeliveryDetailView(deliveryID: link.deliveryID, session: session, routines: routines, onCompleted: {
+                if let key = detail?.units.first(where: { $0.deliveryId == link.deliveryID })?.unitKey { checked.insert(key) }
+            })
         }
         .sheet(isPresented: $showsDelete, onDismiss: { if deleted { dismiss() } }) {
             DeleteRoutineSheet(upcomingCount: upcomingCount) { try await deleteRoutine() }
@@ -372,7 +374,7 @@ struct RoutineDetailView: View {
             let day = Calendar.current.component(.day, from: start)
             when = n == 1 ? String(localized: "매월 \(day)일") : String(localized: "\(n)개월마다 \(day)일")
         case "week":
-            let weekday = DayFormat.weekday.string(from: start)
+            let weekday = c.weekdays.map(RoutineFormat.weekdaysText) ?? DayFormat.weekday.string(from: start)
             when = n == 1 ? String(localized: "매주 \(weekday)") : String(localized: "\(n)주마다 \(weekday)")
         default:
             when = n == 1 ? String(localized: "매일") : String(localized: "\(n)일마다")

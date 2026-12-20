@@ -21,11 +21,10 @@ enum WorkflowRules {
     }
 
     /// The unit's title/body and the workflow's detail may only use the value labels (plus `회차` for a cycle).
-    /// Always true without a workflow.
+    /// Without a workflow only `회차` (cycle) is allowed.
     static func tokensAllowed(_ texts: [String], workflow: Workflow?, round: Bool) -> Bool {
-        guard let workflow else { return true }
-        let allowed = Set(workflow.values.map(\.label) + (round ? ["회차"] : []))
-        return (texts + [workflow.detail]).flatMap(tokens).allSatisfy(allowed.contains)
+        let allowed = Set((workflow?.values.map(\.label) ?? []) + (round ? ["회차"] : []))
+        return (texts + [workflow?.detail ?? ""]).flatMap(tokens).allSatisfy(allowed.contains)
     }
 }
 

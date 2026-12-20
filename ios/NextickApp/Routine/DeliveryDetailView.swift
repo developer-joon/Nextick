@@ -10,6 +10,8 @@ struct DeliveryDetailView: View {
     var canComplete = true
     /// Preview seam: skips the network load.
     var preloaded: DeliveryDetail?
+    /// Called when completed here, so the screen underneath can show the unit done.
+    var onCompleted: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var delivery: DeliveryDetail?
@@ -169,6 +171,7 @@ struct DeliveryDetailView: View {
     /// Optimistic, through the completion queue like ③'s check circle.
     private func complete(_ d: DeliveryDetail) {
         completed = true
+        onCompleted?()
         Task {
             await session.complete(deliveryId: d.id, source: .app)
             await routines.reload()
@@ -177,8 +180,9 @@ struct DeliveryDetailView: View {
 
     // MARK: - Formatting
 
-    /// `N회차` for a cycle (its title may still hold `{{...}}` when skipped); date-kind push titles
-    /// already start with the routine name (`이름 · D-n`), so only the step part is kept.
+    /// `N회차` for a cycle; otherwise the delivery's title, which the server already swapped for the fallback
+    /// title when it still held `{{...}}`. Date-kind push titles start with the routine name (`이름 · D-n`),
+    /// so only the step part is kept.
     static func unitTitle(_ d: DeliveryDetail) -> String {
         if let round = d.unitKey.flatMap(RoutineFormat.cycleRound(unitKey:)) { return round }
         let prefix = "\(d.routineName) · "

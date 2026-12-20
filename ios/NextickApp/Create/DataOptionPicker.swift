@@ -28,6 +28,8 @@ struct DataOptionPicker: View {
     @State private var options: [DataOption] = []
     @State private var isLoading = true
     @State private var loadFailed = false
+    /// Bumped per request so an older, slower response can't overwrite a newer one.
+    @State private var generation = 0
 
     var body: some View {
         List {
@@ -59,15 +61,22 @@ struct DataOptionPicker: View {
     }
 
     private func reload() async {
+        generation += 1
+        let mine = generation
         isLoading = true
         loadFailed = false
-        defer { isLoading = false }
         do {
             let q = CreateStore.trimmed(query)
-            options = try await load(source, input, q.isEmpty ? nil : q, parent)
+            let result = try await load(source, input, q.isEmpty ? nil : q, parent)
+            guard mine == generation, !Task.isCancelled else { return }
+            options = result
         } catch {
-            if !(error is CancellationError) { loadFailed = true }
+            // A cancelled request (new query typed, screen left) is not a failure.
+            let cancelled = Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled
+            guard mine == generation, !cancelled else { return }
+            loadFailed = true
         }
+        isLoading = false
     }
 }
 

@@ -37,7 +37,7 @@ enum SampleData {
       {"id":"t1","name":"해외여행 준비 체크리스트","emoji":"✈️","kind":"date","categoryId":"travel","summary":"8단계 · 출국일 기준","downloads":1200,"isOfficial":true,"likes":340},
       {"id":"t2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","categoryId":"saving","summary":"120회 · 매월 반복","downloads":860,"isOfficial":false,"authorNickname":"짠테크왕","likes":1500},
       {"id":"t3","name":"영어 단어 300","emoji":"📖","kind":"list","categoryId":"study","summary":"30일 · 매일 10개","downloads":80,"isOfficial":true,"likes":0},
-      {"id":"t6","name":"달러 환전 타이밍","emoji":"💱","kind":"cycle","categoryId":"invest","summary":"매주 월·수·금 · 30회","downloads":45,"isOfficial":false,"authorNickname":"짠테크왕","likes":3,"hasData":true,"conditional":true}
+      {"id":"t6","name":"달러 환전 타이밍","emoji":"💱","kind":"cycle","categoryId":"invest","summary":"매주 월·수·금 · 30회","downloads":45,"isOfficial":false,"authorNickname":"짠테크왕","likes":3,"hasData":true,"conditional":true,"sourceName":"환율"}
     ],"nextCursor":null}
     """)
 

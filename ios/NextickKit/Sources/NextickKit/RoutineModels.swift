@@ -26,6 +26,8 @@ public struct TemplateSummary: Codable, Hashable, Sendable, Identifiable {
     /// Optional so older payloads still decode.
     public let hasData: Bool?
     public let conditional: Bool?
+    /// Name of the first workflow's source (`환율`); `nil` without one or from older servers.
+    public let sourceName: String?
 }
 
 public struct TemplateItem: Codable, Hashable, Sendable {
