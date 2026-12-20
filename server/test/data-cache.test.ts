@@ -68,6 +68,24 @@ describe('refresh', () => {
     expect(await readCache(pool, 'fx', inputs)).toEqual({ values: { rate: 1380.5, change: 0 }, fetchedAt: NOW })
   })
 
+  it('table 입력의 data_options extra를 fetch에 넘긴다(캐시 키에는 넣지 않는다)', async () => {
+    await pool.query(`insert into data_options (source, input, code, name, extra) values ('weather', 'region', 'R1', '서울특별시 종로구', '{"nx":60,"ny":127}')`)
+    let got: unknown
+    const weather: Source = { ...SOURCES.weather, fetch: async (_e, _i, _n, extras) => { got = extras; return { temp: 1 } } }
+    await refresh(pool, env, weather, { region: 'R1' }, NOW, weather.ttlMs)
+    expect(got).toEqual({ region: { nx: 60, ny: 127 } })
+    expect(await readCache(pool, 'weather', { region: 'R1' })).toEqual({ values: { temp: 1 }, fetchedAt: NOW })
+  })
+
+  it('table 입력의 data_options 행이 없으면 부르지 않고 실패로 남긴다', async () => {
+    let called = false
+    const weather: Source = { ...SOURCES.weather, fetch: async () => { called = true; return { temp: 1 } } }
+    await expect(refresh(pool, env, weather, { region: 'nope' }, NOW, weather.ttlMs)).resolves.toBeUndefined()
+    expect(called).toBe(false)
+    const { rows } = await pool.query('select values, failed_at from data_cache where source = $1', ['weather'])
+    expect(rows).toEqual([{ values: null, failed_at: NOW }])
+  })
+
   it('처음부터 실패하면 캐시가 없다', async () => {
     response = { status: 500 }
     await refresh(pool, env, fx, inputs, NOW, fx.ttlMs)
@@ -91,21 +109,9 @@ describe('display', () => {
   })
 
   it('등급과 그 밖 숫자', () => {
-    const fake: Source = {
-      id: 'air', name: '', attribution: '', ttlMs: 0, maxAgeMs: 0, prefetch: true, inputs: [],
-      values: [{ key: 'grade', label: '', numeric: true, unit: '', sample: '', grade: true }, { key: 'pm10', label: '', numeric: true, unit: '', sample: '' }],
-      fetch: async () => null,
-    }
-    const saved = SOURCES.air
-    SOURCES.air = fake
-    try {
-      expect([1, 2, 3, 4].map((g) => display('air', 'grade', g))).toEqual(['좋음', '보통', '나쁨', '매우나쁨'])
-      expect(display('air', 'pm10', 45)).toBe('45')
-      expect(display('air', 'pm10', 12.34)).toBe('12.3')
-      expect(display('air', 'sky', '맑음')).toBe('맑음')
-    } finally {
-      if (saved) SOURCES.air = saved
-      else delete SOURCES.air
-    }
+    expect([1, 2, 3, 4].map((g) => display('air', 'pm10_grade', g))).toEqual(['좋음', '보통', '나쁨', '매우나쁨'])
+    expect(display('air', 'pm10', 45)).toBe('45')
+    expect(display('air', 'pm10', 12.34)).toBe('12.3')
+    expect(display('weather', 'sky', '맑음')).toBe('맑음')
   })
 })

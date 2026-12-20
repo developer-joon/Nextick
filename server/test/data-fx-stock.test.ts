@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { DataEnv } from '../src/data/types.js'
 import { SOURCES } from '../src/data/registry.js'
-import { DataFetchError } from '../src/data/http.js'
+import { DataFetchError, getJson } from '../src/data/http.js'
 import { createTestUser, resetDb, startFakeHttp, testConfig, testPool, type FakeHttpResponse, type FakeHttpRequest } from './helpers.js'
 
 const FX_KEY = 'secret-fx-key-123'
@@ -48,7 +48,7 @@ describe('fx', () => {
         '20261217': [fxRow('USD', '1,384.7')],
       }),
       async (url, requests) => {
-        expect(await fx.fetch(env(url), { currency: 'USD' }, NOW)).toEqual({ rate: 1380.5, change: -4.2 })
+        expect(await fx.fetch(env(url), { currency: 'USD' }, NOW, {})).toEqual({ rate: 1380.5, change: -4.2 })
         const q = requests[0]!.url
         expect(q.pathname).toBe('/site/program/financial/exchangeJSON')
         expect(q.searchParams.get('authkey')).toBe(FX_KEY)
@@ -61,28 +61,28 @@ describe('fx', () => {
     await withServer(
       fxByDate({ '20261216': [fxRow('USD', '1,390.0')], '20261215': [fxRow('USD', '1,385.0')] }),
       async (url) => {
-        expect(await fx.fetch(env(url), { currency: 'USD' }, NOW)).toEqual({ rate: 1390, change: 5 })
+        expect(await fx.fetch(env(url), { currency: 'USD' }, NOW, {})).toEqual({ rate: 1390, change: 5 })
       },
     )
   })
 
   it('전 영업일을 7일 안에 못 찾으면 change 없이 준다', async () => {
     await withServer(fxByDate({ '20261218': [fxRow('USD', '1,380.5')] }), async (url, requests) => {
-      expect(await fx.fetch(env(url), { currency: 'USD' }, NOW)).toEqual({ rate: 1380.5 })
+      expect(await fx.fetch(env(url), { currency: 'USD' }, NOW, {})).toEqual({ rate: 1380.5 })
       expect(requests).toHaveLength(8)
     })
   })
 
   it('7일 모두 비면 null', async () => {
     await withServer(fxByDate({}), async (url, requests) => {
-      expect(await fx.fetch(env(url), { currency: 'USD' }, NOW)).toBeNull()
+      expect(await fx.fetch(env(url), { currency: 'USD' }, NOW, {})).toBeNull()
       expect(requests).toHaveLength(7)
     })
   })
 
   it('result가 1이 아니면 오류이고 메시지에 키가 없다', async () => {
     await withServer(fxByDate({ '20261218': [fxRow('', '', 3)] }), async (url) => {
-      const err = await fx.fetch(env(url), { currency: 'USD' }, NOW).catch((e) => e)
+      const err = await fx.fetch(env(url), { currency: 'USD' }, NOW, {}).catch((e) => e)
       expect(err).toBeInstanceOf(DataFetchError)
       expect(String(err.message)).not.toContain(FX_KEY)
       expect(String(err.message)).not.toContain(url)
@@ -110,7 +110,7 @@ describe('stock', () => {
         { basDt: '20261217', clpr: '71500', fltRt: '1.23' },
       ]),
       async (url, requests) => {
-        expect(await stock.fetch(env(url), { stock: '005930' }, NOW)).toEqual({ close: 71500, rate: 1.23 })
+        expect(await stock.fetch(env(url), { stock: '005930' }, NOW, {})).toEqual({ close: 71500, rate: 1.23 })
         const q = requests[0]!.url
         expect(q.pathname).toBe('/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo')
         expect(q.searchParams.get('serviceKey')).toBe(STOCK_KEY)
@@ -123,14 +123,14 @@ describe('stock', () => {
 
   it('항목이 없으면 null', async () => {
     await withServer(() => items([]), async (url) => {
-      expect(await stock.fetch(env(url), { stock: '005930' }, NOW)).toBeNull()
+      expect(await stock.fetch(env(url), { stock: '005930' }, NOW, {})).toBeNull()
     })
   })
 
   it('응답이 늦으면 타임아웃 오류이고 메시지에 키가 없다', async () => {
     await withServer(() => ({ ...items([]), delayMs: 5000 }), async (url) => {
       const started = Date.now()
-      const err = await stock.fetch(env(url, 200), { stock: '005930' }, NOW).catch((e) => e)
+      const err = await stock.fetch(env(url, 200), { stock: '005930' }, NOW, {}).catch((e) => e)
       expect(Date.now() - started).toBeLessThan(2000)
       expect(err).toBeInstanceOf(DataFetchError)
       expect(String(err.message)).not.toContain(STOCK_KEY)
@@ -138,12 +138,36 @@ describe('stock', () => {
     })
   })
 
+  it('종목이 없으면 부르지 않고 null', async () => {
+    await withServer(() => items([{ basDt: '20261217', clpr: '71500', fltRt: '1.23' }]), async (url, requests) => {
+      expect(await stock.fetch(env(url), {}, NOW, {})).toBeNull()
+      expect(await stock.fetch(env(url), { stock: '' }, NOW, {})).toBeNull()
+      expect(requests).toHaveLength(0)
+    })
+  })
+
   it('2xx가 아니면 오류', async () => {
     await withServer(() => ({ status: 500 }), async (url) => {
-      const err = await stock.fetch(env(url), { stock: '005930' }, NOW).catch((e) => e)
+      const err = await stock.fetch(env(url), { stock: '005930' }, NOW, {}).catch((e) => e)
       expect(err).toBeInstanceOf(DataFetchError)
       expect(String(err.message)).not.toContain(STOCK_KEY)
     })
+  })
+})
+
+describe('getJson', () => {
+  it('2xx가 아니면 본문을 취소하고 오류', async () => {
+    let cancelled = false
+    const body = new ReadableStream({ cancel: () => { cancelled = true } })
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { status: 503 }))
+    try {
+      const err = await getJson('http://example.invalid/x', env('http://example.invalid')).catch((e: Error) => e)
+      expect(err).toBeInstanceOf(DataFetchError)
+      expect((err as Error).message).toBe('http 503')
+      expect(cancelled).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 
@@ -198,7 +222,7 @@ describe('data API', () => {
 
   it('기본값에서는 stock이 빠진다', async () => {
     const list = await sourcesOf()
-    expect(list.map((s) => s.id)).toEqual(['fx'])
+    expect(list.map((s) => s.id)).toEqual(['fx', 'weather', 'air', 'subway'])
     expect(list[0]).toEqual({
       id: 'fx',
       name: '환율',

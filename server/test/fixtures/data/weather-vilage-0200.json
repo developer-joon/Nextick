@@ -1,0 +1,68 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL_SERVICE"
+    },
+    "body": {
+      "dataType": "JSON",
+      "items": {
+        "item": [
+          {
+            "baseDate": "20261218",
+            "baseTime": "0200",
+            "category": "TMN",
+            "fcstDate": "20261218",
+            "fcstTime": "0600",
+            "fcstValue": "-2.0",
+            "nx": 60,
+            "ny": 127
+          },
+          {
+            "baseDate": "20261218",
+            "baseTime": "0200",
+            "category": "POP",
+            "fcstDate": "20261218",
+            "fcstTime": "1500",
+            "fcstValue": "90",
+            "nx": 60,
+            "ny": 127
+          },
+          {
+            "baseDate": "20261218",
+            "baseTime": "0200",
+            "category": "TMX",
+            "fcstDate": "20261218",
+            "fcstTime": "1500",
+            "fcstValue": "9.0",
+            "nx": 60,
+            "ny": 127
+          },
+          {
+            "baseDate": "20261218",
+            "baseTime": "0200",
+            "category": "TMN",
+            "fcstDate": "20261219",
+            "fcstTime": "0600",
+            "fcstValue": "-5.0",
+            "nx": 60,
+            "ny": 127
+          },
+          {
+            "baseDate": "20261218",
+            "baseTime": "0200",
+            "category": "TMX",
+            "fcstDate": "20261219",
+            "fcstTime": "1500",
+            "fcstValue": "8.0",
+            "nx": 60,
+            "ny": 127
+          }
+        ]
+      },
+      "pageNo": 1,
+      "numOfRows": 1000,
+      "totalCount": 5
+    }
+  }
+}

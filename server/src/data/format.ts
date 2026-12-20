@@ -17,6 +17,6 @@ export function display(source: SourceId, key: string, v: Value): string {
   if (source === 'fx' && key === 'change') return signed(v, 1)
   if (source === 'stock' && key === 'close') return fixed(v, 0)
   if (source === 'stock' && key === 'rate') return signed(v, 2)
-  if (SOURCES[source]?.values.find((s) => s.key === key)?.grade) return GRADES[v - 1] ?? String(v)
+  if (SOURCES[source].values.find((s) => s.key === key)?.grade) return GRADES[v - 1] ?? String(v)
   return Number.isInteger(v) ? String(v) : v.toFixed(1)
 }

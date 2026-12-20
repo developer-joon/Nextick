@@ -1,12 +1,14 @@
 import type { Config } from '../config.js'
+import { air } from './sources/air.js'
 import { fx } from './sources/fx.js'
 import { stock } from './sources/stock.js'
+import { subway } from './sources/subway.js'
+import { weather } from './sources/weather.js'
 import type { DataEnv, Source, SourceId } from './types.js'
 
 const IDS: SourceId[] = ['fx', 'weather', 'air', 'subway', 'stock']
 
-// weather·air·subway는 다음 작업에서 채운다.
-export const SOURCES: Partial<Record<SourceId, Source>> = { fx, stock }
+export const SOURCES: Record<SourceId, Source> = { fx, weather, air, subway, stock }
 
 // 소스마다 필요한 키. 키가 없으면 꺼진 것으로 본다.
 const KEY: Record<SourceId, keyof DataEnv['keys']> = {
@@ -16,7 +18,6 @@ const KEY: Record<SourceId, keyof DataEnv['keys']> = {
 export function enabledSources(env: DataEnv): Source[] {
   return IDS.filter((id) => env.enabled.includes(id) && env.keys[KEY[id]])
     .map((id) => SOURCES[id])
-    .filter((s): s is Source => s !== undefined)
 }
 
 export function dataEnvFromConfig(config: Config): DataEnv {

@@ -15,5 +15,6 @@ export type Source = {
   id: SourceId; name: string; attribution: string; ttlMs: number; maxAgeMs: number; prefetch: boolean
   inputs: InputSpec[]; values: ValueSpec[]
   staticOptions?: (input: string, parent: string | null) => { code: string; name: string }[]
-  fetch(env: DataEnv, inputs: Inputs, now: Date): Promise<Fetched | null> // null = 제공처가 값 없음(빈 응답)
+  // extras[입력 이름] = 고른 코드의 data_options.extra('table' 입력만). null = 제공처가 값 없음(빈 응답)
+  fetch(env: DataEnv, inputs: Inputs, now: Date, extras: Record<string, Record<string, unknown>>): Promise<Fetched | null>
 }

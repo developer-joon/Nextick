@@ -21,7 +21,19 @@ export async function refresh(pool: Q, env: DataEnv, source: Source, inputs: Inp
     const r = rows[0]
     if (r?.fetched_at && now.getTime() - r.fetched_at.getTime() < olderThanMs) return
     if (r?.failed_at && now.getTime() - r.failed_at.getTime() < FAILURE_BACKOFF_MS) return
-    const values = await source.fetch(env, inputs, now)
+    // 'table' 입력은 고른 코드의 data_options.extra를 함께 넘긴다. 행이 없으면 실패로 본다.
+    const table = source.inputs.filter((i) => i.options === 'table').map((i) => i.name)
+    const extras: Record<string, Record<string, unknown>> = {}
+    if (table.length > 0) {
+      const found = await pool.query<{ input: string; extra: Record<string, unknown> }>(
+        `select input, extra from data_options
+         where source = $1 and (input, code) in (select * from unnest($2::text[], $3::text[]))`,
+        [source.id, table, table.map((n) => inputs[n] ?? '')],
+      )
+      for (const row of found.rows) extras[row.input] = row.extra
+      if (table.some((n) => !extras[n])) throw new Error('unknown option')
+    }
+    const values = await source.fetch(env, inputs, now, extras)
     if (values === null) throw new Error('no data')
     await pool.query(
       `insert into data_cache (source, input_key, values, fetched_at, failed_at) values ($1, $2, $3, $4, null)

@@ -17,6 +17,7 @@ export const stock: Source = {
     { key: 'rate', label: '등락률', numeric: true, unit: '%', sample: '+1.23' },
   ],
   async fetch(env, inputs, now) {
+    if (!inputs.stock) return null
     const begin = DateTime.fromJSDate(now, { zone: 'Asia/Seoul' }).minus({ days: 10 }).toFormat('yyyyMMdd')
     const url = new URL('/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo', env.bases.dataGoKr)
     url.search = new URLSearchParams({

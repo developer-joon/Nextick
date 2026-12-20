@@ -8,7 +8,8 @@ type Option = { code: string; name: string }
 
 const LIMIT = 50
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
-const nameMatches = (q: string | null) => (o: Option) => !q || o.name.toLowerCase().includes(q.toLowerCase())
+const matches = (q: string | null) => (o: Option) =>
+  !q || o.name.toLowerCase().includes(q.toLowerCase()) || o.code.toLowerCase().includes(q.toLowerCase())
 
 export function registerDataRoutes(app: FastifyInstance, pool: pg.Pool, env: DataEnv, auth: AuthHook) {
   app.get('/v1/data/sources', { preHandler: auth }, async () =>
@@ -27,14 +28,14 @@ export function registerDataRoutes(app: FastifyInstance, pool: pg.Pool, env: Dat
     if (!source || !spec) return reply.code(404).send({ error: 'not_found' })
 
     if (spec.options === 'static') {
-      return { options: (source.staticOptions?.(spec.name, parent) ?? []).filter(nameMatches(q)).slice(0, LIMIT) }
+      return { options: (source.staticOptions?.(spec.name, parent) ?? []).filter(matches(q)).slice(0, LIMIT) }
     }
     if (spec.options === 'table') {
       // q의 %, _, \ 는 글자 그대로 찾는다.
       const like = q === null ? null : `%${q.replace(/[\\%_]/g, '\\$&')}%`
       const { rows } = await pool.query<Option>(
         `select code, name from data_options
-         where source = $1 and input = $2 and ($3::text is null or name ilike $3) and ($4::text is null or parent = $4)
+         where source = $1 and input = $2 and ($3::text is null or name ilike $3 or code ilike $3) and ($4::text is null or parent = $4)
          order by name, code limit ${LIMIT}`,
         [source.id, spec.name, like, parent],
       )
@@ -47,7 +48,10 @@ export function registerDataRoutes(app: FastifyInstance, pool: pg.Pool, env: Dat
       [source.id, spec.parent, parent],
     )
     const list = rows[0]?.extra[spec.options.fromParent]
-    const options = (Array.isArray(list) ? list : []).map((o: { id: unknown; name: unknown }) => ({ code: String(o.id), name: String(o.name) }))
-    return { options: options.filter(nameMatches(q)).slice(0, LIMIT) }
+    // id·name이 문자열인 객체만 쓴다.
+    const options = (Array.isArray(list) ? list : [])
+      .filter((o): o is { id: string; name: string } => typeof o?.id === 'string' && typeof o?.name === 'string')
+      .map((o) => ({ code: o.id, name: o.name }))
+    return { options: options.filter(matches(q)).slice(0, LIMIT) }
   })
 }

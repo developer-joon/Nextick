@@ -6,7 +6,10 @@ export class DataFetchError extends Error {}
 export async function getJson(url: string, env: DataEnv): Promise<unknown> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(env.timeoutMs) })
-    if (!res.ok) throw new DataFetchError(`http ${res.status}`)
+    if (!res.ok) {
+      await res.body?.cancel()
+      throw new DataFetchError(`http ${res.status}`)
+    }
     return await res.json()
   } catch (err) {
     if (err instanceof DataFetchError) throw err

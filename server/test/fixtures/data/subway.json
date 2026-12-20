@@ -1,0 +1,52 @@
+{
+  "errorMessage": {
+    "status": 200,
+    "code": "INFO-000",
+    "message": "정상 처리되었습니다.",
+    "link": "",
+    "developerMessage": "",
+    "total": 4
+  },
+  "realtimeArrivalList": [
+    {
+      "subwayId": "1002",
+      "updnLine": "내선",
+      "statnNm": "강남",
+      "barvlDt": "600",
+      "recptnDt": "2026-12-18 11:59:30",
+      "arvlMsg2": "10분 후 (선릉)",
+      "arvlMsg3": "",
+      "btrainNo": "0000"
+    },
+    {
+      "subwayId": "1002",
+      "updnLine": "외선",
+      "statnNm": "강남",
+      "barvlDt": "120",
+      "recptnDt": "2026-12-18 11:59:30",
+      "arvlMsg2": "2분 후 (교대)",
+      "arvlMsg3": "",
+      "btrainNo": "0000"
+    },
+    {
+      "subwayId": "1002",
+      "updnLine": "내선",
+      "statnNm": "강남",
+      "barvlDt": "240",
+      "recptnDt": "2026-12-18 11:59:30",
+      "arvlMsg2": "4분 후 (역삼)",
+      "arvlMsg3": "",
+      "btrainNo": "0000"
+    },
+    {
+      "subwayId": "1077",
+      "updnLine": "상행",
+      "statnNm": "강남",
+      "barvlDt": "60",
+      "recptnDt": "2026-12-18 11:59:30",
+      "arvlMsg2": "1분 후 (양재)",
+      "arvlMsg3": "",
+      "btrainNo": "0000"
+    }
+  ]
+}
