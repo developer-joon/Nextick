@@ -22,13 +22,7 @@ ndb "select slug, name, kind, is_official from templates order by slug;"   # 공
 ```
 
 ### 2. TestFlight 새 빌드
-현재 TestFlight 빌드는 1.0 (1)이다. 같은 빌드 번호는 다시 올릴 수 없으므로 번호를 올린다. `ios/project.yml`에는 아직 버전 설정이 없어 XcodeGen 기본값(`CURRENT_PROJECT_VERSION` 1, `MARKETING_VERSION` 1.0)이 쓰인다. 최상위 `settings.base`에 다음을 추가하고(이미 있으면 숫자만 올린다) 프로젝트를 다시 만든다.
-
-```yaml
-settings:
-  base:
-    CURRENT_PROJECT_VERSION: "2"
-```
+현재 TestFlight 빌드는 1.0 (1)이다. 같은 빌드 번호는 다시 올릴 수 없으므로 번호를 올린다. 빌드 번호는 `ios/project.yml` 최상위 `settings.base`의 `CURRENT_PROJECT_VERSION`(지금 2), 앱 버전은 `MARKETING_VERSION`(1.0)이고, iPhone 앱과 Watch 앱의 `Info.plist`가 둘 다 이 값을 읽는다(`CFBundleVersion`, `CFBundleShortVersionString`). 둘이 같은 값을 공유하므로 항상 일치한다. 다음 업로드 때는 `CURRENT_PROJECT_VERSION` 숫자만 올리고(`Info.plist`를 직접 고치지 않는다) 프로젝트를 다시 만든다.
 
 ```sh
 cd ios && xcodegen generate && cd ..
@@ -65,7 +59,7 @@ xcodebuild -exportArchive -archivePath build/Nextick.xcarchive \
 
 ## DB 확인 쿼리
 
-`ndb`는 위 "서버 배포"에서 정의한 함수다(`deploy-k8s.md`의 `psql` 접속과 같다).
+`ndb`는 위 "서버 배포"에서 정의한 함수다(새 셸이면 다시 정의한다: `ndb() { kubectl --context k6s-cluster -n nextick exec nextick-postgres-0 -- psql -U nextick -d nextick -c "$1"; }`).
 
 ```sh
 # 루틴
@@ -100,7 +94,7 @@ ndb "select left(c.delivery_id::text,8) delivery, d.unit_key, c.source, c.comple
 - **3**: 비행기 모드에서 알림 버튼을 누르면 완료가 앱에 쌓였다가 모드 해제 후 앱을 열 때 서버로 올라간다. 해제 전에는 `completions`에 없고, 앱 실행 뒤 1건이 있어야 한다.
 - **4**: `내일 다시`는 `snoozed_from`이 원래 알림 id인 새 `pending` 행을 만든다. `send_at`이 다음 날 같은 시각인지 본다. 같은 `unit_key`에 대기 행이 둘 이상이면 실패.
 - **5**: 수정 전 이미 완료된 단위의 `completions`는 그대로이고, 대기 행의 `send_at`만 새 시각으로 바뀌어야 한다.
-- **6**: 삭제 뒤 `routines.status=deleted`(또는 행 삭제), 해당 루틴의 `status=pending` 행이 남아 있지 않아야 한다(`cancelled`로 바뀐 것은 정상). 앱 히스토리에는 기록이 남는다.
+- **6**: 삭제 뒤 `routines.status=deleted`(`deleted_at` 채워짐), 해당 루틴의 `status=pending` 행이 남아 있지 않아야 한다(`cancelled`로 바뀐 것은 정상). 앱 히스토리에는 기록이 남는다.
 - **7**: Watch에서 완료한 뒤 `completions.source=watch`인 행을 찾는다.
 - **8**: 액세스 토큰은 1시간 뒤 만료된다. `devAuth` 없이 실제 계정으로 로그인한 상태에서 앱을 1시간 이상 두고 알림 버튼을 누른다. 앱이 리프레시한 뒤 완료 1건이 기록되고 로그아웃되지 않아야 한다. 통과하면 로그인 런북 5번도 같은 결과로 적는다.
 
