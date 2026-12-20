@@ -30,4 +30,23 @@ public enum RoutineFormat {
         let tenths = n / 100
         return tenths % 10 == 0 ? "\(tenths / 10)k" : "\(tenths / 10).\(tenths % 10)k"
     }
+
+    /// `[1,2,3,4,5]` → `평일`, `[6,7]` → `주말`, all seven → `매일`, otherwise `월·수·금`.
+    public static func weekdaysText(_ days: [Int]) -> String {
+        let set = Set(days)
+        if set == [1, 2, 3, 4, 5] { return "평일" }
+        if set == [6, 7] { return "주말" }
+        if set.count == 7 { return "매일" }
+        let names = ["월", "화", "수", "목", "금", "토", "일"]
+        return days.sorted().compactMap { (1...7).contains($0) ? names[$0 - 1] : nil }.joined(separator: "·")
+    }
+
+    /// Why a delivery was skipped; empty for anything else.
+    public static func skipReasonText(_ reason: String?) -> String {
+        switch reason {
+        case "condition_unmet": "조건에 맞지 않아 건너뛰었어요"
+        case "data_unavailable": "데이터를 받지 못해 건너뛰었어요"
+        default: ""
+        }
+    }
 }

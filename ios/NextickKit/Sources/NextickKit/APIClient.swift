@@ -115,6 +115,23 @@ public final class APIClient: @unchecked Sendable {
                               body: Optional<String>.none))
     }
 
+    public func dataSources() async throws -> [DataSourceInfo] {
+        try await decode(send("GET", "/v1/data/sources", body: Optional<String>.none))
+    }
+
+    public func dataOptions(source: String, input: String, query: String? = nil,
+                            parent: String? = nil) async throws -> [DataOption] {
+        struct Res: Decodable { let options: [DataOption] }
+        let items = [("source", source), ("input", input), ("q", query), ("parent", parent)]
+            .compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+        let res: Res = try await decode(send("GET", "/v1/data/options", query: items, body: Optional<String>.none))
+        return res.options
+    }
+
+    public func delivery(id: String) async throws -> DeliveryDetail {
+        try await decode(send("GET", "/v1/deliveries/\(id)", body: Optional<String>.none), dates: true)
+    }
+
     public func start(templateId: String, _ request: StartRequest) async throws -> String {
         struct Res: Decodable { let routineId: String }
         let res: Res = try await decode(send("POST", "/v1/templates/\(templateId)/start", body: request))

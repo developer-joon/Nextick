@@ -8,7 +8,7 @@ public struct Category: Codable, Hashable, Sendable {
 
 public enum RoutineKind: String, Codable, Sendable { case date, cycle, list }
 public enum SendMode: String, Codable, Sendable { case each, bundle }
-public enum UnitState: String, Codable, Sendable { case done, upcoming, missed, past }
+public enum UnitState: String, Codable, Sendable { case done, upcoming, missed, past, skipped }
 
 public struct TemplateSummary: Codable, Hashable, Sendable, Identifiable {
     public let id: String
@@ -23,6 +23,9 @@ public struct TemplateSummary: Codable, Hashable, Sendable, Identifiable {
     public let authorId: String?
     public let authorNickname: String?
     public let likes: Int
+    /// Optional so older payloads still decode.
+    public let hasData: Bool?
+    public let conditional: Bool?
 }
 
 public struct TemplateItem: Codable, Hashable, Sendable {
@@ -34,6 +37,8 @@ public struct TemplateItem: Codable, Hashable, Sendable {
     /// Only sent to the author (edit mode).
     public let body: String?
     public let buttonLabel: String?
+    /// Date templates: the step's data workflow.
+    public let workflow: Workflow?
 }
 
 public struct CycleInfo: Codable, Hashable, Sendable {
@@ -42,6 +47,10 @@ public struct CycleInfo: Codable, Hashable, Sendable {
     public let count: Int?
     public let title: String?
     public let body: String?
+    /// 1 (Mon) ~ 7 (Sun), ascending; `nil` = every interval (week unit only).
+    public let weekdays: [Int]?
+    /// Template detail only.
+    public let workflow: Workflow?
 }
 
 public struct ListInfo: Codable, Hashable, Sendable {
@@ -94,15 +103,19 @@ public struct StartRequest: Encodable, Sendable {
     public var timeZone: String
     public var perDay: Int?
     public var sendMode: SendMode?
+    /// target (`cycle` or step position) → input name → code. Send it (even `[:]`) whenever the template has a workflow; `nil` omits the key.
+    public var dataInputs: [String: [String: String]]?
 
     public init(baseDate: String? = nil, startDate: String? = nil, notifyTime: String, timeZone: String,
-                perDay: Int? = nil, sendMode: SendMode? = nil) {
+                perDay: Int? = nil, sendMode: SendMode? = nil,
+                dataInputs: [String: [String: String]]? = nil) {
         self.baseDate = baseDate
         self.startDate = startDate
         self.notifyTime = notifyTime
         self.timeZone = timeZone
         self.perDay = perDay
         self.sendMode = sendMode
+        self.dataInputs = dataInputs
     }
 }
 
@@ -140,6 +153,8 @@ public struct UnitView: Codable, Hashable, Sendable {
     public let state: UnitState
     public let deliveryId: String?
     public let completedAt: Date?
+    public let hasData: Bool?
+    public let conditional: Bool?
 }
 
 /// A raw `routine_items` row (detail and edit only). Unit titles are push titles, not step names.
@@ -175,6 +190,8 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let units: [UnitView]
     /// Ordered by position; empty for cycle.
     public let items: [RoutineItem]
+    /// ④ settings of the copy's data workflows. Optional so older payloads still decode.
+    public let workflows: [RoutineWorkflow]?
 }
 
 public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
@@ -219,8 +236,11 @@ public struct RoutineEdit: Encodable, Sendable {
         public var count: Int?
         public var title: String?
         public var body: String?
-        public init(unit: String? = nil, interval: Int? = nil, count: Int? = nil, title: String? = nil, body: String? = nil) {
+        public var weekdays: [Int]?
+        public init(unit: String? = nil, interval: Int? = nil, count: Int? = nil, title: String? = nil, body: String? = nil,
+                    weekdays: [Int]? = nil) {
             self.unit = unit; self.interval = interval; self.count = count; self.title = title; self.body = body
+            self.weekdays = weekdays
         }
     }
     public struct List: Encodable, Sendable {
@@ -239,12 +259,14 @@ public struct RoutineEdit: Encodable, Sendable {
     public var items: [Item]?
     public var cycle: Cycle?
     public var list: List?
+    public var workflows: [WorkflowEdit]?
 
     public init(name: String? = nil, emoji: String? = nil, buttonLabel: String? = nil, baseDate: String? = nil,
                 startDate: String? = nil, notifyTime: String? = nil, timeZone: String? = nil,
-                items: [Item]? = nil, cycle: Cycle? = nil, list: List? = nil) {
+                items: [Item]? = nil, cycle: Cycle? = nil, list: List? = nil,
+                workflows: [WorkflowEdit]? = nil) {
         self.name = name; self.emoji = emoji; self.buttonLabel = buttonLabel; self.baseDate = baseDate
         self.startDate = startDate; self.notifyTime = notifyTime; self.timeZone = timeZone
-        self.items = items; self.cycle = cycle; self.list = list
+        self.items = items; self.cycle = cycle; self.list = list; self.workflows = workflows
     }
 }

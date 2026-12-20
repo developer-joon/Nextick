@@ -31,7 +31,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
            let routineId = userInfo["routineId"] as? String {
             let unitKey = userInfo["unitKey"] as? String
-            await MainActor.run { SessionStore.shared.openedRoutine = RoutineLink(routineID: routineId, unitKey: unitKey) }
+            let delivery = PushDelivery(userInfo: userInfo)
+            await MainActor.run { SessionStore.shared.openedRoutine = RoutineLink(
+                routineID: routineId, unitKey: unitKey, deliveryID: delivery?.deliveryID, hasData: delivery?.hasData ?? false) }
             return
         }
         let link = PushLink(userInfo: userInfo)

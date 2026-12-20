@@ -10,6 +10,9 @@ enum AppTab: Hashable {
 struct RoutineLink: Hashable {
     let routineID: String
     var unitKey: String?
+    /// From the push payload; `hasData` means the notification has a 알림 상세.
+    var deliveryID: String?
+    var hasData = false
 }
 
 /// Home data plus the last successful values, kept in memory so a failed reload still shows them.
