@@ -30,11 +30,21 @@ public struct Me: Codable, Equatable, Sendable {
     public let id: String
     public let nickname: String?
     public let provider: AuthProvider?
+    /// Community profile fields; absent in login responses and older payloads.
+    public let bio: String?
+    public let color: Int?
+    public let followers: Int?
+    public let following: Int?
 
-    public init(id: String, nickname: String?, provider: AuthProvider?) {
+    public init(id: String, nickname: String?, provider: AuthProvider?, bio: String? = nil, color: Int? = nil,
+                followers: Int? = nil, following: Int? = nil) {
         self.id = id
         self.nickname = nickname
         self.provider = provider
+        self.bio = bio
+        self.color = color
+        self.followers = followers
+        self.following = following
     }
 }
 

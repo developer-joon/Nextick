@@ -19,6 +19,8 @@ public struct TemplateSummary: Codable, Hashable, Sendable, Identifiable {
     public let summary: String
     public let downloads: Int
     public let isOfficial: Bool
+    /// Optional so older payloads still decode.
+    public let authorId: String?
     public let authorNickname: String?
     public let likes: Int
 }
@@ -58,11 +60,14 @@ public struct TemplateDetail: Codable, Hashable, Sendable, Identifiable {
     public let summary: String
     public let downloads: Int
     public let isOfficial: Bool
+    public let authorId: String?
     public let authorNickname: String?
     public let likes: Int
     public let sourceNote: String
     public let originAuthorNickname: String?
     public let liked: Bool
+    /// Visible comment count. Optional so older payloads still decode.
+    public let comments: Int?
     public let description: String
     public let dateLabel: String?
     public let buttonLabel: String

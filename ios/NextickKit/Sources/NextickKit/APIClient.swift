@@ -182,6 +182,112 @@ public final class APIClient: @unchecked Sendable {
         return res.deliveryId
     }
 
+    // MARK: Community
+
+    /// 400 `invalid_query` for a malformed cursor.
+    public func comments(templateId: String, cursor: String? = nil) async throws -> CommentPage {
+        let items = cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? []
+        return try await decode(send("GET", "/v1/templates/\(templateId)/comments", query: items,
+                                     body: Optional<String>.none), dates: true)
+    }
+
+    /// 201 `{id}`. 422 `banned_word` (field `body`), 403 `suspended`.
+    public func postComment(templateId: String, body: String) async throws -> String {
+        struct Res: Decodable { let id: String }
+        let res: Res = try await decode(send("POST", "/v1/templates/\(templateId)/comments", body: ["body": body]))
+        return res.id
+    }
+
+    public func deleteComment(id: String) async throws {
+        _ = try await send("DELETE", "/v1/comments/\(id)", body: Optional<String>.none)
+    }
+
+    public func profile(userId: String) async throws -> Profile {
+        try await decode(send("GET", "/v1/users/\(userId)", body: Optional<String>.none))
+    }
+
+    public func setFollow(userId: String, following: Bool) async throws -> (following: Bool, followers: Int) {
+        struct Res: Decodable { let following: Bool; let followers: Int }
+        let res: Res = try await decode(send(following ? "PUT" : "DELETE", "/v1/users/\(userId)/follow",
+                                             body: Optional<String>.none))
+        return (res.following, res.followers)
+    }
+
+    public func following() async throws -> [FollowingUser] {
+        try await decode(send("GET", "/v1/me/following", body: Optional<String>.none))
+    }
+
+    public func setBlock(userId: String, blocked: Bool) async throws -> Bool {
+        struct Res: Decodable { let blocked: Bool }
+        let res: Res = try await decode(send(blocked ? "PUT" : "DELETE", "/v1/users/\(userId)/block",
+                                             body: Optional<String>.none))
+        return res.blocked
+    }
+
+    public func blocks() async throws -> [BlockedUser] {
+        try await decode(send("GET", "/v1/me/blocks", body: Optional<String>.none), dates: true)
+    }
+
+    /// 201 the first time, 200 on a repeat; both succeed. 400 for yourself or your own content.
+    public func report(_ target: ReportTarget, reason: ReportReason, detail: String? = nil) async throws {
+        struct Body: Encodable { let targetType: String, targetId: String, reason: ReportReason, detail: String? }
+        _ = try await send("POST", "/v1/reports",
+                           body: Body(targetType: target.type.rawValue, targetId: target.id, reason: reason, detail: detail))
+    }
+
+    /// 422 `banned_word` (field `nickname` or `bio`), 409 `nickname_taken`, 400 `invalid_input`.
+    public func updateProfile(nickname: String? = nil, bio: String? = nil, color: Int? = nil) async throws -> Me {
+        struct Body: Encodable { let nickname: String?, bio: String?, color: Int? }
+        return try await decode(send("PATCH", "/v1/me", body: Body(nickname: nickname, bio: bio, color: color)))
+    }
+
+    public func settings() async throws -> NotificationSettings {
+        try await decode(send("GET", "/v1/me/settings", body: Optional<String>.none))
+    }
+
+    public func updateSettings(_ settings: NotificationSettings) async throws -> NotificationSettings {
+        try await decode(send("PATCH", "/v1/me/settings", body: settings))
+    }
+
+    public func myTemplates() async throws -> [MyTemplate] {
+        struct Res: Decodable { let templates: [MyTemplate] }
+        let res: Res = try await decode(send("GET", "/v1/me/templates", body: Optional<String>.none))
+        return res.templates
+    }
+
+    /// 409 `hidden` when moderation hid the template; 422 `banned_word` when publishing; 403 `suspended` when publishing.
+    public func setPublished(templateId: String, published: Bool) async throws -> Bool {
+        struct Res: Decodable { let published: Bool }
+        let res: Res = try await decode(send("PATCH", "/v1/templates/\(templateId)", body: ["published": published]))
+        return res.published
+    }
+
+    /// Returns the template id. 409 `hidden`, 422 `banned_word`, 400 `invalid_template`.
+    public func updateTemplate(id: String, _ request: CreateTemplateRequest) async throws -> String {
+        struct Res: Decodable { let templateId: String }
+        let res: Res = try await decode(send("PUT", "/v1/templates/\(id)", body: request))
+        return res.templateId
+    }
+
+    /// 204. Routines already started from it keep running. 409 `hidden`.
+    public func deleteTemplate(id: String) async throws {
+        _ = try await send("DELETE", "/v1/templates/\(id)", body: Optional<String>.none)
+    }
+
+    public func myActions() async throws -> [ModerationAction] {
+        try await decode(send("GET", "/v1/me/actions", body: Optional<String>.none), dates: true)
+    }
+
+    /// 409 `already_appealed` / `already_resolved`.
+    public func appeal(actionId: String, text: String) async throws {
+        _ = try await send("POST", "/v1/me/actions/\(actionId)/appeal", body: ["text": text])
+    }
+
+    /// The raw JSON file of `GET /v1/me/export`.
+    public func exportData() async throws -> Data {
+        try await send("GET", "/v1/me/export", body: Optional<String>.none)
+    }
+
     private static func iso(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
     }
