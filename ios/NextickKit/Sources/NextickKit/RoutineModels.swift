@@ -148,6 +148,8 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let emoji: String
     public let kind: RoutineKind
     public let status: String
+    /// Optional so older payloads still decode.
+    public let categoryId: String?
     public let dateLabel: String?
     public let baseDate: String?
     public let next: NextDelivery?

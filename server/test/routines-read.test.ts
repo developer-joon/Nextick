@@ -58,6 +58,13 @@ describe('상세', () => {
     expect(d.next).toMatchObject({ sendAt: '2027-02-24T00:00:00.000Z' })
   })
 
+  it('categoryId는 템플릿의 카테고리', async () => {
+    const { userId } = await createTestUser(pool)
+    const id = await travel(userId)
+    const tplCategory = (await pool.query<{ category_id: string }>(`select category_id from templates where slug = 'travel-abroad'`)).rows[0]!.category_id
+    expect((await getRoutineDetail(pool, userId, id, NOW))!.categoryId).toBe(tplCategory)
+  })
+
   it('date: 원본 items를 위치 순으로 준다(units title은 알림 제목)', async () => {
     const { userId } = await createTestUser(pool)
     const id = await travel(userId)

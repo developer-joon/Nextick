@@ -113,6 +113,7 @@ struct ShareRoutineSheet: View {
     private func loadCategories() async {
         guard categories.isEmpty else { return }
         categories = (try? await session.call { try await $0.categories() }) ?? []
+        if category == nil, let id = detail.categoryId { category = categories.first { $0.id == id } }
     }
 
     private func send() async {

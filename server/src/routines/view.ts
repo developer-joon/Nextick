@@ -5,7 +5,7 @@ import { buildScheduleInput, excludedItemIds, rowsBeforeStart, type ItemRow, typ
 
 type Q = Pool | PoolClient
 type Row = RoutineRow & {
-  id: string; emoji: string; date_label: string | null; status: string
+  id: string; emoji: string; date_label: string | null; status: string; category_id: string | null
   finished_at: Date | null; deleted_at: Date | null; updated_at: Date
 }
 type Delivery = {
@@ -130,6 +130,7 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
   const m = r.notify_minutes
   return {
     ...(await summarize(q, b, now)),
+    categoryId: r.category_id,
     startDate: r.start_date_text,
     notifyTime: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`,
     timeZone: r.time_zone, buttonLabel: r.button_label,
