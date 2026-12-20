@@ -25,12 +25,12 @@ export function templateSummary(r: SummaryRow): string {
   return `${Math.ceil(r.item_count / perDay)}일 · 매일 ${perDay}개`
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const SELECT = `
+export const SELECT = `
   select t.id, t.name, t.emoji, t.kind, t.category_id, t.downloads, t.is_official, t.description,
          t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count,
-         t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, u.nickname as author_nickname,
+         t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, t.author_id, u.nickname as author_nickname,
          case when o.is_official then 'Nextick 공식'
               when o.id is not null and o.author_id is null then '탈퇴한 사용자'
               when o.author_id is distinct from t.author_id then ou.nickname end as origin_author_nickname,
@@ -42,18 +42,18 @@ const SELECT = `
 
 const HUB = ' and t.published'
 
-type Row = SummaryRow & {
+export type Row = SummaryRow & {
   id: string; name: string; emoji: string; category_id: string; downloads: number; is_official: boolean
   description: string; button_label: string; list_send_mode: string | null; author_nickname: string | null
-  list_format: string | null; list_columns: string[] | null; source_note: string; likes: number
+  author_id: string | null; list_format: string | null; list_columns: string[] | null; source_note: string; likes: number
   origin_author_nickname: string | null
 }
 
-function toSummary(r: Row) {
+export function toSummary(r: Row) {
   return {
     id: r.id, name: r.name, emoji: r.emoji, kind: r.kind, categoryId: r.category_id,
     summary: templateSummary(r), downloads: r.downloads, isOfficial: r.is_official,
-    authorNickname: r.author_nickname, likes: r.likes,
+    authorId: r.author_id, authorNickname: r.author_nickname, likes: r.likes,
   }
 }
 
