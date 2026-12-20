@@ -31,8 +31,12 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
     if (id === req.userId) return reply.code(400).send({ error: 'self_follow' })
-    const target = (await pool.query<{ notify: boolean }>('select notify_new_follower as notify from users where id = $1', [id])).rows[0]
-    if (!target) return reply.code(404).send({ error: 'not_found' })
+    // 내가 차단·신고한 사용자는 팔로우할 수 없다(404). 상대가 나를 차단·신고했으면 푸시하지 않는다.
+    const target = (await pool.query<{ notify: boolean; visible: boolean }>(
+      `select (u.notify_new_follower${viewerFilter({ author: '$2' }, 'u.id')}) as notify,
+              (true${viewerFilter({ author: 'u.id' }, '$2')}) as visible
+       from users u where u.id = $1`, [id, req.userId])).rows[0]
+    if (!target || (on && !target.visible)) return reply.code(404).send({ error: 'not_found' })
     if (on) {
       const ins = await pool.query('insert into follows (user_id, target_id) values ($1, $2) on conflict do nothing', [req.userId, id])
       if (ins.rowCount === 1 && target.notify) {
@@ -69,7 +73,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       `select u.id, u.nickname, u.color,
               (select count(*)::int from templates t where t.author_id = u.id and t.published and t.hidden_at is null) as routines
        from follows f join users u on u.id = f.target_id
-       where f.user_id = $1 order by f.created_at desc`, [req.userId])
+       where f.user_id = $1${viewerFilter({ author: 'u.id' }, '$1')} order by f.created_at desc`, [req.userId])
     return rows
   })
 
@@ -109,8 +113,10 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
     const body = typeof raw === 'string' ? raw.trim() : ''
     if (chars(body) < 1 || chars(body) > 300) return reply.code(400).send({ error: 'invalid_input' })
     if (findBannedWord({ body })) return reply.code(422).send({ error: 'banned_word', field: 'body' })
+    // 작성자가 댓글 쓴 사람을 차단·신고했으면 푸시하지 않는다.
     const t = (await pool.query<{ name: string; author_id: string | null; notify: boolean | null }>(
-      `select t.name, t.author_id, (select notify_comment from users where id = t.author_id) as notify
+      `select t.name, t.author_id,
+              (select u.notify_comment${viewerFilter({ author: '$2' }, 'u.id')} from users u where u.id = t.author_id) as notify
        ${VISIBLE_TEMPLATE} and t.published`, [id, req.userId])).rows[0]
     if (!t) return reply.code(404).send({ error: 'not_found' })
     const commentId = await withTx(pool, async (c) => {
@@ -182,9 +188,14 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
     const target = (await pool.query<{ owner: string | null }>(owner, params)).rows[0]
     if (!target) return reply.code(404).send({ error: 'not_found' })
     if (target.owner === req.userId) return reply.code(400).send({ error: 'self_report' })
-    const ins = await pool.query(
-      `insert into reports (reporter_id, target_type, target_id, reason, detail) values ($2, $3, $1, $4, $5)
-       on conflict do nothing`, [...params, targetType, reason, detail ?? ''])
-    return reply.code(ins.rowCount === 1 ? 201 : 200).send({ reported: true })
+    const inserted = await withTx(pool, async (c) => {
+      const ins = await c.query(
+        `insert into reports (reporter_id, target_type, target_id, reason, detail) values ($2, $3, $1, $4, $5)
+         on conflict do nothing`, [...params, targetType, reason, detail ?? ''])
+      // 사용자 신고는 차단과 같다: 내 팔로우도 지운다.
+      if (targetType === 'user') await c.query('delete from follows where user_id = $2 and target_id = $1', params)
+      return ins.rowCount === 1
+    })
+    return reply.code(inserted ? 201 : 200).send({ reported: true })
   })
 }

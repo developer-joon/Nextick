@@ -318,3 +318,60 @@ describe('report', () => {
     expect((await report(app, a.auth, { ...ok, detail: 'x'.repeat(500) })).statusCode).toBe(201)
   })
 })
+
+describe('fix round 1', () => {
+  const followers = async (app: App, auth: Auth) =>
+    (await app.inject({ method: 'GET', url: '/v1/me/following', headers: auth })).json().map((u: { id: string }) => u.id)
+  const follow = (app: App, auth: Auth, id: string) => app.inject({ method: 'PUT', url: `/v1/users/${id}/follow`, headers: auth })
+
+  it('사용자를 신고하면 팔로우가 지워지고 팔로잉 목록에서 빠진다', async () => {
+    const { app, a, b } = await setup()
+    await follow(app, a.auth, b.userId)
+    expect(await followers(app, a.auth)).toEqual([b.userId])
+    expect((await report(app, a.auth, { targetType: 'user', targetId: b.userId, reason: 'abuse' })).statusCode).toBe(201)
+    expect(await followers(app, a.auth)).toEqual([])
+    expect((await pool.query('select 1 from follows')).rowCount).toBe(0)
+  })
+
+  it('차단하거나 신고한 사용자는 팔로잉 목록에 없다', async () => {
+    const { app, a, b } = await setup()
+    await pool.query('insert into follows (user_id, target_id) values ($1,$2)', [a.userId, b.userId])
+    await pool.query('insert into blocks (user_id, blocked_id) values ($1,$2)', [a.userId, b.userId])
+    expect(await followers(app, a.auth)).toEqual([])
+  })
+
+  it('작성자가 차단한 사람의 댓글은 푸시하지 않는다', async () => {
+    const { app, a, b } = await setup()
+    const at = await addTemplate(a.userId, '루틴')
+    await block(app, a.auth, b.userId)
+    expect((await post(app, b.auth, at, '안녕')).statusCode).toBe(201)
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
+  })
+
+  it('신고한 사람이 팔로우하면 new_follower 푸시를 넣지 않는다', async () => {
+    const { app, a, b } = await setup()
+    await pool.query('update users set notify_new_follower = true where id = $1', [a.userId])
+    await report(app, a.auth, { targetType: 'user', targetId: b.userId, reason: 'spam' })
+    expect((await follow(app, b.auth, a.userId)).statusCode).toBe(200)
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
+  })
+
+  it('차단하거나 신고한 사용자를 팔로우하면 404', async () => {
+    const { app, a, b, c } = await setup()
+    await block(app, a.auth, b.userId)
+    await report(app, a.auth, { targetType: 'user', targetId: c.userId, reason: 'spam' })
+    expect((await follow(app, a.auth, b.userId)).statusCode).toBe(404)
+    expect((await follow(app, a.auth, c.userId)).statusCode).toBe(404)
+    expect((await pool.query('select 1 from follows')).rowCount).toBe(0)
+  })
+
+  it('보이지 않는 템플릿의 좋아요는 404', async () => {
+    const { app, a, b } = await setup()
+    const bt = await addTemplate(b.userId, '루틴')
+    await report(app, a.auth, { targetType: 'template', targetId: bt, reason: 'spam' })
+    for (const method of ['PUT', 'DELETE'] as const) {
+      expect((await app.inject({ method, url: `/v1/templates/${bt}/like`, headers: a.auth })).statusCode).toBe(404)
+    }
+    expect((await app.inject({ method: 'PUT', url: `/v1/templates/${bt}/like`, headers: b.auth })).statusCode).toBe(200)
+  })
+})

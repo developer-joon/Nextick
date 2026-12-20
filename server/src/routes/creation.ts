@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { viewerFilter } from '../community/viewer.js'
 import { withTx } from '../db.js'
 import type { PoolClient } from 'pg'
 import { parseTemplateInput, saveTemplate } from '../routines/create.js'
@@ -20,7 +21,8 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
     const likes = await withTx(pool, async (c) => {
       const t = (await c.query<{ likes: number }>(
-        `select likes from templates where id = $1 and hidden_at is null and (published or author_id = $2) for update`,
+        `select t.likes from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)
+         ${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')} for update of t`,
         [id, req.userId])).rows[0]
       if (!t) return null
       const changed = liked
