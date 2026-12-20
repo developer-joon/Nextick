@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { DateTime } from 'luxon'
+import { viewerFilter } from '../community/viewer.js'
 import { planUnits, splitByNow, type ScheduleInput } from './schedule.js'
 
 export type StartOptions = {
@@ -25,7 +26,8 @@ export async function createRoutineFromTemplate(
   c: PoolClient, userId: string, templateId: string, opts: StartOptions, now: Date,
 ): Promise<string> {
   const t = (await c.query(
-    `select * from templates where id = $1 and hidden_at is null and (published or author_id = $2) for update`,
+    `select t.* from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)
+     ${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')} for update of t`,
     [templateId, userId])).rows[0]
   if (!t) throw new TemplateNotFound()
   const { rows } = await c.query(

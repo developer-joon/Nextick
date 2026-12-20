@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { viewerFilter } from '../community/viewer.js'
 
 type SummaryRow = {
   kind: string
@@ -77,8 +78,8 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       offset = Number(text)
       if (!/^\d{1,9}$/.test(text) || !Number.isSafeInteger(offset)) return reply.code(400).send({ error: 'invalid_query' })
     }
-    const params: unknown[] = []
-    let where = HUB
+    const params: unknown[] = [req.userId]
+    let where = HUB + viewerFilter({ template: 't.id', author: 't.author_id' }, '$1')
     if (qs.category) {
       params.push(qs.category)
       where += ` and t.category_id = $${params.length}`
@@ -118,7 +119,8 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.get('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
-    const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1 and (t.published or t.author_id = $2)`, [id, req.userId])
+    const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1 and (t.published or t.author_id = $2)${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')}`,
+      [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
     let items: { position: number; title: string; offsetDays: number | null; fields: string[] }[] = []
@@ -129,9 +131,12 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       items = res.rows
     }
     const liked = (await pool.query('select 1 from template_likes where user_id = $1 and template_id = $2', [req.userId, id])).rowCount! > 0
+    const comments = (await pool.query<{ n: number }>(
+      `select count(*)::int as n from comments c where c.template_id = $1 and c.hidden_at is null
+       ${viewerFilter({ comment: 'c.id', author: 'c.user_id' }, '$2')}`, [id, req.userId])).rows[0]!.n
     return {
       ...toSummary(r),
-      sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked,
+      sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked, comments,
       description: r.description, dateLabel: r.date_label, buttonLabel: r.button_label, items,
       cycle: r.kind === 'cycle' ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count } : null,
       list: r.kind === 'list' ? { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode, itemCount: r.item_count } : null,

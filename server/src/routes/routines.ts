@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { DateTime, IANAZone } from 'luxon'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { viewerFilter } from '../community/viewer.js'
 import { withTx } from '../db.js'
 import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import {
@@ -97,7 +98,9 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     const bad = () => reply.code(400).send({ error: 'invalid_start' })
     const opts = parseStart(b)
     if (!opts) return bad()
-    const kind = (await pool.query('select kind from templates where id = $1 and hidden_at is null and (published or author_id = $2)', [id, req.userId])).rows[0]?.kind
+    const kind = (await pool.query(
+      `select t.kind from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)
+       ${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')}`, [id, req.userId])).rows[0]?.kind
     if (!kind) return reply.code(404).send({ error: 'not_found' })
     if (kind === 'date' && !opts.baseDate) return bad()
     if (kind !== 'date' && !opts.startDate) return bad()
