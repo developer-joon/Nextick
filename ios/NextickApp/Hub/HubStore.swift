@@ -54,14 +54,15 @@ final class HubStore {
     /// Restarts from the first page. A newer call makes an older in-flight one discard its result.
     func reload() async {
         generation += 1
-        loadedQuery = trimmedQuery
+        let requested = trimmedQuery
         let mine = generation
         isLoading = true
         defer { if mine == generation { isLoading = false } }
         do {
-            let page = try await loadPage(categoryID, trimmedQuery, sort.rawValue, nil)
+            let page = try await loadPage(categoryID, requested, sort.rawValue, nil)
             guard mine == generation else { return }
             templates = page.templates
+            loadedQuery = requested
             nextCursor = page.nextCursor
             loadFailed = false
         } catch {
