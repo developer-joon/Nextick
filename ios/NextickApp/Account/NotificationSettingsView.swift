@@ -42,7 +42,9 @@ struct NotificationSettingsView: View {
                     .disabled(settings == nil || saving)
                 if let dnd = settings?.dnd {
                     DatePicker("시작", selection: time(\.start, dnd.start), displayedComponents: .hourAndMinute)
+                        .disabled(settings == nil || saving)
                     DatePicker("끝", selection: time(\.end, dnd.end), displayedComponents: .hourAndMinute)
+                        .disabled(settings == nil || saving)
                 }
             }
             Section {

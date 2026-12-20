@@ -17,6 +17,7 @@ struct ProfileEditView: View {
     @State private var original: Me?
     @State private var error: (field: Field, message: String)?
     @State private var saving = false
+    @State private var saveFailed = false
 
     var body: some View {
         NavigationStack {
@@ -72,11 +73,14 @@ struct ProfileEditView: View {
             .navigationTitle("프로필 수정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("저장") { Task { await save() } }
                         .disabled(saving || nickname.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+            }
+            .alert("저장하지 못했어요. 잠시 후 다시 시도해 주세요.", isPresented: $saveFailed) {
+                Button("확인", role: .cancel) {}
             }
             .onAppear {
                 let me = initial ?? store.me
@@ -119,7 +123,7 @@ struct ProfileEditView: View {
         } catch APIError.signedOut {
             // Local state was cleared; the root view shows the login screen.
         } catch {
-            self.error = (.nickname, String(localized: "저장하지 못했어요. 잠시 후 다시 시도해 주세요."))
+            saveFailed = true
         }
     }
 }

@@ -163,16 +163,6 @@ final class SessionStore {
         } catch {}
     }
 
-    func updateNickname(_ nickname: String) async throws {
-        me = merged(try await call { try await $0.updateNickname(nickname) })
-    }
-
-    private func merged(_ fresh: Me) -> Me {
-        Me(id: fresh.id, nickname: fresh.nickname, provider: fresh.provider ?? me?.provider,
-           bio: fresh.bio ?? me?.bio, color: fresh.color ?? me?.color,
-           followers: fresh.followers ?? me?.followers, following: fresh.following ?? me?.following)
-    }
-
     func logout() async {
         let provider = me?.provider
         if let sent = await authSession.tokens?.refreshToken {
