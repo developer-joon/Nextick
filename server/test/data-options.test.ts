@@ -59,6 +59,7 @@ describe('생성한 선택지 JSON', () => {
     expect(new Set(list.map((r) => r.code)).size).toBe(list.length)
     expect(list).toContainEqual({ code: '1111000000', name: '서울특별시 종로구', nx: 60, ny: 127 })
     expect(list.map((r) => r.name)).toContain('세종특별자치시')
+    expect(list.map((r) => r.name)).not.toContain('이어도')
   })
 
   it('지하철 역: 250개 이상, 노선이 비어 있지 않다', () => {

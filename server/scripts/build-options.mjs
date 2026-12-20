@@ -41,6 +41,8 @@ function regions(rows) {
   for (const r of top) {
     const [a, b] = [r['1단계'], r['2단계']]
     if (!b && hasSub.has(a)) continue
+    // 시·도 행은 시·도 코드(앞 두 자리 뒤 0 여덟 개)만 쓴다. 이어도(5019000000) 같은 지점은 뺀다.
+    if (!b && !/^\d{2}0{8}$/.test(r['행정구역코드'])) continue
     const name = !b || b === a ? a : `${a} ${b}`
     if (seen.has(name)) continue
     seen.add(name)
