@@ -24,6 +24,8 @@ final class RoutineStore {
     var selectedRoutineID: String?
     /// Unit to scroll to in the detail opened through `selectedRoutineID`; cleared with it.
     var focusUnitKey: String?
+    /// ㉑ to open over that detail (a data notification tap); cleared with it.
+    var focusDeliveryID: String?
     /// Set by the empty home's recommendations; the hub opens this template's detail and clears it.
     var openTemplateID: String?
     /// Set by a notification tap; the hub opens this author's profile (⑬) and clears it.
@@ -82,6 +84,7 @@ final class RoutineStore {
         selectedTab = .home
         selectedRoutineID = nil
         focusUnitKey = nil
+        focusDeliveryID = nil
         openTemplateID = nil
         openProfileID = nil
         opensMyTemplates = false

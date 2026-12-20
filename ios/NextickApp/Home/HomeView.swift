@@ -6,7 +6,7 @@ struct HomeView: View {
     let store: RoutineStore
     let session: SessionStore
 
-    @State private var path: [RoutineLink] = []
+    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -17,12 +17,19 @@ struct HomeView: View {
                 .navigationDestination(for: RoutineLink.self) { link in
                     RoutineDetailView(routineID: link.routineID, session: session, routines: store, focusUnitKey: link.unitKey)
                 }
+                .navigationDestination(for: DeliveryLink.self) { link in
+                    DeliveryDetailView(deliveryID: link.deliveryID, session: session, routines: store)
+                }
         }
         .onChange(of: store.selectedRoutineID, initial: true) { _, id in
             guard let id else { return }
-            path = [RoutineLink(routineID: id, unitKey: store.focusUnitKey)]
+            // A data notification opens ㉑ over the routine, so back leads to the routine.
+            var next = NavigationPath([RoutineLink(routineID: id, unitKey: store.focusUnitKey)])
+            if let delivery = store.focusDeliveryID { next.append(DeliveryLink(deliveryID: delivery)) }
+            path = next
             store.selectedRoutineID = nil
             store.focusUnitKey = nil
+            store.focusDeliveryID = nil
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if store.isOffline, store.routines != nil { OfflineBanner() }

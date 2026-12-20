@@ -79,6 +79,59 @@ curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/j
 
 키가 새었으면 같은 방법으로 새 키를 만들어 덮어쓰고 재시작한다.
 
+## 공식 데이터 키 (`DATA_GO_KR_KEY`, `KOREAEXIM_KEY`, `SEOUL_SUBWAY_KEY`)
+워크플로우가 쓰는 공식 데이터의 API 키다. 셋 다 `optional`이라 없어도 서버가 뜨고, 키가 없는 소스는 꺼진 것으로 본다.
+
+| 키 | 발급처 | 쓰는 소스 |
+|---|---|---|
+| `DATA_GO_KR_KEY` | 공공데이터포털(data.go.kr) | 날씨(기상청 단기예보), 미세먼지(에어코리아), 주가(금융위원회 주식시세) |
+| `KOREAEXIM_KEY` | 한국수출입은행 | 환율 |
+| `SEOUL_SUBWAY_KEY` | 서울 열린데이터광장 | 지하철 도착 |
+
+값은 화면에 찍지 않고, 저장소나 문서에 적지 않는다. 셸 변수에만 담아 `patch`의 `stringData`로 넣는다(다른 키는 그대로 남는다).
+
+공공데이터포털 키는 브리핑 클러스터에 이미 있는 것을 옮긴다. `$(...)`로 변수에만 담기 때문에 값이 출력되지 않는다.
+
+```sh
+k() { kubectl --context k6s-cluster -n nextick "$@"; }
+DATA_GO_KR_KEY="$(kubectl --context k6s-cluster -n briefing-cron get secret briefing-apikeys \
+  -o jsonpath='{.data.data-go-kr}' | base64 -d)"
+[[ "$DATA_GO_KR_KEY" == *%* ]] && echo "인코딩된 키예요. 포털의 디코딩 키(Decoding)를 넣으세요"
+k patch secret nextick-secrets --type merge \
+  -p "{\"stringData\":{\"DATA_GO_KR_KEY\":\"$DATA_GO_KR_KEY\"}}"
+```
+
+공공데이터포털 키는 포털이 보여주는 **디코딩 키**(Decoding)여야 한다. 서버가 요청할 때 URL 인코딩을 하므로, 인코딩 키(`%2B` 같은 글자가 든 것)를 넣으면 두 번 인코딩되어 인증에 실패한다. 위의 `[[ ... ]]` 줄은 값을 찍지 않고 `%`가 있는지만 알려준다.
+
+나머지 두 키는 발급 화면에서 복사해 `read -rs`로 입력한다(입력한 글자가 화면에 나오지 않는다).
+
+```sh
+read -rs KOREAEXIM_KEY      # 붙여넣고 Enter
+read -rs SEOUL_SUBWAY_KEY   # 붙여넣고 Enter
+k patch secret nextick-secrets --type merge \
+  -p "{\"stringData\":{\"KOREAEXIM_KEY\":\"$KOREAEXIM_KEY\",\"SEOUL_SUBWAY_KEY\":\"$SEOUL_SUBWAY_KEY\"}}"
+unset DATA_GO_KR_KEY KOREAEXIM_KEY SEOUL_SUBWAY_KEY
+k rollout restart deploy
+```
+
+들어갔는지는 값 없이 키 이름만 본다.
+
+```sh
+k get secret nextick-secrets -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
+```
+
+### 켤 소스 (`DATA_SOURCES`)
+차트 값 `data.sources`(기본 `fx,weather,air,subway`)가 환경변수 `DATA_SOURCES`로 들어간다. 소스 ID는 `fx`(환율), `weather`(날씨), `air`(미세먼지), `subway`(지하철 도착), `stock`(주가).
+
+- **서울 지하철:** 열린데이터광장 실시간 지하철 API는 하루 1,000번까지만 부를 수 있다. 출시 전에 열린데이터광장에 Nextick을 **활용사례로 등록**해 호출 한도를 늘린다.
+- **주가:** 금융위원회 주식시세정보는 상업적 이용이 가능한지 확인될 때까지 끈다. 금융위원회 금융공공데이터팀(02-2100-2675)에 확인한 뒤에만 `stock`을 더해 배포한다.
+
+```sh
+deploy/deploy.sh --set data.sources='fx\,weather\,air\,subway\,stock'   # 주가 켜기(확인 후에만)
+```
+
+`--set`에서는 쉼표를 `\,`로 적는다. 옵션을 빼고 다시 배포하면 기본값(주가 꺼짐)으로 돌아가므로, 계속 켜 두려면 `values.yaml`의 `data.sources`를 바꿔 커밋한다.
+
 ## 배포 / 업데이트
 
 `server/` 변경은 먼저 커밋한다(커밋 안 된 변경이 있으면 스크립트가 멈춘다). 저장소 어디서든:

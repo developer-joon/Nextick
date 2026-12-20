@@ -259,6 +259,30 @@ enum SampleData {
         """)
     }
 
+    /// ㉑ of a sent fx unit, not yet completed.
+    static var fxDelivery: DeliveryDetail {
+        decode("""
+        {"id":"d-fx","routineId":"r6","routineName":"달러 환전","emoji":"💰","unitKey":"item:i2","title":"달러 환전 · D-3",
+         "body":"오늘 환율은 1,380.5원, 전날보다 -4.2원이에요.","buttonLabel":"환전했어요","status":"sent","sentAt":"\(at(0))",
+         "skipReason":null,"completedAt":null,
+         "data":{"sourceName":"환율","attribution":"한국수출입은행 · 현재환율","fetchedAt":"\(at(0, 8, 40))","stale":false,
+                 "values":[{"label":"환율","display":"1,380.5원"},{"label":"전날 대비","display":"-4.2원"}]},
+         "detail":"출국 3일 전이에요. 1,350원 아래로 내려가면 다시 알려 드려요."}
+        """)
+    }
+
+    /// ㉑ of a cycle round skipped by its condition, on a stale value.
+    static var skippedDelivery: DeliveryDetail {
+        decode("""
+        {"id":"d-cycle:2","routineId":"r5","routineName":"출근 열차 확인","emoji":"🚇","unitKey":"cycle:2",
+         "title":"2회차 · 다음 열차 {{다음 열차}}분","body":"","buttonLabel":"확인","status":"skipped","sentAt":null,
+         "skipReason":"condition_unmet","completedAt":null,
+         "data":{"sourceName":"지하철 도착","attribution":"서울특별시 · 지하철 실시간 도착정보","fetchedAt":"\(at(-2, 7, 58))","stale":true,
+                 "values":[{"label":"다음 열차","display":"8분"},{"label":"그다음 열차","display":"15분"}]},
+         "detail":null}
+        """)
+    }
+
     /// ㉗
     static var stoppedDetail: RoutineDetail {
         decode("""

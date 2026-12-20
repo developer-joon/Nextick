@@ -101,7 +101,9 @@ struct RoutineDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .navigationDestination(item: $openDelivery) { DeliveryLink.destination($0) }
+        .navigationDestination(item: $openDelivery) {
+            DeliveryDetailView(deliveryID: $0.deliveryID, session: session, routines: routines)
+        }
         .sheet(isPresented: $showsDelete, onDismiss: { if deleted { dismiss() } }) {
             DeleteRoutineSheet(upcomingCount: upcomingCount) { try await deleteRoutine() }
         }
@@ -465,13 +467,8 @@ struct DeliveryLink: Hashable {
         deliveryID = id
     }
 
-    /// TODO(Task 10): show ㉑ `DeliveryDetailView` for `link.deliveryID`.
-    @MainActor static func destination(_ link: DeliveryLink) -> some View {
-        Theme.background
-            .ignoresSafeArea()
-            .navigationTitle("알림 상세")
-            .navigationBarTitleDisplayMode(.inline)
-    }
+    /// From a push tap (`hasData: true`).
+    init(deliveryID: String) { self.deliveryID = deliveryID }
 }
 
 private struct CheckCircle: View {

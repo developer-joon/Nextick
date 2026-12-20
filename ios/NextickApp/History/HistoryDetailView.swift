@@ -51,7 +51,9 @@ struct HistoryDetailView: View {
             if let detail { restartSheet(detail) }
         }
         .failureAlert($failure)
-        .navigationDestination(item: $openDelivery) { DeliveryLink.destination($0) }
+        .navigationDestination(item: $openDelivery) {
+            DeliveryDetailView(deliveryID: $0.deliveryID, session: session, routines: routines, canComplete: false)
+        }
     }
 
     private func content(_ d: RoutineDetail) -> some View {

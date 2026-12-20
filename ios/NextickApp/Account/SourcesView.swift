@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// ㊵ 자료 출처 · 문의. The official data provider row is added later (step 6).
+/// ㊵ 자료 출처 · 문의. Official data providers are all listed, whichever sources the server has on.
 struct SourcesView: View {
     var body: some View {
         List {
             Section {
                 source("New General Service List", "영어 단어 목록 · CC BY-SA 4.0")
                 source("Tatoeba", "예문 · CC BY 2.0 FR")
+                source(String(localized: "환율"), "한국수출입은행 · 현재환율")
+                source(String(localized: "날씨"), "기상청 · 단기예보")
+                source(String(localized: "미세먼지"), "한국환경공단 에어코리아 · 실시간 측정 자료(미확인 자료일 수 있어요)")
+                source(String(localized: "지하철 도착"), "서울특별시 · 지하철 실시간 도착정보")
+                source(String(localized: "주가"), "금융위원회 · 주식시세정보")
             }
             Section("문의하기") {
                 Link(destination: URL(string: "mailto:nextick.support@gmail.com")!) {

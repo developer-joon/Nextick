@@ -32,6 +32,7 @@ struct RootView: View {
                 guard let link else { return }
                 routines.selectedTab = .home
                 routines.focusUnitKey = link.unitKey
+                routines.focusDeliveryID = link.hasData ? link.deliveryID : nil
                 routines.selectedRoutineID = link.routineID
                 store.openedRoutine = nil
             }
