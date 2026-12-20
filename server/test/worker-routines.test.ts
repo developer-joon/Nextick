@@ -55,7 +55,7 @@ describe('워커: 완료·비활성', () => {
     const r = await newRoutine(userId)
     const id = await addRow(userId, r, new Date(NOW.getTime() - 1000))
     await complete(id, userId)
-    expect(await runOnce(deps(), NOW)).toEqual({ sent: 0, expired: 0, retried: 0, failed: 0 })
+    expect(await runOnce(deps(), NOW)).toEqual({ sent: 0, expired: 0, retried: 0, failed: 0, messages: 0 })
     expect(fake.requests).toHaveLength(0)
     expect(await status(id)).toBe('cancelled')
   })

@@ -55,14 +55,22 @@ function shrink(value: string, fits: (candidate: string) => number): string {
   return candidate
 }
 
+// title과 body를 payload가 한도 안에 들어올 때까지 body부터 줄인다.
+function fit(make: (title: string, body: string) => object, title: string, body: string): object {
+  if (size(make(title, body)) <= MAX_PAYLOAD_BYTES) return make(title, body)
+
+  body = shrink(body, (c) => size(make(title, c)) - MAX_PAYLOAD_BYTES)
+  if (size(make(title, body)) <= MAX_PAYLOAD_BYTES) return make(title, body)
+
+  title = shrink(title, (c) => size(make(c, body)) - MAX_PAYLOAD_BYTES)
+  return make(title, body)
+}
+
 export function buildPayload(d: DeliveryRow): object {
-  let title = d.title
-  let body = d.body
-  if (size(build(d, title, body)) <= MAX_PAYLOAD_BYTES) return build(d, title, body)
+  return fit((title, body) => build(d, title, body), d.title, d.body)
+}
 
-  body = shrink(body, (c) => size(build(d, title, c)) - MAX_PAYLOAD_BYTES)
-  if (size(build(d, title, body)) <= MAX_PAYLOAD_BYTES) return build(d, title, body)
-
-  title = shrink(title, (c) => size(build(d, c, body)) - MAX_PAYLOAD_BYTES)
-  return build(d, title, body)
+// 커뮤니티 푸시. 카테고리(버튼)는 없다.
+export function buildMessagePayload(m: { title: string; body: string; link: object }): object {
+  return fit((title, body) => ({ aps: { alert: { title, body }, sound: 'default' }, link: m.link }), m.title, m.body)
 }

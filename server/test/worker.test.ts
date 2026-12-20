@@ -83,7 +83,7 @@ describe('push worker', () => {
     await addDevice('tok')
     const id = await addDelivery(new Date(NOW.getTime() - 6 * HOUR - MIN))
     const res = await runOnce(deps(), NOW)
-    expect(res).toEqual({ sent: 0, expired: 1, retried: 0, failed: 0 })
+    expect(res).toEqual({ sent: 0, expired: 1, retried: 0, failed: 0, messages: 0 })
     expect(sentCount()).toBe(0)
     expect((await row(id)).status).toBe('expired')
   })
@@ -152,7 +152,7 @@ describe('push worker', () => {
       last = await runOnce(deps(), now)
       now = new Date(now.getTime() + 10 * MIN)
     }
-    expect(last).toEqual({ sent: 0, expired: 0, retried: 0, failed: 1 })
+    expect(last).toEqual({ sent: 0, expired: 0, retried: 0, failed: 1, messages: 0 })
     const r = await row(id)
     expect(r.status).toBe('failed')
     expect(r.attempts).toBe(5)
@@ -229,7 +229,7 @@ describe('push worker', () => {
       close: async () => {},
     }
     const res = await runOnce({ pool, apns: stopAfterSend }, NOW, 100, () => stop)
-    expect(res).toEqual({ sent: 1, expired: 0, retried: 0, failed: 0 })
+    expect(res).toEqual({ sent: 1, expired: 0, retried: 0, failed: 0, messages: 0 })
     expect((await row(first)).status).toBe('sent')
     expect((await row(second)).status).toBe('pending')
   })

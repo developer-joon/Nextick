@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg'
 import { findBannedWord } from '../content/filter.js'
+import { announceTemplate } from '../push/messages.js'
 import { LIST_COLUMNS, listItemText, listRequired, type ListFormat } from './listText.js'
 
 type DateItem = { title: string; body: string; buttonLabel: string | null; offsetDays: number }
@@ -133,5 +134,6 @@ export async function saveTemplate(
         [id, i + 1, title, body, fields])
     }
   }
+  if (t.published) await announceTemplate(c, id)
   return { templateId: id }
 }
