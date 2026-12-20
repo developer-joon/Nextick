@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import { purgeResolved } from '../src/community/moderation.js'
@@ -180,7 +180,7 @@ describe('hide comment', () => {
     const list = (await app.inject({ method: 'GET', url: `/v1/templates/${tid}/comments`, headers: b.auth })).json()
     expect(list.comments).toEqual([])
     expect(await pushes(a.userId)).toEqual([{
-      kind: 'moderation', title: '운영 정책 안내', body: '내 댓글이 운영 정책에 따라 숨겨졌어요. 사유: 욕설', link: { type: 'template', id: tid },
+      kind: 'moderation', title: '운영 정책 안내', body: '내 댓글이 운영 정책에 따라 숨겨졌어요. 사유: 욕설', link: { type: 'my_actions' },
     }])
     expect((await myActions(app, a))[0]).toMatchObject({ targetType: 'comment', targetId: cid, targetName: '나쁜 말', action: 'hide' })
     expect((await admin(app, 'POST', `/admin/comments/${crypto.randomUUID()}/hide`, { reason: 'x' })).statusCode).toBe(404)
@@ -196,7 +196,7 @@ describe('suspend', () => {
     expect((await admin(app, 'POST', `/admin/users/${a.userId}/suspend`, { reason: '반복 스팸' })).statusCode).toBe(200)
     expect((await admin(app, 'POST', `/admin/users/${a.userId}/suspend`, { reason: '또' })).statusCode).toBe(409)
     expect(await pushes(a.userId)).toEqual([{
-      kind: 'moderation', title: '운영 정책 안내', body: '운영 정책에 따라 계정 이용이 제한됐어요. 사유: 반복 스팸', link: { type: 'none' },
+      kind: 'moderation', title: '운영 정책 안내', body: '운영 정책에 따라 계정 이용이 제한됐어요. 사유: 반복 스팸', link: { type: 'my_actions' },
     }])
 
     const writes = () => [
@@ -236,7 +236,8 @@ describe('GET /admin/reports', () => {
     const d = await createTestUser(pool)
     const tid = await publish(app, b)
     await report(app, a, 'template', tid, 'spam')
-    await report(app, c, 'template', tid, 'abuse')
+    await app.inject({ method: 'POST', url: '/v1/reports', headers: c.auth,
+      payload: { targetType: 'template', targetId: tid, reason: 'abuse', detail: '욕이 들어 있어요' } })
     await report(app, d, 'template', tid, 'spam')
     await report(app, a, 'user', c.userId, 'other')
 
@@ -244,7 +245,7 @@ describe('GET /admin/reports', () => {
     expect(open).toHaveLength(2)
     const t = open.find((g: { targetType: string }) => g.targetType === 'template')
     expect(t).toMatchObject({ targetId: tid, targetName: '이사 준비', authorId: b.userId, count: 3, open: true,
-      reasons: { spam: 2, abuse: 1, false_info: 0, copyright: 0, other: 0 } })
+      reasons: { spam: 2, abuse: 1, false_info: 0, copyright: 0, other: 0 }, details: ['욕이 들어 있어요'] })
     expect(typeof t.latestAt).toBe('string')
     const nick = (await pool.query('select nickname from users where id = $1', [c.userId])).rows[0].nickname
     expect(open.find((g: { targetType: string }) => g.targetType === 'user')).toMatchObject({ targetId: c.userId, targetName: nick, authorId: c.userId, count: 1 })
@@ -268,6 +269,78 @@ describe('GET /admin/reports', () => {
     const allUser = (await admin(app, 'GET', '/admin/reports?status=all')).json()
       .find((g: { targetType: string }) => g.targetType === 'user')
     expect(allUser).toMatchObject({ count: 2, open: true, reasons: { spam: 1, other: 1 } })
+  })
+})
+
+describe('신고 로그', () => {
+  it('새 신고는 대상 종류와 ID만 info로 남긴다', async () => {
+    const { app, a, b } = await setup()
+    const tid = await publish(app, b)
+    await app.ready()
+    const info = vi.spyOn(app.log, 'info')
+    await app.inject({ method: 'POST', url: '/v1/reports', headers: a.auth,
+      payload: { targetType: 'template', targetId: tid, reason: 'other', detail: '비밀 내용' } })
+    const calls = info.mock.calls.filter((c) => c[1] === 'report_created')
+    expect(calls).toEqual([[{ targetType: 'template', targetId: tid }, 'report_created']])
+  })
+})
+
+describe('POST /admin/reports/resolve', () => {
+  it('조치 없이 대상의 열린 신고를 닫는다. 다른 대상은 그대로, 잘못된 입력은 400', async () => {
+    const { app, a, b, c } = await setup()
+    const tid = await publish(app, b)
+    await report(app, a, 'template', tid)
+    await report(app, c, 'template', tid)
+    await report(app, a, 'user', c.userId)
+    const r = await admin(app, 'POST', '/admin/reports/resolve', { targetType: 'template', targetId: tid })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toEqual({ resolved: 2 })
+    expect((await admin(app, 'GET', '/admin/reports?status=open')).json().map((g: { targetType: string }) => g.targetType)).toEqual(['user'])
+    expect(await hubNames(app, c)).not.toContain('이사 준비') // 신고한 사람에게는 계속 숨겨진다
+    expect(await hubNames(app, b)).toContain('이사 준비')
+    expect((await pool.query('select 1 from moderation_actions')).rowCount).toBe(0)
+    expect((await admin(app, 'POST', '/admin/reports/resolve', { targetType: 'template', targetId: tid })).json()).toEqual({ resolved: 0 })
+    for (const payload of [{ targetType: 'post', targetId: tid }, { targetType: 'template', targetId: 'nope' }, {}]) {
+      expect((await admin(app, 'POST', '/admin/reports/resolve', payload)).statusCode).toBe(400)
+    }
+    expect((await app.inject({ method: 'POST', url: '/admin/reports/resolve', payload: { targetType: 'user', targetId: c.userId } })).statusCode).toBe(404)
+  })
+
+  it('작성자가 템플릿을 지우면 그 템플릿의 열린 신고가 닫힌다', async () => {
+    const { app, a, b } = await setup()
+    const tid = await publish(app, b)
+    await report(app, a, 'template', tid)
+    expect((await app.inject({ method: 'DELETE', url: `/v1/templates/${tid}`, headers: b.auth })).statusCode).toBe(204)
+    expect((await pool.query('select resolved_at from reports where target_id = $1', [tid])).rows[0].resolved_at).not.toBeNull()
+    expect((await admin(app, 'GET', '/admin/reports?status=open')).json()).toEqual([])
+  })
+})
+
+describe('이의 제기 처리 알림', () => {
+  it('유지·복구 결과를 조치 대상 사용자에게 알린다', async () => {
+    const { app, a, b } = await setup()
+    const tid = await publish(app, b)
+    const cid = (await app.inject({ method: 'POST', url: `/v1/templates/${tid}/comments`, headers: a.auth, payload: { body: '댓글' } })).json().id
+    await admin(app, 'POST', `/admin/templates/${tid}/hide`, { reason: '사유' })
+    await admin(app, 'POST', `/admin/comments/${cid}/hide`, { reason: '사유' })
+    await pool.query('delete from push_messages')
+    await admin(app, 'POST', `/admin/actions/${(await myActions(app, b))[0].id}/resolve`, { resolution: 'upheld' })
+    await admin(app, 'POST', `/admin/actions/${(await myActions(app, a))[0].id}/resolve`, { resolution: 'reverted' })
+    expect(await pushes(b.userId)).toEqual([
+      { kind: 'moderation', title: '운영 정책 안내', body: '이의 제기 결과: 유지됐어요', link: { type: 'my_actions' } }])
+    expect(await pushes(a.userId)).toEqual([
+      { kind: 'moderation', title: '운영 정책 안내', body: '이의 제기 결과: 복구됐어요', link: { type: 'my_actions' } }])
+  })
+
+  it('작성자가 없는 조치는 알림 없이 처리된다', async () => {
+    const { app } = await setup()
+    const tid = (await pool.query<{ id: string }>(
+      `insert into templates (author_id, kind, name, category_id, list_per_day, list_send_mode, published)
+       values (null, 'list', '주인 없음', 'study', 1, 'each', true) returning id`)).rows[0]!.id
+    await admin(app, 'POST', `/admin/templates/${tid}/hide`, { reason: '사유' })
+    const id = (await pool.query('select id from moderation_actions')).rows[0].id
+    expect((await admin(app, 'POST', `/admin/actions/${id}/resolve`, { resolution: 'upheld' })).statusCode).toBe(200)
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
   })
 })
 

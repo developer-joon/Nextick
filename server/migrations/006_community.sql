@@ -11,6 +11,8 @@ alter table users
   add column notify_new_follower boolean not null default false;
 
 alter table templates add column announced_at timestamptz;
+-- 이미 공개된 템플릿은 알린 것으로 본다. 그래야 이후 수정·공개 전환 때 팔로워 알림이 나가지 않는다.
+update templates set announced_at = created_at where published;
 alter table deliveries add column deferred_until timestamptz;
 
 create table comments (
@@ -79,6 +81,8 @@ create table moderation_actions (
 create table push_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(id) on delete cascade,
+  -- 알림을 일으킨 사용자(댓글 쓴 사람, 팔로워, 새 루틴 작성자). 보낼 때 차단·신고로 숨겼는지 다시 본다.
+  actor_id uuid references users(id) on delete set null,
   kind text not null check (kind in ('comment', 'new_routine', 'new_follower', 'moderation')),
   title text not null,
   body text not null,

@@ -3,13 +3,14 @@ import { viewerFilter } from '../community/viewer.js'
 
 export type PushKind = 'comment' | 'new_routine' | 'new_follower' | 'moderation'
 
-// 푸시 대기열에 한 줄을 넣는다. 보내는 일은 워커가 한다.
+// 푸시 대기열에 한 줄을 넣는다. 보내는 일은 워커가 한다. actorId는 알림을 일으킨 사용자(운영 알림은 없음).
 export async function enqueuePush(
   c: pg.PoolClient | pg.Pool, userId: string, kind: PushKind, title: string, body: string, link: object,
+  actorId: string | null = null,
 ): Promise<void> {
   await c.query(
-    'insert into push_messages (user_id, kind, title, body, link) values ($1, $2, $3, $4, $5)',
-    [userId, kind, title, body, JSON.stringify(link)],
+    'insert into push_messages (user_id, kind, title, body, link, actor_id) values ($1, $2, $3, $4, $5, $6)',
+    [userId, kind, title, body, JSON.stringify(link), actorId],
   )
 }
 
@@ -23,8 +24,8 @@ export async function announceTemplate(c: pg.PoolClient, templateId: string): Pr
       returning t.author_id, t.name, t.emoji, u.nickname`, [templateId])).rows[0]
   if (!t) return
   await c.query(
-    `insert into push_messages (user_id, kind, title, body, link)
-     select f.user_id, 'new_routine', $2, $3, $4
+    `insert into push_messages (user_id, kind, title, body, link, actor_id)
+     select f.user_id, 'new_routine', $2, $3, $4, $1
        from follows f join users u on u.id = f.user_id
       where f.target_id = $1 and u.notify_follow_new${viewerFilter({ author: '$1' }, 'f.user_id')}`,
     [t.author_id, `${t.nickname ?? ''}님의 새 루틴`, `${t.emoji} ${t.name}`, JSON.stringify({ type: 'template', id: templateId })])

@@ -2,6 +2,7 @@ import type pg from 'pg'
 import { withTx } from '../db.js'
 import type { ApnsClient } from './apns.js'
 import { purgeResolved } from '../community/moderation.js'
+import { viewerFilter } from '../community/viewer.js'
 import { finishRoutines } from '../routines/finish.js'
 import { quietUntil } from './dnd.js'
 import { buildMessagePayload, buildPayload, type DeliveryRow } from './payload.js'
@@ -146,13 +147,17 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
 
 type MessageRow = {
   id: string; user_id: string; title: string; body: string; link: object; attempts: number; created_at: Date
+  notify: boolean; blocked: boolean
 } & Quiet
 
 // 커뮤니티 푸시 한 건을 자기 트랜잭션에서 보낸다. 재시도·기기 무효 처리는 루틴 알림과 같다.
 async function processMessage(deps: WorkerDeps, now: Date): Promise<'sent' | 'other' | undefined> {
   return withTx(deps.pool, async (c): Promise<'sent' | 'other' | undefined> => {
     const m = (await c.query<MessageRow>(
-      `select m.id, m.user_id, m.title, m.body, m.link, m.attempts, m.created_at, u.time_zone, u.dnd_start, u.dnd_end
+      `select m.id, m.user_id, m.title, m.body, m.link, m.attempts, m.created_at, u.time_zone, u.dnd_start, u.dnd_end,
+              case m.kind when 'new_routine' then u.notify_follow_new when 'comment' then u.notify_comment
+                when 'new_follower' then u.notify_new_follower else true end as notify,
+              not (true${viewerFilter({ author: 'm.actor_id' }, 'm.user_id')}) as blocked
          from push_messages m join users u on u.id = m.user_id
         where m.status = 'pending' and m.next_attempt_at <= $1
         order by m.next_attempt_at
@@ -161,6 +166,16 @@ async function processMessage(deps: WorkerDeps, now: Date): Promise<'sent' | 'ot
       [now],
     )).rows[0]
     if (!m) return undefined
+    // 넣은 뒤에 알림을 껐으면 루틴 알림처럼 보내지 않고 muted로 닫는다. 운영 알림은 끌 수 없다.
+    if (!m.notify) {
+      await c.query(`update push_messages set status = 'sent', last_error = 'muted' where id = $1`, [m.id])
+      return 'other'
+    }
+    // 넣은 뒤에 보낸 사람을 차단하거나 신고로 숨겼으면 보내지 않는다.
+    if (m.blocked) {
+      await c.query(`update push_messages set status = 'cancelled', last_error = 'blocked' where id = $1`, [m.id])
+      return 'other'
+    }
     if (m.created_at.getTime() < now.getTime() - MESSAGE_MAX_AGE_MS) {
       await c.query(`update push_messages set status = 'cancelled' where id = $1`, [m.id])
       return 'other'

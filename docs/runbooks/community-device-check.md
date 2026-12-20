@@ -33,6 +33,8 @@ API=https://nextick.k6s.app
 ```sh
 curl -s -H "x-admin-key: $ADMIN_API_KEY" "$API/admin/reports?status=open"     # 처리 안 된 신고 (전체는 status=all)
 curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"targetType":"template","targetId":"<id>"}' "$API/admin/reports/resolve"  # 조치 없이 신고만 닫기
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
   -d '{"reason":"특정 종목 매수를 권유하는 내용"}' "$API/admin/templates/<id>/hide"
 curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
   -d '{"reason":"욕설"}' "$API/admin/comments/<id>/hide"
@@ -108,7 +110,7 @@ ndb "select left(routine_id::text,8) routine, title, send_at, deferred_until, st
 - **5**: `follows`에 행 1개, A가 공개 저장하면 `push_messages`에 `kind='new_routine'`, `link={"type":"template","id":...}`가 B 앞으로 생기고 `status`가 `sent`가 된다.
 - **6**: `push_messages`에 `kind='comment'`가 A 앞으로 생긴다. 자기 루틴에 자기가 단 댓글은 푸시가 없다.
 - **7**: `deliveries.deferred_until`이 방해 금지 끝 시각으로 채워지고, 그 시각에 `sent`가 된다. 미룬 알림도 6시간 만료로 사라지지 않는다(만료는 미룬 시각부터 센다).
-- **8**: 숨김 호출 뒤 `templates.hidden_at`이 채워지고 `moderation_actions`에 `action='hide'` 행이 생긴다. B의 사본은 `routines.status='stopped'`, 남은 알림은 `cancelled`. A 앞으로 `push_messages.kind='moderation'`, `link={"type":"my_templates"}`. 이의 제기 뒤 `moderation_actions.appeal`과 `appealed_at`이 채워지고 `GET /admin/appeals`에 나온다. 그 행의 id로 `resolve`에 `reverted`를 보내면 `templates.hidden_at`이 비고 허브에 다시 나온다. 중단된 사본은 다시 시작되지 않는다.
+- **8**: 숨김 호출 뒤 `templates.hidden_at`이 채워지고 `moderation_actions`에 `action='hide'` 행이 생긴다. B의 사본은 `routines.status='stopped'`, 남은 알림은 `cancelled`. A 앞으로 `push_messages.kind='moderation'`, `link={"type":"my_templates"}`. 이의 제기 뒤 `moderation_actions.appeal`과 `appealed_at`이 채워지고 `GET /admin/appeals`에 나온다. 그 행의 id로 `resolve`에 `reverted`를 보내면 `templates.hidden_at`이 비고 허브에 다시 나온다. A 앞으로 `body='이의 제기 결과: 복구됐어요'`, `link={"type":"my_actions"}` 운영 알림이 생긴다. 중단된 사본은 다시 시작되지 않는다.
 - **9**: 받은 파일에 내 루틴, 댓글, 팔로우, 차단이 들어 있고 토큰이나 기기 정보는 없다.
 - **10**: `users.color`, `users.bio`가 바뀐다. B는 ⑬을 닫았다가 다시 연다.
 

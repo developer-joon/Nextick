@@ -55,6 +55,12 @@ describe('GET /v1/me/templates', () => {
       [hidden, a.userId])
     await pool.query(`insert into comments (template_id, user_id, body) values ($1, $2, '하나'), ($1, $2, '둘')`, [pub, b.userId])
     await pool.query(`update comments set hidden_at = now() where body = '둘'`)
+    // 내가 차단한 사용자와 신고한 댓글은 상세(⑪)처럼 세지 않는다.
+    const c = await createTestUser(pool)
+    await pool.query(`insert into comments (template_id, user_id, body) values ($1, $2, '셋')`, [pub, c.userId])
+    await pool.query('insert into blocks (user_id, blocked_id) values ($1, $2)', [a.userId, c.userId])
+    const reported = (await pool.query(`insert into comments (template_id, user_id, body) values ($1, $2, '넷') returning id`, [pub, b.userId])).rows[0].id
+    await pool.query(`insert into viewer_hides (user_id, target_type, target_id) values ($1, 'comment', $2)`, [a.userId, reported])
 
     const r = await app.inject({ method: 'GET', url: '/v1/me/templates', headers: a.auth })
     expect(r.statusCode).toBe(200)
@@ -204,10 +210,14 @@ describe('GET /v1/templates/:id (수정 화면용)', () => {
     const list = (await app.inject({ method: 'POST', url: '/v1/templates', headers: a.auth, payload: {
       kind: 'list', name: '단어', categoryId: 'travel', published: true,
       list: { format: 'vocab', perDay: 2, sendMode: 'each', items: items.map((fields) => ({ fields })) } } })).json().templateId
-    const get = (u: U, id: string) => app.inject({ method: 'GET', url: `/v1/templates/${id}`, headers: u.auth }).then((r) => r.json())
+    const get = (u: U, id: string) => app.inject({ method: 'GET', url: `/v1/templates/${id}?edit=1`, headers: u.auth }).then((r) => r.json())
+    const plain = (u: U, id: string) => app.inject({ method: 'GET', url: `/v1/templates/${id}`, headers: u.auth }).then((r) => r.json())
     expect((await get(a, list)).items).toHaveLength(7)
     expect((await get(b, list)).items).toHaveLength(5)
     expect((await get(b, list)).published).toBeUndefined()
+    // edit=1 없이는 작성자에게도 일반 상세(앞 5개, 공개 여부 없음)다.
+    expect((await plain(a, list)).items).toHaveLength(5)
+    expect((await plain(a, list)).published).toBeUndefined()
 
     const date = await create(app, a, { published: false,
       items: [{ title: '업체 예약', body: '견적 비교', buttonLabel: '예약했어요', offsetDays: 30 }] })
@@ -215,8 +225,11 @@ describe('GET /v1/templates/:id (수정 화면용)', () => {
     expect(d.published).toBe(false)
     expect(d.items[0]).toMatchObject({ title: '업체 예약', body: '견적 비교', buttonLabel: '예약했어요', offsetDays: 30 })
 
+    expect((await plain(a, date)).items[0].body).toBeUndefined()
+
     const cycle = await create(app, a, { kind: 'cycle', cycle: { unit: 'week', interval: 1, count: 3, title: '물', body: '{{회차}}회' } })
     expect((await get(a, cycle)).cycle).toMatchObject({ title: '물', body: '{{회차}}회' })
+    expect((await plain(a, cycle)).cycle.title).toBeUndefined()
     expect((await get(b, cycle)).cycle.title).toBeUndefined()
   })
 })

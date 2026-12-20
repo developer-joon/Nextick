@@ -43,7 +43,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       const ins = await pool.query('insert into follows (user_id, target_id) values ($1, $2) on conflict do nothing', [req.userId, id])
       if (ins.rowCount === 1 && target.notify) {
         const me = (await pool.query<{ nickname: string | null }>('select nickname from users where id = $1', [req.userId])).rows[0]
-        await enqueuePush(pool, id, 'new_follower', '새 팔로워', `${me?.nickname ?? ''}님이 팔로우했어요`, { type: 'user', id: req.userId })
+        await enqueuePush(pool, id, 'new_follower', '새 팔로워', `${me?.nickname ?? ''}님이 팔로우했어요`, { type: 'user', id: req.userId }, req.userId)
       }
     } else {
       await pool.query('delete from follows where user_id = $1 and target_id = $2', [req.userId, id])
@@ -128,7 +128,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       if (t.author_id && t.author_id !== req.userId && t.notify) {
         const me = (await c.query<{ nickname: string | null }>('select nickname from users where id = $1', [req.userId])).rows[0]
         await enqueuePush(c, t.author_id, 'comment', t.name, `${me?.nickname ?? ''}: ${[...body].slice(0, 60).join('')}`,
-          { type: 'template', id })
+          { type: 'template', id }, req.userId)
       }
       return rows[0]!.id
     })
@@ -202,6 +202,8 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       if (targetType === 'user') await c.query('delete from follows where user_id = $2 and target_id = $1', params)
       return ins.rowCount === 1
     })
+    // 신고한 사람과 상세 내용은 남기지 않는다.
+    if (inserted) app.log.info({ targetType, targetId }, 'report_created')
     return reply.code(inserted ? 201 : 200).send({ reported: true })
   })
 }

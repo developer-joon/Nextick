@@ -6,7 +6,7 @@ import { viewerFilter } from '../community/viewer.js'
 import { withTx } from '../db.js'
 import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import {
-  createRoutineFromTemplate, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateNotFound,
+  createRoutineFromTemplate, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateHidden, TemplateNotFound,
   type EditPatch, type StartOptions,
 } from '../routines/store.js'
 
@@ -160,8 +160,13 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       `select kind from routines where id = $1 and user_id = $2 and kind <> 'test'`, [id, req.userId!])).rows[0]?.kind
     if (!kind) return reply.code(404).send({ error: 'not_found' })
     if (kind === 'date' ? !opts.baseDate : !opts.startDate) return reply.code(400).send({ error: 'invalid_start' })
-    const routineId = await withTx(pool, (c) => restartRoutine(c, req.userId!, id, opts, new Date()))
-    return routineId ? reply.code(201).send({ routineId }) : reply.code(404).send({ error: 'not_found' })
+    try {
+      const routineId = await withTx(pool, (c) => restartRoutine(c, req.userId!, id, opts, new Date()))
+      return routineId ? reply.code(201).send({ routineId }) : reply.code(404).send({ error: 'not_found' })
+    } catch (e) {
+      if (e instanceof TemplateHidden) return reply.code(409).send({ error: 'hidden' })
+      throw e
+    }
   })
 
   app.post('/v1/deliveries/:id/snooze', { preHandler: auth }, async (req, reply) => {

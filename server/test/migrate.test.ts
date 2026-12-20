@@ -3,6 +3,8 @@ import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runMigrations } from '../src/migrate.js'
+import { withTx } from '../src/db.js'
+import { parseTemplateInput, updateTemplate } from '../src/routines/create.js'
 import { testPool } from './helpers.js'
 
 describe('migrate', () => {
@@ -77,6 +79,34 @@ describe('migrate', () => {
     })
     const { rows: u } = await pool.query<{ id: string }>('insert into users default values returning id')
     await expect(pool.query('insert into follows (user_id, target_id) values ($1, $1)', [u[0]!.id])).rejects.toThrow(/check/)
+  })
+
+  it('006은 이미 공개된 기존 템플릿에 announced_at을 채워서, 수정해도 팔로워 알림이 나가지 않는다', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    const dir = await mkdtemp(join(tmpdir(), 'mig-'))
+    for (const f of ['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql']) {
+      await copyFile(join('migrations', f), join(dir, f))
+    }
+    await runMigrations(pool, dir)
+    const { rows: u } = await pool.query<{ id: string }>(`insert into users (nickname) values ('작성자'), ('팬') returning id`)
+    const [author, fan] = [u[0]!.id, u[1]!.id]
+    const insert = (published: boolean) => pool.query<{ id: string }>(
+      `insert into templates (author_id, kind, name, category_id, cycle_unit, cycle_interval, cycle_count, cycle_title, published)
+       values ($1, 'cycle', '물 주기', 'travel', 'week', 1, 3, '물', $2) returning id`, [author, published])
+    const pub = (await insert(true)).rows[0]!.id
+    const priv = (await insert(false)).rows[0]!.id
+    await runMigrations(pool, 'migrations')
+
+    const announced = async (id: string) =>
+      (await pool.query('select announced_at from templates where id = $1', [id])).rows[0].announced_at
+    expect(await announced(pub)).not.toBeNull()
+    expect(await announced(priv)).toBeNull()
+
+    await pool.query('insert into follows (user_id, target_id) values ($1, $2)', [fan, author])
+    const input = parseTemplateInput({ kind: 'cycle', name: '물 주기 2', categoryId: 'travel', published: true,
+      cycle: { unit: 'week', interval: 1, count: 3, title: '물' } })!
+    expect(await withTx(pool, (c) => updateTemplate(c, pub, input))).toEqual({ templateId: pub })
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
   })
 
   it('005는 묶음 발송 키 day:N을 day:<날짜>로 옮긴다', async () => {

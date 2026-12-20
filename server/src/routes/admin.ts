@@ -59,11 +59,22 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
        from (select r.target_type as "targetType", r.target_id as "targetId", count(*)::int as count,
                     jsonb_build_object(${['abuse', 'spam', 'false_info', 'copyright', 'other']
                       .map((x) => `'${x}', count(*) filter (where r.reason = '${x}')`).join(', ')}) as reasons,
+                    array_remove(array_agg(nullif(r.detail, '') order by r.created_at), null) as details,
                     max(r.created_at) as "latestAt", bool_or(r.resolved_at is null) as open
              from reports r ${status === 'open' ? 'where r.resolved_at is null' : ''}
              group by r.target_type, r.target_id) g
        order by g."latestAt" desc`)
     return rows
+  })
+
+  // 조치 없이 대상의 열린 신고를 닫는다(문제가 없다고 본 경우). 신고한 사람의 숨김은 그대로다.
+  app.post('/admin/reports/resolve', opts, async (req, reply) => {
+    const { targetType, targetId } = (req.body ?? {}) as Record<string, unknown>
+    if (typeof targetType !== 'string' || !['template', 'comment', 'user'].includes(targetType)
+      || typeof targetId !== 'string' || !UUID.test(targetId)) return reply.code(400).send({ error: 'invalid_input' })
+    const { rowCount } = await pool.query(
+      'update reports set resolved_at = now() where target_type = $1 and target_id = $2 and resolved_at is null', [targetType, targetId])
+    return { resolved: rowCount ?? 0 }
   })
 
   const parseReason = (body: unknown): string | null => {

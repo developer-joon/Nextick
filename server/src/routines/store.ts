@@ -250,14 +250,19 @@ export async function deleteRoutine(c: PoolClient, userId: string, routineId: st
   return true
 }
 
+export class TemplateHidden extends Error {}
+
 // 이 루틴의 현재 내용을 새 활성 루틴으로 복사한다. 템플릿 다운로드 수는 올리지 않는다.
+// 원본 템플릿이 운영 정책으로 숨겨졌으면 TemplateHidden. 원본이 지워졌으면(template_id null) 된다.
 export async function restartRoutine(
   c: PoolClient, userId: string, routineId: string, opts: StartOptions, now: Date,
 ): Promise<string | null> {
   const o = (await c.query(
-    `select kind from routines where id = $1 and user_id = $2 and kind <> 'test' for update`,
+    `select r.kind, exists (select 1 from templates t where t.id = r.template_id and t.hidden_at is not null) as hidden
+       from routines r where r.id = $1 and r.user_id = $2 and r.kind <> 'test' for update of r`,
     [routineId, userId])).rows[0]
   if (!o) return null
+  if (o.hidden) throw new TemplateHidden()
   const isDate = o.kind === 'date'
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,

@@ -132,6 +132,20 @@ describe('POST /v1/routines/:id/share', () => {
     expect((await share(a, A, rid)).statusCode).toBe(404)
   })
 
+  it('원본 템플릿이 숨김이면 409 hidden, 풀리면 다시 된다', async () => {
+    const a = app()
+    const A = await createTestUser(pool)
+    const tid = await officialId()
+    const rid = (await startOn(a, A, tid)).json().routineId
+    await pool.query('update templates set hidden_at = now() where id = $1', [tid])
+    const r = await share(a, A, rid)
+    expect(r.statusCode).toBe(409)
+    expect(r.json()).toEqual({ error: 'hidden' })
+    expect((await pool.query('select count(*)::int n from templates where author_id = $1', [A.userId])).rows[0].n).toBe(0)
+    await pool.query('update templates set hidden_at = null where id = $1', [tid])
+    expect((await share(a, A, rid)).statusCode).toBe(201)
+  })
+
   it('kind test 루틴은 404', async () => {
     const A = await createTestUser(pool)
     const { rows } = await pool.query("insert into routines (user_id, name) values ($1, 'x') returning id", [A.userId])

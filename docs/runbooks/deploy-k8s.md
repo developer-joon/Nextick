@@ -62,6 +62,8 @@ k rollout restart deploy
 export ADMIN_API_KEY="$(k get secret nextick-secrets -o jsonpath='{.data.ADMIN_API_KEY}' | base64 -d)"
 curl -s -H "x-admin-key: $ADMIN_API_KEY" 'https://nextick.k6s.app/admin/reports?status=open'      # 처리 안 된 신고(대상별)
 curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
+  -d '{"targetType":"template","targetId":"<id>"}' https://nextick.k6s.app/admin/reports/resolve  # 조치 없이 신고만 닫기
+curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
   -d '{"reason":"스팸 광고"}' https://nextick.k6s.app/admin/templates/<id>/hide
 curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/json' \
   -d '{"reason":"욕설"}' https://nextick.k6s.app/admin/comments/<id>/hide

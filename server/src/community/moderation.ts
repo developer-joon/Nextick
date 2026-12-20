@@ -42,13 +42,13 @@ export async function applyAction(
     author = t.author_id
     push = { body: `${t.name} 루틴이 운영 정책에 따라 숨겨졌어요. 내 정보 > 내가 올린 루틴에서 사유를 볼 수 있어요.`, link: { type: 'my_templates' } }
   } else if (targetType === 'comment') {
-    const cm = (await c.query<{ user_id: string; template_id: string; hidden: boolean }>(
-      'select user_id, template_id, hidden_at is not null as hidden from comments where id = $1 for update', [id])).rows[0]
+    const cm = (await c.query<{ user_id: string; hidden: boolean }>(
+      'select user_id, hidden_at is not null as hidden from comments where id = $1 for update', [id])).rows[0]
     if (!cm) return 'not_found'
     if (cm.hidden) return 'conflict'
     await c.query('update comments set hidden_at = $2 where id = $1', [id, now])
     author = cm.user_id
-    push = { body: `내 댓글이 운영 정책에 따라 숨겨졌어요. 사유: ${reason}`, link: { type: 'template', id: cm.template_id } }
+    push = { body: `내 댓글이 운영 정책에 따라 숨겨졌어요. 사유: ${reason}`, link: { type: 'my_actions' } }
   } else {
     const u = (await c.query<{ suspended: boolean }>(
       'select suspended_at is not null as suspended from users where id = $1 for update', [id])).rows[0]
@@ -56,7 +56,7 @@ export async function applyAction(
     if (u.suspended) return 'conflict'
     await c.query('update users set suspended_at = $2 where id = $1', [id, now])
     author = id
-    push = { body: `운영 정책에 따라 계정 이용이 제한됐어요. 사유: ${reason}`, link: { type: 'none' } }
+    push = { body: `운영 정책에 따라 계정 이용이 제한됐어요. 사유: ${reason}`, link: { type: 'my_actions' } }
   }
   await c.query(
     `insert into moderation_actions (target_type, target_id, user_id, action, reason, created_at)
@@ -67,16 +67,20 @@ export async function applyAction(
   return 'ok'
 }
 
-// 조치를 처리한다. reverted면 숨김·정지를 푼다. 멈춘 사본은 다시 시작하지 않는다.
+// 조치를 처리한다. reverted면 숨김·정지를 푼다. 멈춘 사본은 다시 시작하지 않는다. 조치 대상 사용자에게 결과를 알린다.
 export async function resolveAction(
   c: pg.PoolClient, id: string, resolution: 'upheld' | 'reverted', now: Date,
 ): Promise<'ok' | 'not_found' | 'conflict'> {
-  const a = (await c.query<{ target_type: TargetType; target_id: string; resolved: boolean }>(
-    'select target_type, target_id, resolved_at is not null as resolved from moderation_actions where id = $1 for update', [id])).rows[0]
+  const a = (await c.query<{ target_type: TargetType; target_id: string; user_id: string | null; resolved: boolean }>(
+    'select target_type, target_id, user_id, resolved_at is not null as resolved from moderation_actions where id = $1 for update', [id])).rows[0]
   if (!a) return 'not_found'
   if (a.resolved) return 'conflict'
   await c.query('update moderation_actions set resolved_at = $2, resolution = $3 where id = $1', [id, now, resolution])
   if (resolution === 'reverted') await revertTarget(c, a.target_type, a.target_id)
+  if (a.user_id) {
+    const body = resolution === 'upheld' ? '이의 제기 결과: 유지됐어요' : '이의 제기 결과: 복구됐어요'
+    await enqueuePush(c, a.user_id, 'moderation', TITLE, body, { type: 'my_actions' })
+  }
   return 'ok'
 }
 

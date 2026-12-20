@@ -52,6 +52,18 @@ describe('프로필', () => {
     expect(n.json()).toEqual({ error: 'banned_word', field: 'nickname' })
   })
 
+  it('정지된 사용자는 닉네임·소개 수정이 403 suspended, 색만 바꾸는 건 된다', async () => {
+    const { patch, u } = await setup()
+    await pool.query('update users set suspended_at = now() where id = $1', [u.userId])
+    for (const body of [{ nickname: '새이름' }, { bio: '소개' }, { bio: '소개', color: 2 }]) {
+      const r = await patch('/v1/me', body)
+      expect(r.statusCode).toBe(403)
+      expect(r.json()).toEqual({ error: 'suspended' })
+    }
+    expect((await patch('/v1/me', { color: 3 })).statusCode).toBe(200)
+    expect((await pool.query('select bio, color from users where id = $1', [u.userId])).rows[0]).toEqual({ bio: '', color: 3 })
+  })
+
   it('61자 bio와 color 8은 400', async () => {
     const { patch } = await setup()
     expect((await patch('/v1/me', { bio: '가'.repeat(61) })).statusCode).toBe(400)

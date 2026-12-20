@@ -236,10 +236,16 @@ describe('HTTP', () => {
     await tx((c) => editRoutine(c, me.userId, id, { name: '내 여행' }, NOW))
     const origRows = await rows(id)
     await pool.query(`update routines set status = 'finished' where id = $1`, [id])
-    await pool.query(`update templates set hidden_at = now()`)
     const dl = (await pool.query('select sum(downloads)::int n from templates')).rows[0].n
     const body = { baseDate: '2099-05-10', notifyTime: '07:00', timeZone: 'Asia/Seoul' }
     const url = `/v1/routines/${id}/restart`
+    // 원본 템플릿이 운영 정책으로 숨겨졌으면 다시 하기도 막는다(409 hidden).
+    await pool.query(`update templates set hidden_at = now()`)
+    const hidden = await app.inject({ method: 'POST', url, headers: me.auth, payload: body })
+    expect(hidden.statusCode).toBe(409)
+    expect(hidden.json()).toEqual({ error: 'hidden' })
+    expect((await pool.query('select count(*)::int n from routines where user_id = $1', [me.userId])).rows[0].n).toBe(1)
+    await pool.query(`update templates set hidden_at = null`)
     const r = await app.inject({ method: 'POST', url, headers: me.auth, payload: body })
     expect(r.statusCode).toBe(201)
     const nid = r.json().routineId as string

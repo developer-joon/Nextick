@@ -127,8 +127,8 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
-    // 작성자에게는 수정 화면을 채울 수 있게 전부 준다: 항목 전체와 본문·버튼, 주기 제목·본문, 공개 여부.
-    const own = r.author_id === req.userId
+    // 작성자가 ?edit=1로 부르면 수정 화면을 채울 수 있게 전부 준다: 항목 전체와 본문·버튼, 주기 제목·본문, 공개 여부.
+    const own = r.author_id === req.userId && (req.query as { edit?: unknown }).edit === '1'
     let items: { position: number; title: string; offsetDays: number | null; fields: string[] }[] = []
     if (r.kind !== 'cycle') {
       const res = await pool.query(

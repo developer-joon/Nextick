@@ -3,6 +3,8 @@ import type pg from 'pg'
 import { IANAZone } from 'luxon'
 import type { AuthHook } from '../auth.js'
 import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
+import { assertActive } from '../community/moderation.js'
+import { viewerFilter } from '../community/viewer.js'
 import { findBannedWord } from '../content/filter.js'
 import { normalizeNickname } from '../accounts/nickname.js'
 import { deleteUser } from '../accounts/deleteUser.js'
@@ -53,6 +55,10 @@ export function registerMeRoutes(
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send({ error: 'invalid_input' })
       const { bio, color } = req.body
+      // 정지된 사용자는 닉네임·소개를 바꿀 수 없다. 색만 바꾸는 건 된다.
+      if ((req.body.nickname !== undefined || bio !== undefined) && !(await assertActive(pool, req.userId))) {
+        return reply.code(403).send({ error: 'suspended' })
+      }
       let nickname: string | undefined
       if (req.body.nickname !== undefined) {
         const n = normalizeNickname(req.body.nickname)
@@ -166,7 +172,8 @@ export function registerMeRoutes(
       `select${SELECT_COLUMNS}, t.published, t.hidden_at is not null as hidden,
          (select a.id from moderation_actions a where a.target_type = 'template' and a.target_id = t.id
            order by a.created_at desc limit 1) as action_id,
-         (select count(*)::int from comments cm where cm.template_id = t.id and cm.hidden_at is null) as comments
+         (select count(*)::int from comments cm where cm.template_id = t.id and cm.hidden_at is null
+           ${viewerFilter({ comment: 'cm.id', author: 'cm.user_id' }, '$1')}) as comments
        ${SELECT_FROM}
        where t.author_id = $1 order by t.created_at desc, t.id`,
       [req.userId])

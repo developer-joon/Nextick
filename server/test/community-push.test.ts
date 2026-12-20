@@ -109,6 +109,61 @@ describe('워커: 커뮤니티 푸시', () => {
   })
 })
 
+describe('워커: 보낼 때 다시 확인', () => {
+  const pending = async (userId: string, kind: string, actorId: string | null = null) => {
+    await enqueuePush(pool, userId, kind as 'comment', 't', 'b', {}, actorId)
+    return lastMessageId(userId)
+  }
+
+  it('종류별 알림을 꺼 두면 보내지 않고 muted로 닫는다. 운영 알림은 늘 보낸다', async () => {
+    const { userId } = await createTestUser(pool)
+    await addDevice(userId)
+    await pool.query('update users set notify_follow_new = false, notify_comment = false, notify_new_follower = false where id = $1', [userId])
+    const muted = [await pending(userId, 'new_routine'), await pending(userId, 'comment'), await pending(userId, 'new_follower')]
+    const mod = await pending(userId, 'moderation')
+    expect((await runOnce(deps(), NOW)).messages).toBe(1)
+    for (const id of muted) expect(await message(id)).toMatchObject({ status: 'sent', last_error: 'muted' })
+    expect((await message(mod)).status).toBe('sent')
+    expect(fake.requests).toHaveLength(1)
+  })
+
+  it('받는 사람이 보낸 사람을 차단했거나 신고로 숨겼으면 cancelled', async () => {
+    const { userId } = await createTestUser(pool)
+    const blocked = await createTestUser(pool)
+    const hidden = await createTestUser(pool)
+    const other = await createTestUser(pool)
+    await addDevice(userId)
+    const a = await pending(userId, 'comment', blocked.userId)
+    const b = await pending(userId, 'new_follower', hidden.userId)
+    const c = await pending(userId, 'comment', other.userId)
+    await pool.query('update users set notify_new_follower = true where id = $1', [userId])
+    await pool.query('insert into blocks (user_id, blocked_id) values ($1, $2)', [userId, blocked.userId])
+    await pool.query(`insert into viewer_hides (user_id, target_type, target_id) values ($1, 'user', $2)`, [userId, hidden.userId])
+    expect((await runOnce(deps(), NOW)).messages).toBe(1)
+    expect(await message(a)).toMatchObject({ status: 'cancelled', last_error: 'blocked' })
+    expect(await message(b)).toMatchObject({ status: 'cancelled', last_error: 'blocked' })
+    expect((await message(c)).status).toBe('sent')
+  })
+
+  it('댓글·팔로우·새 루틴 알림에 actor_id가 채워진다', async () => {
+    const app = buildApp({ config: testConfig(), pool })
+    const author = await createTestUser(pool)
+    const fan = await createTestUser(pool)
+    await pool.query('update users set notify_new_follower = true where id = $1', [author.userId])
+    await app.inject({ method: 'PUT', url: `/v1/users/${author.userId}/follow`, headers: fan.auth })
+    const tid = (await app.inject({ method: 'POST', url: '/v1/templates', headers: author.auth, payload: {
+      kind: 'cycle', name: '물 주기', emoji: '🪴', categoryId: 'travel', published: true,
+      cycle: { unit: 'week', interval: 1, count: 10, title: '화분 물', body: '듬뿍' } } })).json().templateId
+    await app.inject({ method: 'POST', url: `/v1/templates/${tid}/comments`, headers: fan.auth, payload: { body: '좋아요' } })
+    const rows = (await pool.query('select kind, user_id, actor_id from push_messages order by kind')).rows
+    expect(rows).toEqual([
+      { kind: 'comment', user_id: author.userId, actor_id: fan.userId },
+      { kind: 'new_follower', user_id: author.userId, actor_id: fan.userId },
+      { kind: 'new_routine', user_id: fan.userId, actor_id: author.userId },
+    ])
+  })
+})
+
 describe('팔로워 새 루틴 알림', () => {
   const app = () => buildApp({ config: testConfig(), pool })
   const body = (published: boolean) => ({

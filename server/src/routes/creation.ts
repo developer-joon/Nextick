@@ -80,6 +80,8 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
       const t = await lockOwn(c, id, req.userId!)
       if (typeof t === 'string') return t
       await c.query('delete from templates where id = $1', [id])
+      // 지운 대상의 열린 신고는 더 처리할 게 없다.
+      await c.query(`update reports set resolved_at = now() where target_type = 'template' and target_id = $1 and resolved_at is null`, [id])
       return 'ok' as const
     })
     if (res !== 'ok') return lockedError(reply, res)
@@ -120,14 +122,18 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
         [id, req.userId])).rows[0]
       if (!r) return 'not_found' as const
       const origin = r.template_id
-        ? (await c.query<{ source_note: string }>('select source_note from templates where id = $1', [r.template_id])).rows[0]
+        ? (await c.query<{ source_note: string; hidden: boolean }>(
+          'select source_note, hidden_at is not null as hidden from templates where id = $1', [r.template_id])).rows[0]
         : undefined
+      // 운영 정책으로 숨긴 템플릿에서 받은 루틴은 다시 올릴 수 없다.
+      if (origin?.hidden) return 'hidden' as const
       const sourceNote = mergeSourceNote(origin?.source_note ?? '', typeof b.sourceNote === 'string' ? b.sourceNote.trim() : '')
       const input = parseTemplateInput(await shareBody(c, r, b, sourceNote))
       if (!input) return { error: 'invalid_template' } as const
       return saveTemplate(c, req.userId!, input, origin ? r.template_id : null)
     })
     if (res === 'not_found') return reply.code(404).send({ error: 'not_found' })
+    if (res === 'hidden') return reply.code(409).send({ error: 'hidden' })
     if ('templateId' in res) return reply.code(201).send({ templateId: res.templateId })
     if (res.error === 'banned_word') return reply.code(422).send(res)
     return reply.code(400).send(res)
