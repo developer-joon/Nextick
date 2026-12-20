@@ -31,6 +31,7 @@ struct RoutineDetailView: View {
     @State private var showsShare = false
     @State private var showsSharedBanner = false
     @State private var didFocus = false
+    @State private var openDelivery: DeliveryLink?
 
     var body: some View {
         Group {
@@ -100,6 +101,7 @@ struct RoutineDetailView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .navigationDestination(item: $openDelivery) { DeliveryLink.destination($0) }
         .sheet(isPresented: $showsDelete, onDismiss: { if deleted { dismiss() } }) {
             DeleteRoutineSheet(upcomingCount: upcomingCount) { try await deleteRoutine() }
         }
@@ -313,18 +315,24 @@ struct RoutineDetailView: View {
         let done = isDone(u)
         let checkable = canCheck(u, d)
         let title = stepTitle(u, d)
+        let link = DeliveryLink(u)
         return HStack(spacing: 12) {
-            Button { check(u) } label: { CheckCircle(isOn: done) }
-                .buttonStyle(.plain)
-                .disabled(!checkable)
-                .accessibilityLabel(Text(verbatim: title))
-                .accessibilityValue(done ? Text("완료") : Text(verbatim: ""))
+            if u.state == .skipped {
+                Color.clear.frame(width: 24, height: 24)
+            } else {
+                Button { check(u) } label: { CheckCircle(isOn: done) }
+                    .buttonStyle(.plain)
+                    .disabled(!checkable)
+                    .accessibilityLabel(Text(verbatim: title))
+                    .accessibilityValue(done ? Text("완료") : Text(verbatim: ""))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title)
                     .font(.system(size: 15, weight: highlight ? .bold : .regular))
                     .strikethrough(done && strike)
                     .foregroundStyle(done ? Color(hex: 0x777777) : titleColor)
                 if let subtitle { subtitle.font(.system(size: 12)) }
+                DataBadges(hasData: u.hasData ?? false, conditional: u.conditional ?? false)
             }
             Spacer(minLength: 8)
             Text(verbatim: trailing).font(.system(size: 13)).foregroundStyle(Theme.tertiaryText)
@@ -333,7 +341,10 @@ struct RoutineDetailView: View {
         .padding(.horizontal, highlight ? 10 : 0)
         .background(highlight ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .bottom) { if !highlight { Theme.divider.frame(height: 1) } }
-        .opacity(u.state == .past ? 0.45 : 1)
+        .opacity(u.state == .past || u.state == .skipped ? 0.45 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { if let link { openDelivery = link } }
+        .accessibilityAddTraits(link != nil ? .isButton : [])
         .id(u.unitKey)
     }
 
@@ -345,6 +356,7 @@ struct RoutineDetailView: View {
         switch u.state {
         case .past: return Text("지난 단계").foregroundColor(Theme.tertiaryText)
         case .missed: return isToday(u) ? nil : Text("못 함").foregroundColor(Theme.warning)
+        case .skipped: return Text("건너뜀").foregroundColor(Theme.tertiaryText)
         default: return nil
         }
     }
@@ -443,6 +455,25 @@ struct RoutineDetailView: View {
     }
 }
 
+/// ㉑ 알림 상세 of a data unit that went out or was skipped.
+struct DeliveryLink: Hashable {
+    let deliveryID: String
+
+    init?(_ u: UnitView, now: Date = Date()) {
+        guard u.hasData == true, let id = u.deliveryId,
+              u.state == .skipped || (u.state != .past && (u.sendAt.map { $0 <= now } ?? false)) else { return nil }
+        deliveryID = id
+    }
+
+    /// TODO(Task 10): show ㉑ `DeliveryDetailView` for `link.deliveryID`.
+    @MainActor static func destination(_ link: DeliveryLink) -> some View {
+        Theme.background
+            .ignoresSafeArea()
+            .navigationTitle("알림 상세")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 private struct CheckCircle: View {
     let isOn: Bool
 
@@ -497,5 +528,6 @@ enum DayFormat {
 #Preview("상세 · 날짜") { previewDetail(SampleData.dateDetail) }
 #Preview("상세 · 목록") { previewDetail(SampleData.listDetail) }
 #Preview("상세 · 주기") { previewDetail(SampleData.cycleDetail) }
+#Preview("상세 · 데이터 건너뜀") { previewDetail(SampleData.dataCycleDetail) }
 #Preview("상세 · 중단") { previewDetail(SampleData.stoppedDetail) }
 #endif

@@ -19,6 +19,49 @@ struct RoutineEditView: View {
         var buttonLabel: String?
     }
 
+    /// ④ 데이터 설정 of one workflow: the `받는 사람이 고름` codes, the threshold and the condition switch.
+    struct DataDraft: Identifiable {
+        let workflow: RoutineWorkflow
+        var id: String { workflow.target }
+        /// Pick input name → code. A parent change removes its children until they are picked again.
+        var codes: [String: String]
+        var names: [String: String] = [:]
+        var thresholdText: String
+        var conditionEnabled: Bool
+
+        init(_ w: RoutineWorkflow) {
+            workflow = w
+            codes = Self.pickCodes(w)
+            thresholdText = w.condition.map { WorkflowEditorView.format($0.threshold) } ?? ""
+            conditionEnabled = w.condition?.enabled ?? false
+        }
+
+        static func pickCodes(_ w: RoutineWorkflow) -> [String: String] {
+            Dictionary(uniqueKeysWithValues: w.inputs.compactMap { i in i.mode == .pick ? i.code.map { (i.name, $0) } : nil })
+        }
+
+        var pickInputs: [RoutineWorkflowInput] { workflow.inputs.filter { $0.mode == .pick } }
+        var complete: Bool { pickInputs.allSatisfy { codes[$0.name] != nil } }
+
+        /// Grades are 1~4; `nil` when the text isn't a valid threshold.
+        func threshold(grade: Bool) -> Double? {
+            guard let v = Double(thresholdText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")), v.isFinite else { return nil }
+            if grade { return (1...4).contains(v) && v == v.rounded() ? v : nil }
+            return v
+        }
+
+        /// Only what changed; `nil` when nothing did.
+        func edit(grade: Bool) -> WorkflowEdit? {
+            var e = WorkflowEdit(target: workflow.target)
+            if codes != Self.pickCodes(workflow) { e.inputs = codes }
+            if let c = workflow.condition {
+                if let t = threshold(grade: grade), t != c.threshold { e.threshold = t }
+                if conditionEnabled != c.enabled { e.conditionEnabled = conditionEnabled }
+            }
+            return e.inputs == nil && e.threshold == nil && e.conditionEnabled == nil ? nil : e
+        }
+    }
+
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var buttonLabel: String
@@ -32,14 +75,24 @@ struct RoutineEditView: View {
     @State private var cycleBody: String
     @State private var perDay: Int
     @State private var sendMode: SendMode
+    @State private var weekdays: Set<Int>
+    @State private var dataDrafts: [DataDraft]
+    @State private var sources: [DataSourceInfo] = []
+    @State private var sourcesFailed = false
     @State private var isSaving = false
     @State private var errorMessage: LocalizedStringKey?
 
     private let originalItems: [DraftItem]
+    private let loadSources: @MainActor () async throws -> [DataSourceInfo]
+    private let loadOptions: DataOptionsLoader
 
     init(detail: RoutineDetail, session: SessionStore,
-         onSaved: @escaping (RoutineDetail) -> Void = { _ in }, onDelete: @escaping () -> Void = {}) {
+         onSaved: @escaping (RoutineDetail) -> Void = { _ in }, onDelete: @escaping () -> Void = {},
+         loadSources: @escaping @MainActor () async throws -> [DataSourceInfo] = DataAPI.sources,
+         loadOptions: @escaping DataOptionsLoader = DataAPI.options) {
         self.detail = detail
+        self.loadSources = loadSources
+        self.loadOptions = loadOptions
         self.session = session
         self.onSaved = onSaved
         self.onDelete = onDelete
@@ -59,6 +112,8 @@ struct RoutineEditView: View {
         _cycleBody = State(initialValue: detail.cycle?.body ?? "")
         _perDay = State(initialValue: detail.list?.perDay ?? 1)
         _sendMode = State(initialValue: detail.list?.sendMode ?? .each)
+        _weekdays = State(initialValue: Set(detail.cycle?.weekdays ?? []))
+        _dataDrafts = State(initialValue: (detail.workflows ?? []).map(DataDraft.init))
     }
 
     /// Date-kind steps from the raw items in position order; sent back as they are.
@@ -91,6 +146,7 @@ struct RoutineEditView: View {
                 case .cycle: cycleSection
                 case .list: listSection
                 }
+                if !visibleDrafts.isEmpty { dataSection }
                 if let errorMessage {
                     Section { Text(errorMessage).foregroundStyle(.red) }
                 }
@@ -103,6 +159,7 @@ struct RoutineEditView: View {
             .background(Theme.background)
             .navigationTitle("루틴 수정")
             .navigationBarTitleDisplayMode(.inline)
+            .task { if !dataDrafts.isEmpty, sources.isEmpty { await loadDataSources() } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -143,6 +200,7 @@ struct RoutineEditView: View {
         Section("주기") {
             Stepper(value: $interval, in: 1...365) { Text(intervalText) }
             Stepper(value: $count, in: 1...1200) { Text("\(count)회") }
+            if detail.cycle?.unit == "week" { WeekdayChips(selection: $weekdays) }
             TextField("알림 제목", text: $cycleTitle)
             TextField("알림 내용", text: $cycleBody, axis: .vertical)
         }
@@ -167,6 +225,132 @@ struct RoutineEditView: View {
         }
     }
 
+    // MARK: - 데이터 설정
+
+    /// Workflows of steps still in the list (a step removed here takes its workflow with it).
+    private var visibleDrafts: [DataDraft] {
+        dataDrafts.filter { d in d.workflow.target == "cycle" || items.contains { $0.itemID == d.workflow.target } }
+    }
+
+    private var dataSection: some View {
+        Section("데이터 설정") {
+            if sourcesFailed {
+                LoadRetryRow { Task { await loadDataSources() } }
+            } else if sources.isEmpty {
+                ProgressView().frame(maxWidth: .infinity)
+            } else {
+                let drafts = visibleDrafts
+                ForEach(drafts) { draft in
+                    if drafts.count > 1, let item = items.first(where: { $0.itemID == draft.workflow.target }) {
+                        Text(verbatim: StartDataTarget.stepTitle(Self.trimmed(item.title), offsetDays: item.offsetDays))
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.tertiaryText)
+                    }
+                    dataRows(draft)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func dataRows(_ draft: DataDraft) -> some View {
+        let source = sources.first { $0.id == draft.workflow.source }
+        ForEach(draft.pickInputs, id: \.name) { input in
+            let parent = source?.inputs.first { $0.name == input.name }?.parent
+            let parentCode = parent.flatMap { p in draft.codes[p] ?? draft.workflow.inputs.first { $0.name == p }?.code }
+            NavigationLink {
+                DataOptionPicker(source: draft.workflow.source, input: input.name, parent: parentCode, title: input.label,
+                                 onPick: { pick($0, input: input.name, in: draft.id) }, load: loadOptions)
+            } label: {
+                HStack {
+                    Text(verbatim: input.label)
+                    Spacer()
+                    if let code = draft.codes[input.name] {
+                        Text(verbatim: draft.names[input.name] ?? (code == input.code ? input.display : nil) ?? code)
+                            .foregroundStyle(Theme.link)
+                            .lineLimit(1)
+                    } else {
+                        Text("선택").foregroundStyle(Theme.destructive)
+                    }
+                }
+            }
+            .disabled(parent != nil && parentCode == nil)
+        }
+        if let condition = draft.workflow.condition {
+            let spec = source?.values.first { $0.key == condition.key }
+            let grade = spec?.grade == true
+            Toggle("조건에 맞을 때만 알리기", isOn: draftBinding(draft.id, \.conditionEnabled))
+            if grade {
+                Picker(selection: Binding(get: { Int(draft.thresholdText) ?? 0 },
+                                          set: { v in update(draft.id) { $0.thresholdText = "\(v)" } })) {
+                    ForEach(Array(WorkflowEditorView.grades.enumerated()), id: \.offset) { i, name in
+                        Text(LocalizedStringKey(name)).tag(i + 1)
+                    }
+                } label: {
+                    Text("기준값")
+                }
+                .pickerStyle(.segmented)
+            } else {
+                HStack {
+                    Text("기준값")
+                    TextField("기준값", text: draftBinding(draft.id, \.thresholdText))
+                        .keyboardType(.numbersAndPunctuation)
+                        .multilineTextAlignment(.trailing)
+                    if let unit = spec?.unit, !unit.isEmpty { Text(verbatim: unit).foregroundStyle(Theme.tertiaryText) }
+                }
+            }
+            if let t = draft.threshold(grade: grade) {
+                let n = grade ? WorkflowEditorView.gradeName(t) : WorkflowEditorView.format(t)
+                Group {
+                    switch condition.op {
+                    case .gte: Text("{{\(condition.label)}}이 \(n) 이상일 때만")
+                    case .lte: Text("{{\(condition.label)}}이 \(n) 이하일 때만")
+                    }
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.tertiaryText)
+            }
+        }
+    }
+
+    private func update(_ id: String, _ apply: (inout DataDraft) -> Void) {
+        guard let i = dataDrafts.firstIndex(where: { $0.id == id }) else { return }
+        apply(&dataDrafts[i])
+    }
+
+    private func draftBinding<T>(_ id: String, _ path: WritableKeyPath<DataDraft, T>) -> Binding<T> {
+        Binding(get: { dataDrafts.first { $0.id == id }![keyPath: path] },
+                set: { v in update(id) { $0[keyPath: path] = v } })
+    }
+
+    /// Changing a parent (역) clears what it narrows (노선, 방향).
+    private func pick(_ option: DataOption, input: String, in id: String) {
+        update(id) { draft in
+            guard draft.codes[input] != option.code else { return }
+            draft.codes[input] = option.code
+            draft.names[input] = option.name
+            var cleared: Set<String> = [input]
+            for spec in sources.first(where: { $0.id == draft.workflow.source })?.inputs ?? [] where spec.parent.map(cleared.contains) == true {
+                cleared.insert(spec.name)
+                draft.codes[spec.name] = nil
+                draft.names[spec.name] = nil
+            }
+        }
+    }
+
+    private func loadDataSources() async {
+        sourcesFailed = false
+        do {
+            sources = try await loadSources()
+        } catch {
+            if !(error is CancellationError) { sourcesFailed = true }
+        }
+    }
+
+    private func isGrade(_ draft: DataDraft) -> Bool {
+        guard let key = draft.workflow.condition?.key else { return false }
+        return sources.first { $0.id == draft.workflow.source }?.values.first { $0.key == key }?.grade == true
+    }
+
     // MARK: - Save
 
     private static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -175,6 +359,7 @@ struct RoutineEditView: View {
         !isSaving && !Self.trimmed(name).isEmpty && !Self.trimmed(buttonLabel).isEmpty
             && (detail.kind != .date || (!items.isEmpty && items.allSatisfy { !Self.trimmed($0.title).isEmpty }))
             && (detail.kind != .cycle || !Self.trimmed(cycleTitle).isEmpty)
+            && visibleDrafts.allSatisfy { $0.complete && ($0.workflow.condition == nil || $0.threshold(grade: isGrade($0)) != nil) }
     }
 
     private func itemKey(_ items: [DraftItem]) -> [String] {
@@ -219,6 +404,10 @@ struct RoutineEditView: View {
             let title = Self.trimmed(cycleTitle)
             if title != (detail.cycle?.title ?? "") { c.title = title; cycleChanged = true }
             if cycleBody != (detail.cycle?.body ?? "") { c.body = cycleBody; cycleChanged = true }
+            if detail.cycle?.unit == "week", weekdays != Set(detail.cycle?.weekdays ?? []) {
+                c.weekdays = weekdays.isEmpty ? .everyInterval : .days(weekdays.sorted())
+                cycleChanged = true
+            }
             if cycleChanged { change { e.cycle = c } }
         case .list:
             var l = RoutineEdit.List()
@@ -227,6 +416,8 @@ struct RoutineEditView: View {
             if sendMode != detail.list?.sendMode { l.sendMode = sendMode; listChanged = true }
             if listChanged { change { e.list = l } }
         }
+        let workflowEdits = visibleDrafts.compactMap { $0.edit(grade: isGrade($0)) }
+        if !workflowEdits.isEmpty { change { e.workflows = workflowEdits } }
         return changed ? e : nil
     }
 
@@ -255,5 +446,9 @@ struct RoutineEditView: View {
 #if DEBUG
 #Preview("수정 · 날짜") { RoutineEditView(detail: SampleData.dateDetail, session: .shared) }
 #Preview("수정 · 주기") { RoutineEditView(detail: SampleData.cycleDetail, session: .shared) }
+#Preview("수정 · 데이터 설정") {
+    RoutineEditView(detail: SampleData.dataCycleDetail, session: .shared, loadSources: { SampleData.dataSources },
+                    loadOptions: { SampleData.dataOptions(source: $0, input: $1, query: $2, parent: $3) })
+}
 #Preview("수정 · 목록") { RoutineEditView(detail: SampleData.listDetail, session: .shared) }
 #endif

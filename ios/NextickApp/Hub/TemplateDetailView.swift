@@ -126,7 +126,8 @@ struct TemplateDetailView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StartRoutineSheet(kind: detail.kind, dateLabel: detail.dateLabel,
-                              defaultPerDay: detail.list?.perDay, defaultSendMode: detail.list?.sendMode) { request in
+                              defaultPerDay: detail.list?.perDay, defaultSendMode: detail.list?.sendMode,
+                              dataTargets: StartDataTarget.of(detail)) { request in
                 try await start(detail, request)
             }
         }

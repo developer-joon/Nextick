@@ -21,6 +21,7 @@ struct HistoryDetailView: View {
     @State private var restartFailure: CommunityFailure?
     @State private var failure: CommunityFailure?
     @State private var showsAll = false
+    @State private var openDelivery: DeliveryLink?
 
     private let previewCount = 3
 
@@ -50,6 +51,7 @@ struct HistoryDetailView: View {
             if let detail { restartSheet(detail) }
         }
         .failureAlert($failure)
+        .navigationDestination(item: $openDelivery) { DeliveryLink.destination($0) }
     }
 
     private func content(_ d: RoutineDetail) -> some View {
@@ -59,17 +61,31 @@ struct HistoryDetailView: View {
             VStack(spacing: 0) {
                 header(d).padding(.bottom, 8)
                 ForEach(shown, id: \.unitKey) { u in
+                    let skipped = u.state == .skipped
+                    let link = DeliveryLink(u)
                     HStack(spacing: 12) {
-                        Circle().fill(Theme.done).frame(width: 24, height: 24)
-                            .overlay { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
-                        Text(verbatim: stepTitle(u, d)).font(.system(size: 15))
+                        if skipped {
+                            Color.clear.frame(width: 24, height: 24)
+                        } else {
+                            Circle().fill(Theme.done).frame(width: 24, height: 24)
+                                .overlay { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: stepTitle(u, d)).font(.system(size: 15))
+                            if skipped { Text("건너뜀").font(.system(size: 12)).foregroundStyle(Theme.tertiaryText) }
+                            DataBadges(hasData: u.hasData ?? false, conditional: u.conditional ?? false)
+                        }
                         Spacer(minLength: 8)
-                        if let at = u.completedAt {
+                        if let at = u.completedAt ?? (skipped ? u.sendAt : nil) {
                             Text(verbatim: DayFormat.monthDay.string(from: at)).font(.system(size: 13)).foregroundStyle(Theme.tertiaryText)
                         }
                     }
                     .padding(.vertical, 12)
                     .overlay(alignment: .bottom) { Theme.divider.frame(height: 1) }
+                    .opacity(skipped ? 0.45 : 1)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if let link { openDelivery = link } }
+                    .accessibilityAddTraits(link != nil ? .isButton : [])
                 }
                 if !showsAll, done.count > previewCount {
                     Button { showsAll = true } label: {
@@ -79,7 +95,7 @@ struct HistoryDetailView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if done.isEmpty {
+                if !done.contains(where: { $0.state == .done }) {
                     Text("완료한 단계가 없어요").font(.system(size: 14)).foregroundStyle(Theme.tertiaryText).padding(.top, 16)
                 }
             }
@@ -130,9 +146,10 @@ struct HistoryDetailView: View {
 
     // MARK: - Data
 
-    /// Done units by completion time, newest first. Date-kind titles are push titles, so step names come from `items`.
+    /// Done and skipped units by completion (or send) time, newest first. Date-kind titles are push titles, so step names come from `items`.
     private func completedUnits(_ d: RoutineDetail) -> [UnitView] {
-        d.units.filter { $0.state == .done }.sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+        func time(_ u: UnitView) -> Date { u.completedAt ?? u.sendAt ?? .distantPast }
+        return d.units.filter { $0.state == .done || $0.state == .skipped }.sorted { time($0) > time($1) }
     }
 
     private func stepTitle(_ u: UnitView, _ d: RoutineDetail) -> String {

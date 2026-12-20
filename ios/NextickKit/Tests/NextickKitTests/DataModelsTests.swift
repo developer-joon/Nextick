@@ -139,6 +139,17 @@ final class DataModelsTests: XCTestCase {
         XCTAssertEqual(Set(ws[1].keys), ["target"])
     }
 
+    func testRoutineEditWeekdaysTriState() throws {
+        let cleared = try json(JSONEncoder().encode(RoutineEdit(cycle: .init(weekdays: .everyInterval))))
+        let c = cleared["cycle"] as! [String: Any]
+        XCTAssertEqual(Set(c.keys), ["weekdays"])
+        XCTAssertTrue(c["weekdays"] is NSNull)
+        let omitted = try json(JSONEncoder().encode(RoutineEdit(cycle: .init(interval: 2))))
+        XCTAssertEqual(Set((omitted["cycle"] as! [String: Any]).keys), ["interval"])
+        let days = try json(JSONEncoder().encode(RoutineEdit(cycle: .init(weekdays: .days([2, 4])))))
+        XCTAssertEqual((days["cycle"] as! [String: Any])["weekdays"] as? [Int], [2, 4])
+    }
+
     func testDeliveryDetail() async throws {
         StubProtocol.handler = { _ in
             (200, Data(#"""

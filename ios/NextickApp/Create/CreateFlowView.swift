@@ -49,14 +49,30 @@ struct CreateFlowView: View {
             StartRoutineSheet(kind: store.kind ?? .date,
                               dateLabel: store.kind == .date ? CreateStore.trimmed(store.dateLabel) : nil,
                               defaultPerDay: store.kind == .list ? store.listDraft.perDay : nil,
-                              defaultSendMode: store.kind == .list ? store.listDraft.sendMode : nil) { request in
+                              defaultSendMode: store.kind == .list ? store.listDraft.sendMode : nil,
+                              dataTargets: dataTargets) { request in
                 let id = try await StartRoutineSheet.startTemplate(saved.id, request, session: session, routines: routines)
                 savedTemplate = nil
                 return id
             }
-            .presentationDetents([.medium])
+            .presentationDetents(dataTargets.isEmpty ? [.medium] : [.medium, .large])
             .presentationBackground(Theme.surface)
             .preferredColorScheme(.dark)
+        }
+    }
+
+    /// The saved template's workflows, keyed like the server: `cycle`, or the step's 1-based position.
+    private var dataTargets: [StartDataTarget] {
+        switch store.kind {
+        case .date:
+            store.sortedSteps.enumerated().compactMap { i, step in
+                step.workflow.map {
+                    StartDataTarget(key: String(i + 1), title: StartDataTarget.stepTitle(CreateStore.trimmed(step.title), offsetDays: step.offsetDays),
+                                    workflow: $0)
+                }
+            }
+        case .cycle: store.cycle.workflow.map { [StartDataTarget(key: "cycle", title: "", workflow: $0)] } ?? []
+        default: []
         }
     }
 

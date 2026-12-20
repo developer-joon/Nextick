@@ -236,11 +236,34 @@ public struct RoutineEdit: Encodable, Sendable {
         public var count: Int?
         public var title: String?
         public var body: String?
-        public var weekdays: [Int]?
+        /// `nil` omits the key; `.everyInterval` sends `null` (back to every interval).
+        public var weekdays: Weekdays?
         public init(unit: String? = nil, interval: Int? = nil, count: Int? = nil, title: String? = nil, body: String? = nil,
-                    weekdays: [Int]? = nil) {
+                    weekdays: Weekdays? = nil) {
             self.unit = unit; self.interval = interval; self.count = count; self.title = title; self.body = body
             self.weekdays = weekdays
+        }
+
+        public enum Weekdays: Equatable, Sendable, ExpressibleByArrayLiteral {
+            /// 1 (Mon) ~ 7 (Sun), ascending.
+            case days([Int])
+            case everyInterval
+            public init(arrayLiteral elements: Int...) { self = .days(elements) }
+        }
+
+        private enum Key: String, CodingKey { case unit, interval, count, title, body, weekdays }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: Key.self)
+            try c.encodeIfPresent(unit, forKey: .unit)
+            try c.encodeIfPresent(interval, forKey: .interval)
+            try c.encodeIfPresent(count, forKey: .count)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(body, forKey: .body)
+            switch weekdays {
+            case .days(let days)?: try c.encode(days, forKey: .weekdays)
+            case .everyInterval?: try c.encodeNil(forKey: .weekdays)
+            case nil: break
+            }
         }
     }
     public struct List: Encodable, Sendable {

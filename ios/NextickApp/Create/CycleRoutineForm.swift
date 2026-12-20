@@ -6,8 +6,6 @@ struct CycleRoutineForm: View {
     @Bindable var store: CreateStore
     @State private var editsWorkflow = false
 
-    private static let weekdayNames: [LocalizedStringKey] = ["월", "화", "수", "목", "금", "토", "일"]
-
     private var tokensValid: Bool {
         WorkflowRules.tokensAllowed([store.cycle.title, store.cycle.body], workflow: store.cycle.workflow, round: true)
     }
@@ -89,26 +87,7 @@ struct CycleRoutineForm: View {
         }
     }
 
-    /// 요일 칩 (several). None picked keeps the start date's weekday.
-    private var weekdayChips: some View {
-        HStack(spacing: 4) {
-            Text("요일")
-            Spacer(minLength: 8)
-            ForEach(1...7, id: \.self) { day in
-                let isOn = store.cycle.weekdays.contains(day)
-                Button {
-                    if isOn { store.cycle.weekdays.remove(day) } else { store.cycle.weekdays.insert(day) }
-                } label: {
-                    Text(Self.weekdayNames[day - 1])
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 32, height: 32)
-                        .foregroundStyle(isOn ? .white : Theme.secondaryText)
-                        .background(isOn ? Theme.accent : Theme.secondaryButton, in: Circle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
+    private var weekdayChips: some View { WeekdayChips(selection: $store.cycle.weekdays) }
 
     private var unitSuffix: LocalizedStringKey {
         switch store.cycle.unit {
@@ -128,6 +107,33 @@ struct CycleRoutineForm: View {
         case (.day, _): return "\(c.interval)일마다 \(c.count)회"
         case (.week, _): return "\(c.interval)주마다 \(c.count)회"
         case (.month, _): return "\(c.interval)개월마다 \(c.count)회"
+        }
+    }
+}
+
+/// 요일 칩 (several), shared by ㉛ and ④. None picked keeps the start date's weekday.
+struct WeekdayChips: View {
+    @Binding var selection: Set<Int>
+
+    private static let weekdayNames: [LocalizedStringKey] = ["월", "화", "수", "목", "금", "토", "일"]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("요일")
+            Spacer(minLength: 8)
+            ForEach(1...7, id: \.self) { day in
+                let isOn = selection.contains(day)
+                Button {
+                    if isOn { selection.remove(day) } else { selection.insert(day) }
+                } label: {
+                    Text(Self.weekdayNames[day - 1])
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                        .foregroundStyle(isOn ? .white : Theme.secondaryText)
+                        .background(isOn ? Theme.accent : Theme.secondaryButton, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

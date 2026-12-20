@@ -43,15 +43,16 @@ struct ContentView: View {
     private func row(_ unit: TodayUnit) -> some View {
         let done = unit.state == .done || unit.deliveryId.map(store.doneLocally.contains) == true
         let actionable = !done && unit.deliveryId != nil && (unit.state == .upcoming || unit.state == .missed)
+        let skipped = unit.state == .skipped
         return HStack(spacing: 6) {
-            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").opacity(skipped ? 0 : 1)
             Text(unit.title).lineLimit(2).strikethrough(done)
             Spacer(minLength: 4)
-            Text(Self.time(unit.sendAt)).font(.caption2)
+            if skipped { Text("건너뜀").font(.caption2) } else { Text(Self.time(unit.sendAt)).font(.caption2) }
         }
         .font(.footnote)
         .foregroundStyle(.white)
-        .opacity(unit.state == .past ? 0.45 : 1)
+        .opacity(unit.state == .past || skipped ? 0.45 : 1)
         .contentShape(Rectangle())
         .onTapGesture { if actionable { complete(unit) } }
         .onLongPressGesture { if actionable { snoozing = unit } }

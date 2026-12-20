@@ -183,12 +183,12 @@ enum SampleData {
     }
 
     private static func unit(_ key: String, _ title: String, _ state: String, sendAt: String?, offset: Int? = nil,
-                             body: String? = nil) -> String {
+                             body: String? = nil, hasData: Bool = false, conditional: Bool = false) -> String {
         let send = sendAt.map { "\"\($0)\"" } ?? "null"
         let delivery = sendAt == nil ? "null" : "\"d-\(key)\""
         return """
         {"unitKey":"\(key)","title":"\(title)","body":"\(body ?? title)","buttonLabel":"완료","offsetDays":\(offset.map(String.init) ?? "null"),
-         "sendAt":\(send),"state":"\(state)","deliveryId":\(delivery)}
+         "sendAt":\(send),"state":"\(state)","deliveryId":\(delivery),"hasData":\(hasData),"conditional":\(conditional)}
         """
     }
 
@@ -237,6 +237,25 @@ enum SampleData {
          "startDate":"2025-09-25","notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"넣었어요",
          "cycle":{"unit":"month","interval":1,"count":120,"title":"{{회차}}회차 납입","body":"적금 넣을 날이에요"},
          "units":[\(units.joined(separator: ","))],"items":[]}
+        """)
+    }
+
+    /// 매주 월·수·금 지하철 도착 (받는 사람이 고른 역·노선·방향, 조건 있음), with a skipped round.
+    static var dataCycleDetail: RoutineDetail {
+        let rows: [(Int, String, Int)] = [(1, "done", -4), (2, "skipped", -2), (3, "upcoming", 0), (4, "upcoming", 3)]
+        let units = rows.map {
+            unit("cycle:\($0.0)", "\($0.0)회차 · 다음 열차 3분", $0.1, sendAt: at($0.2, 8), hasData: true, conditional: true)
+        }
+        return decode("""
+        {"id":"r5","name":"출근 열차 확인","emoji":"🚇","kind":"cycle","status":"active","progress":{"done":1,"total":29},
+         "startDate":"2026-12-14","notifyTime":"08:00","timeZone":"Asia/Seoul","buttonLabel":"확인",
+         "cycle":{"unit":"week","interval":1,"count":30,"title":"{{회차}}회차 · 다음 열차 {{다음 열차}}분","body":"","weekdays":[1,3,5]},
+         "units":[\(units.joined(separator: ","))],"items":[],
+         "workflows":[{"target":"cycle","source":"subway","sourceName":"지하철 도착","inputs":[
+           {"name":"station","label":"역","mode":"pick","code":"강남","display":"강남"},
+           {"name":"line","label":"노선","mode":"pick","code":"1002","display":"2호선"},
+           {"name":"direction","label":"방향","mode":"pick","code":"내선","display":"내선"}],
+          "condition":{"key":"next","op":"lte","threshold":5,"enabled":true,"label":"다음 열차"}}]}
         """)
     }
 
