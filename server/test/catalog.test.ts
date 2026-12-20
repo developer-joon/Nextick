@@ -113,7 +113,7 @@ describe('templates', () => {
     const d = (await app.inject({ method: 'GET', url: `/v1/templates/${t.id}`, headers: auth })).json()
     expect(d.dateLabel).toBe('출국일')
     expect(d.items).toHaveLength(8)
-    expect(d.items[0]).toEqual({ position: 1, title: expect.any(String), offsetDays: expect.any(Number) })
+    expect(d.items[0]).toEqual({ position: 1, title: expect.any(String), offsetDays: expect.any(Number), fields: [] })
     expect(d.cycle).toBeNull()
     expect(d.list).toBeNull()
     const c = (await app.inject({ method: 'GET', url: `/v1/templates/${s.id}`, headers: auth })).json()
@@ -130,7 +130,7 @@ describe('templates', () => {
       await pool.query(`insert into template_items (template_id, position, title) values ($1,$2,$3)`, [id, i, `w${i}`])
     const d = (await app.inject({ method: 'GET', url: `/v1/templates/${id}`, headers: auth })).json()
     expect(d.items).toHaveLength(5)
-    expect(d.list).toEqual({ perDay: 3, sendMode: 'each', itemCount: 8 })
+    expect(d.list).toEqual({ format: null, columns: null, perDay: 3, sendMode: 'each', itemCount: 8 })
     expect(d.summary).toBe('3일 · 매일 3개')
   })
 

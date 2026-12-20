@@ -30,9 +30,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SELECT = `
   select t.id, t.name, t.emoji, t.kind, t.category_id, t.downloads, t.is_official, t.description,
          t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count,
-         t.list_per_day, t.list_send_mode, u.nickname as author_nickname,
+         t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, u.nickname as author_nickname,
+         case when o.is_official then 'Nextick 공식'
+              when o.author_id is distinct from t.author_id then ou.nickname end as origin_author_nickname,
          (select count(*)::int from template_items i where i.template_id = t.id) as item_count
   from templates t left join users u on u.id = t.author_id
+    left join templates o on o.id = t.origin_template_id
+    left join users ou on ou.id = o.author_id
   where t.hidden_at is null`
 
 const HUB = ' and t.published'
@@ -40,6 +44,8 @@ const HUB = ' and t.published'
 type Row = SummaryRow & {
   id: string; name: string; emoji: string; category_id: string; downloads: number; is_official: boolean
   description: string; button_label: string; list_send_mode: string | null; author_nickname: string | null
+  list_format: string | null; list_columns: string[] | null; source_note: string; likes: number
+  origin_author_nickname: string | null
 }
 
 function toSummary(r: Row) {
@@ -94,18 +100,20 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1 and (t.published or t.author_id = $2)`, [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
-    let items: { position: number; title: string; offsetDays: number | null }[] = []
+    let items: { position: number; title: string; offsetDays: number | null; fields: string[] }[] = []
     if (r.kind !== 'cycle') {
       const res = await pool.query(
-        `select position, title, offset_days as "offsetDays" from template_items
+        `select position, title, offset_days as "offsetDays", fields from template_items
          where template_id = $1 order by position ${r.kind === 'list' ? 'limit 5' : ''}`, [id])
       items = res.rows
     }
+    const liked = (await pool.query('select 1 from template_likes where user_id = $1 and template_id = $2', [req.userId, id])).rowCount! > 0
     return {
       ...toSummary(r),
+      sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked,
       description: r.description, dateLabel: r.date_label, buttonLabel: r.button_label, items,
       cycle: r.kind === 'cycle' ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count } : null,
-      list: r.kind === 'list' ? { perDay: r.list_per_day, sendMode: r.list_send_mode, itemCount: r.item_count } : null,
+      list: r.kind === 'list' ? { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode, itemCount: r.item_count } : null,
     }
   })
 }

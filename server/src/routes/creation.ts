@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
+import type { PoolClient } from 'pg'
 import { parseTemplateInput, saveTemplate } from '../routines/create.js'
 
 export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
@@ -13,4 +14,53 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
     if (res.error === 'banned_word') return reply.code(422).send(res)
     return reply.code(400).send(res)
   })
+
+  app.post('/v1/routines/:id/share', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const b = (typeof req.body === 'object' && req.body !== null ? req.body : {}) as Record<string, unknown>
+    const res = await withTx(pool, async (c) => {
+      const r = (await c.query<RoutineRow>(
+        `select * from routines where id = $1 and user_id = $2 and kind <> 'test' and status <> 'deleted'`,
+        [id, req.userId])).rows[0]
+      if (!r) return 'not_found' as const
+      const origin = r.template_id
+        ? (await c.query<{ source_note: string }>('select source_note from templates where id = $1', [r.template_id])).rows[0]
+        : undefined
+      const sourceNote = typeof b.sourceNote === 'string' && b.sourceNote !== '' ? b.sourceNote : (origin?.source_note ?? '')
+      const input = parseTemplateInput(await shareBody(c, r, b, sourceNote))
+      if (!input) return { error: 'invalid_template' } as const
+      return saveTemplate(c, req.userId!, input, origin ? r.template_id : null)
+    })
+    if (res === 'not_found') return reply.code(404).send({ error: 'not_found' })
+    if ('templateId' in res) return reply.code(201).send({ templateId: res.templateId })
+    if (res.error === 'banned_word') return reply.code(422).send(res)
+    return reply.code(400).send(res)
+  })
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type RoutineRow = {
+  id: string; template_id: string | null; kind: 'date' | 'cycle' | 'list'; emoji: string; button_label: string
+  date_label: string | null; cycle_unit: string | null; cycle_interval: number | null; cycle_count: number | null
+  cycle_title: string | null; cycle_body: string | null; list_per_day: number | null; list_send_mode: string | null
+  list_format: string | null; list_columns: string[] | null
+}
+
+// 루틴의 구조만 템플릿 입력 body로 옮긴다. 날짜·알림·시간대·완료 기록은 가져오지 않는다.
+async function shareBody(c: PoolClient, r: RoutineRow, b: Record<string, unknown>, sourceNote: string) {
+  const items = (await c.query<{ title: string; body: string; button_label: string | null; offset_days: number | null; fields: string[] }>(
+    'select title, body, button_label, offset_days, fields from routine_items where routine_id = $1 order by position', [r.id])).rows
+  const common = { name: b.name, description: b.description, categoryId: b.categoryId, sourceNote,
+    emoji: r.emoji, buttonLabel: r.button_label, published: true, kind: r.kind }
+  if (r.kind === 'date') {
+    return { ...common, dateLabel: r.date_label,
+      items: items.map((i) => ({ title: i.title, body: i.body, buttonLabel: i.button_label, offsetDays: i.offset_days })) }
+  }
+  if (r.kind === 'cycle') {
+    return { ...common, cycle: { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body ?? '' } }
+  }
+  return { ...common, list: { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode,
+    items: items.map((i) => ({ fields: i.fields })) } }
 }

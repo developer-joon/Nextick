@@ -98,7 +98,9 @@ export function bannedFieldOf(t: TemplateInput): string | null {
 
 export type SaveResult = { templateId: string } | { error: 'invalid_template' } | { error: 'banned_word'; field: string }
 
-export async function saveTemplate(c: PoolClient, authorId: string, t: TemplateInput): Promise<SaveResult> {
+export async function saveTemplate(
+  c: PoolClient, authorId: string, t: TemplateInput, originTemplateId: string | null = null,
+): Promise<SaveResult> {
   const cat = (await c.query<{ emoji: string }>('select emoji from categories where id = $1', [t.categoryId])).rows[0]
   if (!cat) return { error: 'invalid_template' }
   if (t.published) {
@@ -110,12 +112,12 @@ export async function saveTemplate(c: PoolClient, authorId: string, t: TemplateI
   const { rows } = await c.query<{ id: string }>(
     `insert into templates (author_id, is_official, category_id, kind, name, emoji, description, button_label, date_label,
        cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
-       list_per_day, list_send_mode, list_format, list_columns, published, source_note)
-     values ($1,false,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id`,
+       list_per_day, list_send_mode, list_format, list_columns, published, source_note, origin_template_id)
+     values ($1,false,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) returning id`,
     [authorId, t.categoryId, t.kind, t.name, t.emoji || cat.emoji, t.description, t.buttonLabel,
       t.kind === 'date' ? t.dateLabel : null,
       cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null,
-      ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote])
+      ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote, originTemplateId])
   const id = rows[0]!.id
   if (t.kind === 'date') {
     for (const [i, it] of t.items.entries()) {
