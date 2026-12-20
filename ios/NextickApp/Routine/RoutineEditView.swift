@@ -241,9 +241,9 @@ struct RoutineEditView: View {
             if edit.buttonLabel != nil || edit.items != nil { await session.syncCategories() }
             onSaved(fresh)
             dismiss()
-        } catch APIError.http(400, _) {
+        } catch APIError.http(400, _, _) {
             errorMessage = "입력값을 확인해 주세요."
-        } catch APIError.http(409, _) {
+        } catch APIError.http(409, _, _) {
             errorMessage = "이미 끝난 루틴이에요."
         } catch {
             if error is CancellationError { return }

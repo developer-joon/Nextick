@@ -29,7 +29,7 @@ final class RoutineAPITests: XCTestCase {
 
     func testTemplatesQuery() async throws {
         StubProtocol.handler = { _ in
-            (200, Data(#"{"templates":[{"id":"t1","name":"여행","emoji":"✈️","kind":"date","categoryId":"travel","summary":"8단계 · 출발일 기준","downloads":3,"isOfficial":true,"authorNickname":null}],"nextCursor":"abc"}"#.utf8))
+            (200, Data(#"{"templates":[{"id":"t1","name":"여행","emoji":"✈️","kind":"date","categoryId":"travel","summary":"8단계 · 출발일 기준","downloads":3,"isOfficial":true,"authorNickname":null,"likes":2}],"nextCursor":"abc"}"#.utf8))
         }
         let page = try await makeClient().templates(category: "travel", query: "일본", sort: "latest", cursor: "c1")
         XCTAssertEqual(page.templates.first?.name, "여행")

@@ -52,7 +52,7 @@ public actor CompletionQueue {
             do {
                 try await send(item)
                 sent += 1
-            } catch APIError.http(let status, _) where (400..<500).contains(status) && status != 408 && status != 429 {
+            } catch APIError.http(let status, _, _) where (400..<500).contains(status) && status != 408 && status != 429 {
                 // Rejected for good (408/429 are transient and fall through to stop); retrying would never succeed.
             } catch {
                 break

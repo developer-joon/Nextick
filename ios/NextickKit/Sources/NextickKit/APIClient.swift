@@ -1,7 +1,7 @@
 import Foundation
 
 public enum APIError: Error, Equatable {
-    case http(status: Int, code: String?)
+    case http(status: Int, code: String?, field: String? = nil)
     case invalidResponse
     case signedOut
 }
@@ -118,6 +118,26 @@ public final class APIClient: @unchecked Sendable {
         return res.routineId
     }
 
+    /// 201 `{templateId}`. 422 `banned_word` (publish only) throws `APIError.http` with `field`; 400 `invalid_template`.
+    public func createTemplate(_ request: CreateTemplateRequest) async throws -> String {
+        struct Res: Decodable { let templateId: String }
+        let res: Res = try await decode(send("POST", "/v1/templates", body: request))
+        return res.templateId
+    }
+
+    public func shareRoutine(id: String, _ request: ShareRoutineRequest) async throws -> String {
+        struct Res: Decodable { let templateId: String }
+        let res: Res = try await decode(send("POST", "/v1/routines/\(id)/share", body: request))
+        return res.templateId
+    }
+
+    public func setLike(templateId: String, liked: Bool) async throws -> (liked: Bool, likes: Int) {
+        struct Res: Decodable { let liked: Bool; let likes: Int }
+        let res: Res = try await decode(send(liked ? "PUT" : "DELETE", "/v1/templates/\(templateId)/like",
+                                             body: Optional<String>.none))
+        return (res.liked, res.likes)
+    }
+
     public func routines() async throws -> [RoutineSummary] {
         struct Res: Decodable { let routines: [RoutineSummary] }
         let res: Res = try await decode(send("GET", "/v1/routines", body: Optional<String>.none), dates: true)
@@ -199,8 +219,9 @@ public final class APIClient: @unchecked Sendable {
 
     private func check(_ data: Data, _ status: Int) throws -> Data {
         guard (200..<300).contains(status) else {
-            struct ErrorBody: Decodable { let error: String? }
-            throw APIError.http(status: status, code: (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error)
+            struct ErrorBody: Decodable { let error: String?; let field: String? }
+            let body = try? JSONDecoder().decode(ErrorBody.self, from: data)
+            throw APIError.http(status: status, code: body?.error, field: body?.field)
         }
         return data
     }

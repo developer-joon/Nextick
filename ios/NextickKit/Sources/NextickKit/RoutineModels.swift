@@ -20,12 +20,15 @@ public struct TemplateSummary: Codable, Hashable, Sendable, Identifiable {
     public let downloads: Int
     public let isOfficial: Bool
     public let authorNickname: String?
+    public let likes: Int
 }
 
 public struct TemplateItem: Codable, Hashable, Sendable {
     public let position: Int
     public let title: String
     public let offsetDays: Int?
+    /// List templates: the raw column values (empty for date templates).
+    public let fields: [String]
 }
 
 public struct CycleInfo: Codable, Hashable, Sendable {
@@ -37,6 +40,9 @@ public struct CycleInfo: Codable, Hashable, Sendable {
 }
 
 public struct ListInfo: Codable, Hashable, Sendable {
+    /// `nil` for list templates saved before formats existed.
+    public let format: ListFormat?
+    public let columns: [String]?
     public let perDay: Int?
     public let sendMode: SendMode?
     public let itemCount: Int?
@@ -53,6 +59,10 @@ public struct TemplateDetail: Codable, Hashable, Sendable, Identifiable {
     public let downloads: Int
     public let isOfficial: Bool
     public let authorNickname: String?
+    public let likes: Int
+    public let sourceNote: String
+    public let originAuthorNickname: String?
+    public let liked: Bool
     public let description: String
     public let dateLabel: String?
     public let buttonLabel: String

@@ -105,7 +105,7 @@ final class SessionStore {
     }
 
     private static func describe(_ error: Error) -> String {
-        if case APIError.http(let status, let code) = error { return "HTTP \(status) \(code ?? "")" }
+        if case APIError.http(let status, let code, _) = error { return "HTTP \(status) \(code ?? "")" }
         return error.localizedDescription
     }
 

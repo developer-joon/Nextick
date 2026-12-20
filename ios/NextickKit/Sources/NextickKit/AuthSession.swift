@@ -46,7 +46,7 @@ public actor AuthSession {
         } catch let error as APIError {
             // Only a server rejection of the refresh token ends the session.
             switch error {
-            case .http(status: 401, _), .signedOut:
+            case .http(status: 401, _, _), .signedOut:
                 set(nil)
                 throw APIError.signedOut
             default:

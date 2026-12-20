@@ -60,7 +60,7 @@ final class AuthFlow {
                 pending = credential
                 step = .needsConsent(termsVersion: termsVersion)
             }
-        } catch APIError.http(status: 401, code: "invalid_credential") {
+        } catch APIError.http(status: 401, code: "invalid_credential", field: _) {
             step = .failed(String(localized: "로그인 시간이 지났어요. 다시 시도해 주세요."))
         } catch {
             step = .failed(Self.genericFailure)

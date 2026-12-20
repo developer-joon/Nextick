@@ -28,4 +28,14 @@ final class RoutineFormatTests: XCTestCase {
         XCTAssertNil(RoutineFormat.cycleRound(unitKey: "item:abc"))
         XCTAssertNil(RoutineFormat.cycleRound(unitKey: "cycle:x"))
     }
+
+    func testCompactCount() {
+        XCTAssertEqual(RoutineFormat.compactCount(0), "0")
+        XCTAssertEqual(RoutineFormat.compactCount(410), "410")
+        XCTAssertEqual(RoutineFormat.compactCount(999), "999")
+        XCTAssertEqual(RoutineFormat.compactCount(1200), "1.2k")
+        XCTAssertEqual(RoutineFormat.compactCount(1999), "1.9k")
+        XCTAssertEqual(RoutineFormat.compactCount(2000), "2k")
+        XCTAssertEqual(RoutineFormat.compactCount(12345), "12.3k")
+    }
 }

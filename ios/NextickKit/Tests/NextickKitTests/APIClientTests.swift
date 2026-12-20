@@ -64,7 +64,7 @@ final class APIClientTests: XCTestCase {
         do {
             try await makeClient().complete(deliveryId: "x", source: .app, at: Date())
             XCTFail("expected throw")
-        } catch let APIError.http(status, code) {
+        } catch let APIError.http(status, code, _) {
             XCTAssertEqual(status, 404)
             XCTAssertNil(code)
         }

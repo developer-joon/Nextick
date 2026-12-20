@@ -106,7 +106,7 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
     func snooze(deliveryId: String) async {
         do {
             _ = try await call { try await $0.snooze(deliveryId: deliveryId) }
-        } catch APIError.http(409, _) {
+        } catch APIError.http(409, _, _) {
         } catch {
             report(error)
         }

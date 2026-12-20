@@ -23,4 +23,11 @@ public enum RoutineFormat {
         let h12 = h % 12 == 0 ? 12 : h % 12
         return "\(h < 12 ? "오전" : "오후") \(h12):\(m < 10 ? "0" : "")\(m)"
     }
+
+    /// `410` → `410`, `1200` → `1.2k`, `2000` → `2k`. Truncates to one decimal.
+    public static func compactCount(_ n: Int) -> String {
+        guard n >= 1000 else { return String(n) }
+        let tenths = n / 100
+        return tenths % 10 == 0 ? "\(tenths / 10)k" : "\(tenths / 10).\(tenths % 10)k"
+    }
 }

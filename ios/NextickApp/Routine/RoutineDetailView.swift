@@ -376,7 +376,7 @@ struct RoutineDetailView: View {
         do {
             detail = try await session.call { try await $0.routine(id: routineID) }
             loadFailed = false
-        } catch APIError.http(404, _) {
+        } catch APIError.http(404, _, _) {
             notFound = true
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled { return }

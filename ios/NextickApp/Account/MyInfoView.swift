@@ -82,9 +82,9 @@ private struct NicknameView: View {
         do {
             try await store.updateNickname(nickname)
             dismiss()
-        } catch APIError.http(status: 409, code: "nickname_taken") {
+        } catch APIError.http(status: 409, code: "nickname_taken", field: _) {
             error = String(localized: "이미 쓰는 닉네임이에요")
-        } catch APIError.http(status: 400, code: "nickname_invalid") {
+        } catch APIError.http(status: 400, code: "nickname_invalid", field: _) {
             error = String(localized: "2~12자 한글, 영문, 숫자만 쓸 수 있어요")
         } catch APIError.signedOut {
             // Local state was cleared; the root view shows the login screen.
