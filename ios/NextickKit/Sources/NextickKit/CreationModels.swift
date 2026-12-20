@@ -36,14 +36,19 @@ public struct CreateTemplateRequest: Encodable, Sendable {
         public var body: String
         public var buttonLabel: String?
         public var offsetDays: Int
-        public init(title: String, body: String = "", buttonLabel: String? = nil, offsetDays: Int) {
+        /// `nil` omits the key (no data on this step).
+        public var workflow: Workflow?
+        public init(title: String, body: String = "", buttonLabel: String? = nil, offsetDays: Int, workflow: Workflow? = nil) {
             self.title = title; self.body = body; self.buttonLabel = buttonLabel; self.offsetDays = offsetDays
+            self.workflow = workflow
         }
     }
 
     public enum Content: Sendable {
         case date(dateLabel: String, items: [DateItem])
-        case cycle(unit: String, interval: Int, count: Int, title: String, body: String)
+        /// `weekdays` (1~7 ascending) only with unit `week`; `nil` omits the key.
+        case cycle(unit: String, interval: Int, count: Int, title: String, body: String,
+                   weekdays: [Int]? = nil, workflow: Workflow? = nil)
         /// `columns` is only sent for `.custom`; presets are filled in by the server.
         case list(format: ListFormat, columns: [String]?, perDay: Int, sendMode: SendMode, items: [[String]])
     }
@@ -68,7 +73,9 @@ public struct CreateTemplateRequest: Encodable, Sendable {
         case name, emoji, categoryId, description, sourceNote, published, buttonLabel
         case kind, dateLabel, items, cycle, list
     }
-    private struct CycleBody: Encodable { let unit: String, interval: Int, count: Int, title: String, body: String }
+    private struct CycleBody: Encodable {
+        let unit: String, interval: Int, count: Int, title: String, body: String, weekdays: [Int]?, workflow: Workflow?
+    }
     private struct ListItem: Encodable { let fields: [String] }
     private struct ListBody: Encodable {
         let format: ListFormat, columns: [String]?, perDay: Int, sendMode: SendMode, items: [ListItem]
@@ -88,9 +95,10 @@ public struct CreateTemplateRequest: Encodable, Sendable {
             try c.encode("date", forKey: .kind)
             try c.encode(dateLabel, forKey: .dateLabel)
             try c.encode(items, forKey: .items)
-        case let .cycle(unit, interval, count, title, body):
+        case let .cycle(unit, interval, count, title, body, weekdays, workflow):
             try c.encode("cycle", forKey: .kind)
-            try c.encode(CycleBody(unit: unit, interval: interval, count: count, title: title, body: body), forKey: .cycle)
+            try c.encode(CycleBody(unit: unit, interval: interval, count: count, title: title, body: body,
+                                         weekdays: weekdays, workflow: workflow), forKey: .cycle)
         case let .list(format, columns, perDay, sendMode, items):
             try c.encode("list", forKey: .kind)
             try c.encode(ListBody(format: format, columns: columns, perDay: perDay, sendMode: sendMode,

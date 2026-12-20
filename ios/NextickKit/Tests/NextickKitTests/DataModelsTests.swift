@@ -185,3 +185,34 @@ final class DataModelsTests: XCTestCase {
         XCTAssertEqual(RoutineFormat.skipReasonText("other"), "")
     }
 }
+
+final class CreateTemplateWorkflowTests: XCTestCase {
+    private let wf = Workflow(source: "fx", inputs: ["currency": InputSetting(mode: .pick)],
+                              values: [WorkflowValue(key: "rate", label: "환율")], fallback: WorkflowFallback(title: "t"))
+
+    private func encode(_ c: CreateTemplateRequest.Content) throws -> [String: Any] {
+        let r = CreateTemplateRequest(name: "n", categoryId: "c", published: false, content: c)
+        return try JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as! [String: Any]
+    }
+
+    func testDateItemWorkflow() throws {
+        let o = try encode(.date(dateLabel: "출발일", items: [
+            .init(title: "a", offsetDays: 1, workflow: wf), .init(title: "b", offsetDays: 2)]))
+        let items = o["items"] as! [[String: Any]]
+        let w = items[0]["workflow"] as! [String: Any]
+        XCTAssertEqual(w["source"] as? String, "fx")
+        XCTAssertTrue(w["condition"] is NSNull)
+        XCTAssertNil(items[1]["workflow"])
+    }
+
+    func testCycleWeekdaysAndWorkflow() throws {
+        let o = try encode(.cycle(unit: "week", interval: 2, count: 4, title: "t", body: "", weekdays: [1, 3, 5], workflow: wf))
+        let c = o["cycle"] as! [String: Any]
+        XCTAssertEqual(c["weekdays"] as? [Int], [1, 3, 5])
+        XCTAssertEqual((c["workflow"] as? [String: Any])?["source"] as? String, "fx")
+        let plain = try encode(.cycle(unit: "day", interval: 1, count: 3, title: "t", body: ""))
+        let p = plain["cycle"] as! [String: Any]
+        XCTAssertNil(p["weekdays"])
+        XCTAssertNil(p["workflow"])
+    }
+}
