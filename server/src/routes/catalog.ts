@@ -35,6 +35,8 @@ const SELECT = `
   from templates t left join users u on u.id = t.author_id
   where t.hidden_at is null`
 
+const HUB = ' and t.published'
+
 type Row = SummaryRow & {
   id: string; name: string; emoji: string; category_id: string; downloads: number; is_official: boolean
   description: string; button_label: string; list_send_mode: string | null; author_nickname: string | null
@@ -66,7 +68,7 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       if (!Number.isInteger(offset) || offset < 0) return reply.code(400).send({ error: 'invalid_query' })
     }
     const params: unknown[] = []
-    let where = ''
+    let where = HUB
     if (qs.category) {
       params.push(qs.category)
       where += ` and t.category_id = $${params.length}`
@@ -89,7 +91,7 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.get('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
-    const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1`, [id])
+    const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1 and (t.published or t.author_id = $2)`, [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
     let items: { position: number; title: string; offsetDays: number | null }[] = []

@@ -25,25 +25,27 @@ export async function createRoutineFromTemplate(
   c: PoolClient, userId: string, templateId: string, opts: StartOptions, now: Date,
 ): Promise<string> {
   const t = (await c.query(
-    `select * from templates where id = $1 and hidden_at is null for update`, [templateId])).rows[0]
+    `select * from templates where id = $1 and hidden_at is null and (published or author_id = $2) for update`,
+    [templateId, userId])).rows[0]
   if (!t) throw new TemplateNotFound()
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, list_per_day, list_send_mode, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'active') returning id`,
+       cycle_title, cycle_body, list_per_day, list_send_mode, list_format, list_columns, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'active') returning id`,
     [userId, t.name, t.emoji, t.category_id, t.kind, t.button_label, t.date_label, t.id,
       t.kind === 'date' ? opts.baseDate : null, t.kind === 'date' ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, t.cycle_unit, t.cycle_interval, t.cycle_count,
       t.cycle_title, t.cycle_body,
       t.kind === 'list' ? (opts.perDay ?? t.list_per_day) : t.list_per_day,
-      t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode])
+      t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode,
+      t.list_format, t.list_columns])
   const routineId: string = rows[0].id
   await c.query(
-    `insert into routine_items (routine_id, position, title, body, button_label, offset_days)
-     select $1, position, title, body, button_label, offset_days from template_items where template_id = $2`,
+    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields)
+     select $1, position, title, body, button_label, offset_days, fields from template_items where template_id = $2`,
     [routineId, templateId])
-  await c.query('update templates set downloads = downloads + 1 where id = $1', [templateId])
+  if (t.author_id !== userId) await c.query('update templates set downloads = downloads + 1 where id = $1', [templateId])
   await rescheduleRoutine(c, routineId, now)
   return routineId
 }
@@ -221,8 +223,8 @@ export async function restartRoutine(
       opts.notifyMinutes, opts.timeZone, opts.perDay ?? null, opts.sendMode ?? null])
   const newId: string = rows[0].id
   await c.query(
-    `insert into routine_items (routine_id, position, title, body, button_label, offset_days)
-     select $1, position, title, body, button_label, offset_days from routine_items where routine_id = $2`,
+    `insert into routine_items (routine_id, position, title, body, button_label, offset_days, fields)
+     select $1, position, title, body, button_label, offset_days, fields from routine_items where routine_id = $2`,
     [newId, routineId])
   await rescheduleRoutine(c, newId, now)
   return newId
