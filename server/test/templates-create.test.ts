@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
+import { restartRoutine } from '../src/routines/store.js'
 import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
@@ -165,5 +166,40 @@ describe('다운로드 수', () => {
     expect(await dl()).toBe(0)
     expect((await startReq(a, other.auth, id, 'date')).statusCode).toBe(201)
     expect(await dl()).toBe(1)
+  })
+})
+
+describe('추가 케이스', () => {
+  it('문장 150자 항목도 201', async () => {
+    const { auth } = await createTestUser(pool)
+    const r = await post(app(), auth, listBody({ list: { format: 'sentence', perDay: 1, sendMode: 'each', items: [{ fields: ['가'.repeat(150), ''] }] } }))
+    expect(r.statusCode).toBe(201)
+  })
+
+  it('작성자가 자기 비공개 템플릿을 시작하면 201', async () => {
+    const a = app()
+    const { auth } = await createTestUser(pool)
+    const id = (await post(a, auth, dateBody({ published: false }))).json().templateId as string
+    expect((await startReq(a, auth, id, 'date')).statusCode).toBe(201)
+  })
+
+  it('목록 루틴 다시 하기는 list_format·list_columns·fields를 유지한다', async () => {
+    const a = app()
+    const { userId, auth } = await createTestUser(pool)
+    const id = (await post(a, auth, listBody())).json().templateId as string
+    const rid = (await startReq(a, auth, id, 'list')).json().routineId as string
+    const c = await pool.connect()
+    let newId: string
+    try {
+      await c.query('begin')
+      newId = (await restartRoutine(c, userId, rid, { startDate: '2099-06-01', notifyMinutes: 540, timeZone: 'Asia/Seoul' }, new Date('2099-01-01T00:00:00Z')))!
+      await c.query('commit')
+    } finally {
+      c.release()
+    }
+    const r = (await pool.query('select list_format, list_columns from routines where id = $1', [newId])).rows[0]
+    expect(r).toEqual({ list_format: 'vocab', list_columns: ['단어', '뜻', '예문'] })
+    const it = (await pool.query('select fields from routine_items where routine_id = $1 order by position', [newId])).rows
+    expect(it[0].fields).toEqual(['deadline', '마감 기한', ''])
   })
 })

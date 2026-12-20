@@ -73,7 +73,6 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
       if (!it.fields.every((x) => typeof x === 'string' && x.length <= 200)) return null
       const fields = (it.fields as string[]).map((x) => x.trim())
       for (let i = 0; i < listRequired(format); i++) if ((fields[i] ?? '') === '') return null
-      if (listItemText(format, fields).title.length > 100) return null
       items.push(fields)
     }
     return { ...common, kind: 'list', list: { format, columns, perDay: l.perDay, sendMode: l.sendMode, items } }

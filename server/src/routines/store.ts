@@ -212,12 +212,12 @@ export async function restartRoutine(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, list_per_day, list_send_mode, list_spacing_minutes, status)
+       cycle_title, cycle_body, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
      select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
        case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
        case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
-       list_spacing_minutes, 'active'
+       list_spacing_minutes, list_format, list_columns, 'active'
      from routines where id = $1 returning id`,
     [routineId, isDate ? opts.baseDate : null, isDate ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, opts.perDay ?? null, opts.sendMode ?? null])
