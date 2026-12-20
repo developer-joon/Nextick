@@ -94,6 +94,7 @@ struct ShareRoutineSheet: View {
             .task { await loadCategories() }
         }
         .preferredColorScheme(.dark)
+        .interactiveDismissDisabled(isSending)
     }
 
     @ViewBuilder private func banned(_ field: String) -> some View {
@@ -134,7 +135,7 @@ struct ShareRoutineSheet: View {
             onShared()
             dismiss()
         } catch let APIError.http(status, code, field) where status == 422 && code == "banned_word" {
-            bannedField = field ?? "name"
+            bannedField = field == "description" || field == "sourceNote" ? field : "name"
         } catch {
             failed = true
         }
