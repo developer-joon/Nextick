@@ -131,6 +131,17 @@ struct StartRoutineSheet: View {
             sendMode: kind == .list ? sendMode : nil)
     }
 
+    /// Starts `templateId` and moves to the new routine on home. Shared by ⑦ and the create flow.
+    static func startTemplate(_ templateId: String, _ request: StartRequest,
+                              session: SessionStore, routines: RoutineStore) async throws -> String {
+        let id = try await session.call { try await $0.start(templateId: templateId, request) }
+        await session.syncCategories()
+        await routines.reload()
+        routines.selectedTab = .home
+        routines.selectedRoutineID = id
+        return id
+    }
+
     static func dayString(_ date: Date) -> String { formatter("yyyy-MM-dd").string(from: date) }
     static func timeString(_ date: Date) -> String { formatter("HH:mm").string(from: date) }
 

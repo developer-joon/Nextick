@@ -8,6 +8,7 @@ struct HubView: View {
     @State private var hub: HubStore
     @State private var path: [String] = []
     @State private var showsCategories = false
+    @State private var showsCreate = false
 
     init(session: SessionStore, routines: RoutineStore, hub: HubStore? = nil) {
         self.session = session
@@ -29,6 +30,12 @@ struct HubView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background)
             .navigationTitle("루틴 허브")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("✎ 만들기") { showsCreate = true }
+                        .foregroundStyle(Theme.link)
+                }
+            }
             .navigationDestination(for: String.self) { id in
                 TemplateDetailView(templateID: id, session: session, routines: routines,
                                    onStarted: { path = [] },
@@ -40,6 +47,9 @@ struct HubView: View {
                     showsCategories = false
                 }
             }
+        }
+        .fullScreenCover(isPresented: $showsCreate) {
+            CreateFlowView(session: session, routines: routines)
         }
         .task { await hub.start() }
         .task(id: hub.query) { await hub.search() }
@@ -109,7 +119,7 @@ struct HubView: View {
     }
 }
 
-private struct Chip: View {
+struct Chip: View {
     let title: String
     let isOn: Bool
     let action: () -> Void

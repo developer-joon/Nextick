@@ -149,11 +149,7 @@ struct TemplateDetailView: View {
     }
 
     private func start(_ detail: TemplateDetail, _ request: StartRequest) async throws -> String {
-        let id = try await session.call { try await $0.start(templateId: detail.id, request) }
-        await session.syncCategories()
-        await routines.reload()
-        routines.selectedTab = .home
-        routines.selectedRoutineID = id
+        let id = try await StartRoutineSheet.startTemplate(detail.id, request, session: session, routines: routines)
         onStarted()
         return id
     }
