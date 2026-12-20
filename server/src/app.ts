@@ -12,6 +12,7 @@ import { registerCommunityRoutes } from './routes/community.js'
 import { registerCompletionRoutes } from './routes/completions.js'
 import { registerCreationRoutes } from './routes/creation.js'
 import { registerDataRoutes } from './routes/data.js'
+import { registerDeliveryRoutes } from './routes/deliveries.js'
 import { registerDeviceRoutes } from './routes/devices.js'
 import { registerDevRoutes } from './routes/dev.js'
 import { registerHealthRoutes } from './routes/health.js'
@@ -39,6 +40,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerDeviceRoutes(app, deps.pool, auth)
   registerMeRoutes(app, deps.pool, auth, apple)
   registerCompletionRoutes(app, deps.pool, auth)
+  registerDeliveryRoutes(app, deps.pool, auth)
   registerCatalogRoutes(app, deps.pool, auth)
   registerCommunityRoutes(app, deps.pool, auth)
   registerRoutineRoutes(app, deps.pool, auth, dataEnvFromConfig(deps.config))

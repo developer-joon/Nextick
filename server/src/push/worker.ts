@@ -1,7 +1,11 @@
 import { DateTime } from 'luxon'
 import type pg from 'pg'
 import { withTx } from '../db.js'
+import { readCache } from '../data/cache.js'
+import { evaluate } from '../data/evaluate.js'
 import { syncOptions } from '../data/options.js'
+import { prefetchData, resolveDue, workflowForDelivery, workflowInputs } from '../data/prefetch.js'
+import { SOURCES } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
 import type { ApnsClient } from './apns.js'
 import { purgeResolved } from '../community/moderation.js'
@@ -38,7 +42,7 @@ type DueRow = {
 
 type Quiet = { time_zone: string | null; dnd_start: number | null; dnd_end: number | null }
 
-type Outcome = Exclude<keyof RunResult, 'messages'> | 'cancelled' | 'deferred' | 'muted'
+type Outcome = Exclude<keyof RunResult, 'messages'> | 'cancelled' | 'deferred' | 'muted' | 'skipped'
 
 // 사용자의 기기마다 보내고, 무효 토큰 기기는 지운다. 결과에 따라 sent / retried / failed를 정한다.
 async function sendToDevices(
@@ -138,12 +142,29 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
       return 'deferred'
     }
 
+    // 워크플로우 알림은 보내는 순간(미룬 뒤·재시도 포함)의 캐시로 판단하고 문구를 채운다. HTTP는 하지 않는다.
+    const w = await workflowForDelivery(c, d.routine_id, d.unit_key)
+    const inputs = w && workflowInputs(w)
+    const outcome = w && evaluate(w, d.title, d.body, inputs && await readCache(c, w.source, inputs), now, SOURCES[w.source])
+    if (outcome?.kind === 'skip') {
+      await c.query(`update deliveries set status = 'skipped', last_error = $2, data_values = $3 where id = $1`,
+        [d.id, outcome.reason, outcome.snapshot && JSON.stringify(outcome.snapshot)])
+      return 'skipped'
+    }
+
     const row: DeliveryRow = {
-      id: d.id, routineId: d.routine_id, title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at,
-      unitKey: d.unit_key, routineName: d.routine_name,
+      id: d.id, routineId: d.routine_id, title: outcome?.title ?? d.title, body: outcome?.body ?? d.body,
+      buttonLabel: d.button_label, sendAt: d.send_at, unitKey: d.unit_key, routineName: d.routine_name, hasData: w !== null,
     }
     const expiration = new Date(d.base_at.getTime() + MAX_AGE_MS)
     const r = await sendToDevices(c, deps, d.user_id, d.attempts, now, buildPayload(row), { collapseId: d.id, expiration })
+    // 재시도로 남는 행은 {{이름}}이 든 원래 문구를 두어 다음 회차에 다시 채운다.
+    if (outcome) {
+      await c.query(
+        r.kind === 'retried' ? 'update deliveries set data_values = $2 where id = $1'
+          : 'update deliveries set data_values = $2, title = $3, body = $4 where id = $1',
+        r.kind === 'retried' ? [d.id, JSON.stringify(outcome.snapshot)] : [d.id, JSON.stringify(outcome.snapshot), row.title, row.body])
+    }
     return record(c, 'deliveries', d.id, now, r)
   })
 }
@@ -202,10 +223,13 @@ export async function runOnce(
   shouldStop: () => boolean = () => false,
 ): Promise<RunResult> {
   const result: RunResult = { sent: 0, expired: 0, retried: 0, failed: 0, messages: 0 }
+  // 제공처 호출은 이 두 단계에서만 한다(발송 루프는 캐시만 읽는다).
+  await prefetchData(deps, now)
+  await resolveDue(deps, now)
   for (let i = 0; i < batchSize && !shouldStop(); i++) {
     const outcome = await processOne(deps, now)
     if (!outcome) break
-    if (outcome !== 'cancelled' && outcome !== 'deferred' && outcome !== 'muted') result[outcome]++
+    if (outcome !== 'cancelled' && outcome !== 'deferred' && outcome !== 'muted' && outcome !== 'skipped') result[outcome]++
   }
   for (let i = 0; i < batchSize && !shouldStop(); i++) {
     const outcome = await processMessage(deps, now)

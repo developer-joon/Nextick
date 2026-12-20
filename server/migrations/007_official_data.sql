@@ -32,3 +32,10 @@ alter table templates add column workflow jsonb;
 alter table template_items add column workflow jsonb;
 alter table routines add column workflow jsonb;
 alter table routine_items add column workflow jsonb;
+
+-- 건너뜀: 조건에 맞지 않거나(condition_unmet) 조건을 판단할 값을 받지 못한(data_unavailable) 알림. 사유는 last_error.
+alter table deliveries drop constraint deliveries_status_check;
+alter table deliveries add constraint deliveries_status_check
+  check (status in ('pending','sent','expired','failed','cancelled','skipped'));
+-- 보낼 때(또는 건너뛸 때) 쓴 값의 스냅숏. 모양은 src/data/evaluate.ts의 Snapshot.
+alter table deliveries add column data_values jsonb;

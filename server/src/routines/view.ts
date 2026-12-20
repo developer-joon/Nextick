@@ -16,7 +16,7 @@ type Delivery = {
   body: string; button_label: string; item_ids: string[]; snoozed_from: string | null; send_at: Date; completed_at: Date | null
 }
 
-export type UnitState = 'done' | 'upcoming' | 'missed' | 'past'
+export type UnitState = 'done' | 'upcoming' | 'missed' | 'past' | 'skipped'
 export type UnitView = {
   unitKey: string; title: string; body: string; buttonLabel: string; offsetDays: number | null
   sendAt: string | null; state: UnitState; deliveryId: string | null; completedAt: string | null
@@ -70,13 +70,16 @@ function build(row: Row, items: Item[], deliveries: Delivery[]): Built {
 
   const units = planned.map((u) => {
     const rows = byKey.get(u.unitKey) ?? []
-    const live = rows.filter((d) => d.status !== 'cancelled')
-      .sort((a, b) => +b.send_at - +a.send_at || (a.id < b.id ? 1 : -1))
+    const newest = (a: Delivery, b: Delivery) => +b.send_at - +a.send_at || (a.id < b.id ? 1 : -1)
+    // 건너뛴 행은 취소처럼 live에서 뺀다(달성률·끝내기에 들어가지 않는다).
+    const live = rows.filter((d) => d.status !== 'cancelled' && d.status !== 'skipped').sort(newest)
+    const last = [...rows].sort(newest)[0]
+    const skipped = !live.length && last?.status === 'skipped' ? last : null
     const done = rows.find((d) => d.completed_at)
     const state: UnitState = done ? 'done'
       : live.some((d) => d.status === 'pending') ? 'upcoming'
-      : live.length ? 'missed' : 'past'
-    const latest = live[0] ?? null
+      : live.length ? 'missed' : skipped ? 'skipped' : 'past'
+    const latest = live[0] ?? skipped
     const w = row.kind === 'cycle' ? row.workflow : row.kind === 'date' ? workflowByPos.get(u.itemPositions[0]!) ?? null : null
     return {
       unitKey: u.unitKey, title: u.title, body: u.body, buttonLabel: u.buttonLabel,

@@ -9,6 +9,7 @@ export type DeliveryRow = {
   sendAt: Date
   unitKey?: string | null
   routineName?: string
+  hasData?: boolean // 워크플로우 알림이면 true(앱이 알림 상세를 연다)
 }
 
 const MAX_PAYLOAD_BYTES = 4096
@@ -39,6 +40,7 @@ function build(d: DeliveryRow, title: string, body: string): object {
     routineId: d.routineId,
     unitKey: d.unitKey ?? null,
     routineName: d.routineName ?? null,
+    ...(d.hasData ? { hasData: true } : {}),
   }
 }
 
