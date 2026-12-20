@@ -80,7 +80,7 @@ ndb "select left(delivery_id::text,8) delivery, source, completed_at from comple
 ### 항목별 메모
 - **1**: 로그인 직후 `users`와 `identities`를 조회한다.
 - **2**: 로그아웃하면 앱이 현재 리프레시 토큰을 폐기한다. `refresh_tokens.revoked_at`이 채워졌는지 본다.
-- **5**: 액세스 토큰은 1시간 뒤 만료된다. 먼저 "검증" 탭에서 알림 허용 → 테스트 루틴 만들기를 한다(`devAuth` 켜짐 필요). 앱을 1시간 이상 둔 뒤 그 알림의 버튼을 누르면 앱이 리프레시를 한 번 보내고 완료가 기록된다. `completions`에 1건이 있고 로그아웃되지 않아야 한다.
+- **5**: 루틴 기능이 들어간 빌드에서는 `docs/runbooks/routines-device-check.md` 8번으로 확인한다(`devAuth` 없이 실제 로그인). 아래는 검증 탭을 쓰는 옛 방법이다. 액세스 토큰은 1시간 뒤 만료된다. 먼저 "검증" 탭에서 알림 허용 → 테스트 루틴 만들기를 한다(`devAuth` 켜짐 필요). 앱을 1시간 이상 둔 뒤 그 알림의 버튼을 누르면 앱이 리프레시를 한 번 보내고 완료가 기록된다. `completions`에 1건이 있고 로그아웃되지 않아야 한다.
 - **6**: 탈퇴하면 서버가 운영 DB에서 사용자를 즉시 지우고 Sign in with Apple 토큰을 철회한다. 탈퇴 전에 `ndb` 첫 쿼리로 user id 앞 8자를 적어 두고, 탈퇴 뒤 `users`·`identities`·`refresh_tokens`에 그 값이 없는지 본다. 워커 로그는 `kubectl --context k6s-cluster -n nextick logs deploy/nextick-worker --since=10m`.
 - **7**: 탈퇴 직후 같은 계정으로 로그인하면 새 계정이므로 닉네임이 새로 생성되고 약관 화면이 다시 나온다.
 
@@ -98,7 +98,7 @@ ndb "select left(delivery_id::text,8) delivery, source, completed_at from comple
 | 2 | OK | 카카오 재로그인 → 같은 사용자(부지런한사슴9537) |
 | 3 | 미확인 | 토글 끔 상태는 따로 보지 않음 |
 | 4 | OK | 변경 저장됨, `성실한고래4612` 입력 시 중복 문구 |
-| 5 | 보류 | 루틴 화면이 아직 없어 TestFlight 빌드로는 확인 불가. 루틴 기능 구현 뒤 확인 |
+| 5 | 보류 | 루틴 화면이 아직 없어 TestFlight 빌드로는 확인 불가. 루틴 기능 구현 뒤 `docs/runbooks/routines-device-check.md` 8번에서 확인 |
 | 6 | OK(서버) | 사용자·identities·refresh_tokens 행 삭제, 워커·API 오류 로그 없음. iPhone 설정 목록은 미확인 |
 | 7 카카오 | OK | 탈퇴 후 DB 행 없음 |
 | 7 Google | OK | 탈퇴 후 DB 행 없음 |

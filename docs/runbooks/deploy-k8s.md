@@ -6,7 +6,7 @@ Nextick 서버를 로컬 Mac에서 k6s 클러스터(`k6s-cluster` 컨텍스트)�
 
 | 리소스 | 내용 |
 |---|---|
-| `nextick-api` Deployment (2개) | `ROLE=api`. 시작 전 init 컨테이너가 마이그레이션을 돌린다 |
+| `nextick-api` Deployment (2개) | `ROLE=api`. 시작 전 init 컨테이너가 마이그레이션과 공식 루틴 seed를 돌린다 |
 | `nextick-worker` Deployment (1개) | `ROLE=worker`. 푸시 발송 |
 | `nextick-postgres` StatefulSet | PostgreSQL 17, Longhorn 10Gi |
 | `nextick-backup` CronJob | 매일 04:00(KST) `pg_dump`, 30일치 보관. 백업 PVC는 `helm uninstall` 해도 남는다 |
@@ -54,6 +54,8 @@ deploy/deploy.sh
 curl -s https://nextick.k6s.app/readyz   # {"status":"ok"}
 ```
 
+배포할 때마다 api 파드의 init 컨테이너가 마이그레이션 다음에 `node dist/seed.js`를 실행해 `server/content/official/`의 공식 루틴 JSON을 DB에 넣는다(같은 slug는 갱신). 별도 단계는 없다. 로그인 값이 필요하면 `--set auth.googleClientId=<...> --set-string auth.kakaoAppId=<...>`를 함께 넘긴다(`docs/runbooks/routines-device-check.md`).
+
 스크립트가 하는 일:
 1. 같은 커밋 이미지가 없을 때만 빌드·푸시한다.
 2. `helm upgrade --install`로 배포하고 준비될 때까지 기다린다. 실패하면 직전 성공 상태로 되돌린다.
@@ -73,6 +75,7 @@ k() { kubectl --context k6s-cluster -n nextick "$@"; }
 k get pods
 k logs deploy/nextick-api -f
 k logs deploy/nextick-worker -f
+k logs deploy/nextick-api -c seed                                  # seed init 컨테이너 로그
 k exec -it nextick-postgres-0 -- psql -U nextick -d nextick       # DB 접속
 k create job --from=cronjob/nextick-backup backup-now               # 지금 백업
 ```
