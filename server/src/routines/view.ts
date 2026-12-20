@@ -10,7 +10,7 @@ type Row = RoutineRow & {
 }
 type Delivery = {
   id: string; routine_id: string; unit_key: string | null; status: string; title: string
-  body: string; button_label: string; item_ids: string[]; send_at: Date; completed_at: Date | null
+  body: string; button_label: string; item_ids: string[]; snoozed_from: string | null; send_at: Date; completed_at: Date | null
 }
 
 export type UnitState = 'done' | 'upcoming' | 'missed' | 'past'
@@ -41,7 +41,7 @@ async function load(q: Q, where: string, params: unknown[]) {
        where routine_id = any($1) order by position`, [ids])).rows)
       (items.get(i.routine_id) ?? items.set(i.routine_id, []).get(i.routine_id)!).push(i)
     for (const d of (await q.query<Delivery>(
-      `select d.id, d.routine_id, d.unit_key, d.status, d.title, d.body, d.button_label, d.item_ids, d.send_at, k.completed_at
+      `select d.id, d.routine_id, d.unit_key, d.status, d.title, d.body, d.button_label, d.item_ids, d.snoozed_from, d.send_at, k.completed_at
        from deliveries d left join completions k on k.delivery_id = d.id
        where d.routine_id = any($1)`, [ids])).rows)
       (deliveries.get(d.routine_id) ?? deliveries.set(d.routine_id, []).get(d.routine_id)!).push(d)

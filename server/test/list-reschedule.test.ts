@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
-import { createRoutineFromTemplate, editRoutine, type EditPatch } from '../src/routines/store.js'
+import { createRoutineFromTemplate, editRoutine, snoozeDelivery, type EditPatch } from '../src/routines/store.js'
 import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
@@ -102,6 +102,7 @@ describe('목록형 진행 중 수정', () => {
     await edit(userId, id, { list: { perDay: 2 } }, NOW)
     const all = await rows(id)
     const fresh = all.filter((d) => d.status === 'pending' && d.id !== d4.id)
+    expect((await pool.query('select start_date::text as s from routines where id = $1', [id])).rows[0].s).toBe('2026-12-05')
     expect(fresh.map((d) => d.unit_key)).toEqual(['day:2026-12-05', 'day:2026-12-06', 'day:2026-12-07'])
     expect(fresh.map((d) => d.item_ids.map((x: string) => no.get(x)))).toEqual([[5, 6], [7, 8], [9, 10]])
     const planned = all.flatMap((d) => d.item_ids.map((x: string) => no.get(x))).sort((a, b) => a - b)
@@ -121,5 +122,32 @@ describe('목록형 진행 중 수정', () => {
       'day:2026-12-04', 'day:2026-12-05', 'day:2026-12-06'])
     expect(d.progress).toEqual({ done: 0, total: 6 })
     await app.close()
+  })
+
+  // 살아 있는(보냈거나 보낼) 행의 항목 번호. 취소되고 완료도 없는 행은 뺀다.
+  const liveItems = async (id: string, no: Map<string, number>) =>
+    (await rows(id)).filter((d) => d.status !== 'cancelled')
+      .flatMap((d) => d.item_ids.map((x: string) => no.get(x))).sort((a, b) => a - b)
+
+  it('묶음: 수정 시점에 재시도 중인 지난 대기 행의 항목은 다시 계획하지 않는다', async () => {
+    const { userId, id, no } = await setup('bundle')
+    await pool.query(
+      `update deliveries set status = 'pending', next_attempt_at = '2026-12-03T02:00:00Z'
+       where routine_id = $1 and unit_key = 'day:2026-12-03'`, [id])
+    await edit(userId, id, { list: { perDay: 2 } }, NOW)
+    expect(await liveItems(id, no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  it.each([
+    ['알림 전', new Date('2026-12-02T23:00:00Z')], // 12/3 08:00 KST
+    ['알림 뒤', NOW], // 12/3 10:00 KST
+  ])('묶음: 보내기 전 단위를 미룬 뒤 수정(%s)해도 항목이 빠지거나 겹치지 않는다', async (_, editAt) => {
+    const { userId, id, no } = await setup('bundle')
+    await pool.query(`update deliveries set status = 'pending' where routine_id = $1 and unit_key = 'day:2026-12-03'`, [id])
+    const d3 = (await rows(id)).find((d) => d.unit_key === 'day:2026-12-03')!
+    const snoozedAt = new Date('2026-12-02T23:00:00Z')
+    expect((await tx((c) => snoozeDelivery(c, userId, d3.id, snoozedAt))).code).toBe(201)
+    await edit(userId, id, { list: { perDay: 2 } }, editAt)
+    expect(await liveItems(id, no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
   })
 })

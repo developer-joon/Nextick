@@ -72,19 +72,34 @@ export function buildScheduleInput(r: RoutineRow, items: ItemRow[], exclude: Set
   }
 }
 
-export type PlanRow = { item_ids: string[]; status: string; send_at: Date; completed_at: Date | null }
-
-// 목록형을 진행 중에 다시 계획하면 start_date가 쓴 행들의 날짜 뒤로 옮겨진다(editRoutine).
-// 그래서 start_date 전 현지 날짜에 쓴(발송·만료·실패·완료) 행이 새 계획 밖으로 빠진 단위이고, 그 항목은 계획에서 뺀다.
-// rescheduleRoutine과 view가 같은 규칙으로 계획하도록 둘 다 이 함수를 쓴다.
-export function rowsBeforeStart<T extends PlanRow>(r: RoutineRow, rows: T[]): T[] {
-  if (r.kind !== 'list' || !r.start_date_text) return []
-  return rows.filter((d) => (['sent', 'expired', 'failed'].includes(d.status) || d.completed_at)
-    && DateTime.fromJSDate(d.send_at, { zone: r.time_zone }).toISODate()! < r.start_date_text!)
+export type PlanRow = {
+  item_ids: string[]; status: string; send_at: Date; completed_at: Date | null; snoozed_from: string | null
 }
 
-export const excludedItemIds = (r: RoutineRow, rows: PlanRow[]): Set<string> =>
-  new Set(rowsBeforeStart(r, rows).flatMap((d) => d.item_ids))
+// 쓴 행: 이미 보냈거나(발송·만료·실패·완료) 아직 보낼 행(지난 대기 행·미루기 행).
+// 미래의 일반 대기 행은 다시 계획할 때 지우고 새로 만들므로 쓴 행이 아니다.
+// now 없이(view) 부르면 대기 행을 모두 쓴 행으로 본다. 재계획 뒤 start_date 전 날짜에는 미래 일반 대기 행이 남지 않는다.
+function isUsed(d: PlanRow, now?: Date): boolean {
+  if (d.completed_at || ['sent', 'expired', 'failed'].includes(d.status)) return true
+  return d.status === 'pending' && (!now || d.send_at <= now || d.snoozed_from !== null)
+}
+
+const localDate = (d: PlanRow, zone: string) => DateTime.fromJSDate(d.send_at, { zone }).toISODate()!
+
+// 목록형을 진행 중에 다시 계획하면 start_date가 쓴 행들의 날짜 뒤로 옮겨진다(editRoutine).
+// 그래서 start_date 전 현지 날짜의 쓴 행이 새 계획 밖으로 빠진 단위이고, 그 항목은 계획에서 뺀다.
+// rescheduleRoutine과 view가 같은 규칙으로 계획하도록 둘 다 이 함수를 쓴다.
+export function rowsBeforeStart<T extends PlanRow>(r: RoutineRow, rows: T[], now?: Date): T[] {
+  if (r.kind !== 'list' || !r.start_date_text) return []
+  return rows.filter((d) => isUsed(d, now) && localDate(d, r.time_zone) < r.start_date_text!)
+}
+
+export const excludedItemIds = (r: RoutineRow, rows: PlanRow[], now?: Date): Set<string> =>
+  new Set(rowsBeforeStart(r, rows, now).flatMap((d) => d.item_ids))
+
+const loadPlanRows = async (c: PoolClient, routineId: string) => (await c.query<PlanRow>(
+  `select d.item_ids, d.status, d.send_at, d.snoozed_from, k.completed_at
+   from deliveries d left join completions k on k.delivery_id = d.id where d.routine_id = $1`, [routineId])).rows
 
 export async function rescheduleRoutine(c: PoolClient, routineId: string, now: Date): Promise<void> {
   const r = (await c.query<RoutineRow>(
@@ -96,10 +111,7 @@ export async function rescheduleRoutine(c: PoolClient, routineId: string, now: D
      where routine_id = $1 order by position`, [routineId])).rows
   const byPosition = new Map<number, string>(items.map((i) => [i.position, i.id]))
 
-  const rows = (await c.query<PlanRow>(
-    `select d.item_ids, d.status, d.send_at, k.completed_at
-     from deliveries d left join completions k on k.delivery_id = d.id where d.routine_id = $1`, [routineId])).rows
-  const input = buildScheduleInput(r, items, excludedItemIds(r, rows))
+  const input = buildScheduleInput(r, items, excludedItemIds(r, await loadPlanRows(c, routineId), now))
   const { future } = splitByNow(planUnits(input), now)
 
   const kept = (await c.query<{ unit_key: string }>(
@@ -202,14 +214,13 @@ export async function editRoutine(
   if (replan && r.kind === 'list') {
     // 쓴 행이 있으면 남은 항목만 다시 계획한다. 시작일은 쓴 행의 마지막 현지 날짜 다음 날 이후로,
     // patch에 없으면 그중 알림 시각이 아직 오지 않은 가장 이른 날로 정한다(묶음 날짜 키 충돌 방지).
-    const x = (await c.query<{ last: string | null; start: string; m: number; zone: string }>(
-      `select (select max((d.send_at at time zone r.time_zone)::date)::text from deliveries d
-               where d.routine_id = r.id and (d.status in ('sent','expired','failed')
-                 or exists (select 1 from completions k where k.delivery_id = d.id))) as last,
-              r.start_date::text as start, r.notify_minutes as m, r.time_zone as zone
-       from routines r where r.id = $1`, [routineId])).rows[0]!
-    if (x.last) {
-      const after = DateTime.fromISO(x.last).plus({ days: 1 }).toISODate()!
+    const x = (await c.query<{ start: string; m: number; zone: string }>(
+      `select start_date::text as start, notify_minutes as m, time_zone as zone from routines where id = $1`,
+      [routineId])).rows[0]!
+    const last = (await loadPlanRows(c, routineId)).filter((d) => isUsed(d, now))
+      .reduce<string | null>((m, d) => { const l = localDate(d, x.zone); return !m || l > m ? l : m }, null)
+    if (last) {
+      const after = DateTime.fromISO(last).plus({ days: 1 }).toISODate()!
       const today = DateTime.fromJSDate(now, { zone: x.zone }).startOf('day')
       const first = p.startDate !== undefined ? x.start
         : (today.set({ hour: Math.floor(x.m / 60), minute: x.m % 60 }) > DateTime.fromJSDate(now) ? today : today.plus({ days: 1 })).toISODate()!
