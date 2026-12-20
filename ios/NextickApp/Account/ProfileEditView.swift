@@ -90,6 +90,7 @@ struct ProfileEditView: View {
                 color = me?.color ?? 0
             }
         }
+        .interactiveDismissDisabled(saving)
     }
 
     private var providerName: String {
