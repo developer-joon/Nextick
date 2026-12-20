@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
+import { IANAZone } from 'luxon'
 import type { AuthHook } from '../auth.js'
 import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
+import { findBannedWord } from '../content/filter.js'
 import { normalizeNickname } from '../accounts/nickname.js'
 import { deleteUser } from '../accounts/deleteUser.js'
 import { withTx } from '../db.js'
@@ -16,9 +18,13 @@ export function registerMeRoutes(
   apple: AppleClient,
 ): void {
   app.get('/v1/me', { preHandler: auth }, async (req, reply) => {
-    const { rows } = await pool.query<{ id: string; nickname: string | null; provider: string | null }>(
-      `select u.id, u.nickname,
-              (select i.provider from identities i where i.user_id = u.id order by i.created_at limit 1) as provider
+    const { rows } = await pool.query<{
+      id: string; nickname: string | null; provider: string | null; bio: string; color: number; followers: number; following: number
+    }>(
+      `select u.id, u.nickname, u.bio, u.color,
+              (select i.provider from identities i where i.user_id = u.id order by i.created_at limit 1) as provider,
+              (select count(*)::int from follows f where f.target_id = u.id) as followers,
+              (select count(*)::int from follows f where f.user_id = u.id) as following
        from users u where u.id = $1`,
       [req.userId],
     )
@@ -26,32 +32,130 @@ export function registerMeRoutes(
     return rows[0]
   })
 
-  app.patch<{ Body: { nickname: string } }>(
+  app.patch<{ Body: { nickname?: string; bio?: string; color?: number } }>(
     '/v1/me',
     {
       preHandler: auth,
       schema: {
         body: {
           type: 'object',
-          required: ['nickname'],
           additionalProperties: false,
-          properties: { nickname: { type: 'string', maxLength: 100 } },
+          properties: {
+            nickname: { type: 'string', maxLength: 100 },
+            bio: { type: 'string', maxLength: 60 },
+            color: { type: 'integer', minimum: 0, maximum: 7 },
+          },
         },
       },
+      attachValidation: true,
     },
     async (req, reply) => {
-      const nickname = normalizeNickname(req.body.nickname)
-      if (!nickname) return reply.code(400).send({ error: 'nickname_invalid' })
+      if (req.validationError) return reply.code(400).send({ error: 'invalid_input' })
+      const { bio, color } = req.body
+      let nickname: string | undefined
+      if (req.body.nickname !== undefined) {
+        const n = normalizeNickname(req.body.nickname)
+        if (!n) return reply.code(400).send({ error: 'nickname_invalid' })
+        nickname = n
+      }
+      const texts: Record<string, string> = {}
+      if (nickname !== undefined) texts.nickname = nickname
+      if (bio !== undefined) texts.bio = bio
+      const banned = findBannedWord(texts)
+      if (banned) return reply.code(422).send({ error: 'banned_word', field: banned.field })
       try {
         const { rows } = await pool.query<{ id: string; nickname: string }>(
-          'update users set nickname = $2 where id = $1 returning id, nickname',
-          [req.userId, nickname],
+          `update users set nickname = coalesce($2, nickname), bio = coalesce($3, bio), color = coalesce($4, color)
+           where id = $1 returning id, nickname`,
+          [req.userId, nickname ?? null, bio ?? null, color ?? null],
         )
         return rows[0]
       } catch (err) {
         if ((err as { code?: string }).code === '23505') return reply.code(409).send({ error: 'nickname_taken' })
         throw err
       }
+    },
+  )
+
+  type SettingsRow = {
+    notify_routine: boolean; dnd_start: number | null; dnd_end: number | null; notify_follow_new: boolean
+    notify_comment: boolean; notify_new_follower: boolean; time_zone: string | null
+  }
+  const settingsView = (r: SettingsRow) => ({
+    notifyRoutine: r.notify_routine,
+    dnd: r.dnd_start === null || r.dnd_end === null ? null : { start: r.dnd_start, end: r.dnd_end },
+    notifyFollowNew: r.notify_follow_new,
+    notifyComment: r.notify_comment,
+    notifyNewFollower: r.notify_new_follower,
+    timeZone: r.time_zone,
+  })
+  const SETTINGS_COLUMNS = 'notify_routine, dnd_start, dnd_end, notify_follow_new, notify_comment, notify_new_follower, time_zone'
+
+  app.get('/v1/me/settings', { preHandler: auth }, async (req, reply) => {
+    const { rows } = await pool.query<SettingsRow>(`select ${SETTINGS_COLUMNS} from users where id = $1`, [req.userId])
+    if (!rows[0]) return reply.code(401).send({ error: 'unauthorized' })
+    return settingsView(rows[0])
+  })
+
+  type SettingsBody = {
+    notifyRoutine?: boolean; dnd?: { start: number; end: number } | null; notifyFollowNew?: boolean
+    notifyComment?: boolean; notifyNewFollower?: boolean; timeZone?: string
+  }
+  app.patch<{ Body: SettingsBody }>(
+    '/v1/me/settings',
+    {
+      preHandler: auth,
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            notifyRoutine: { type: 'boolean' },
+            dnd: {
+              anyOf: [
+                { type: 'null' },
+                {
+                  type: 'object',
+                  required: ['start', 'end'],
+                  additionalProperties: false,
+                  properties: {
+                    start: { type: 'integer', minimum: 0, maximum: 1439 },
+                    end: { type: 'integer', minimum: 0, maximum: 1439 },
+                  },
+                },
+              ],
+            },
+            notifyFollowNew: { type: 'boolean' },
+            notifyComment: { type: 'boolean' },
+            notifyNewFollower: { type: 'boolean' },
+            timeZone: { type: 'string', maxLength: 100 },
+          },
+        },
+      },
+      attachValidation: true,
+    },
+    async (req, reply) => {
+      if (req.validationError) return reply.code(400).send({ error: 'invalid_input' })
+      const b = req.body
+      if (b.timeZone !== undefined && !IANAZone.isValidZone(b.timeZone)) return reply.code(400).send({ error: 'invalid_input' })
+      const dndSet = b.dnd !== undefined
+      const { rows } = await pool.query<SettingsRow>(
+        `update users set
+           notify_routine = coalesce($2, notify_routine),
+           dnd_start = case when $3::boolean then $4::int else dnd_start end,
+           dnd_end = case when $3::boolean then $5::int else dnd_end end,
+           notify_follow_new = coalesce($6, notify_follow_new),
+           notify_comment = coalesce($7, notify_comment),
+           notify_new_follower = coalesce($8, notify_new_follower),
+           time_zone = coalesce($9, time_zone)
+         where id = $1 returning ${SETTINGS_COLUMNS}`,
+        [
+          req.userId, b.notifyRoutine ?? null, dndSet, b.dnd?.start ?? null, b.dnd?.end ?? null,
+          b.notifyFollowNew ?? null, b.notifyComment ?? null, b.notifyNewFollower ?? null, b.timeZone ?? null,
+        ],
+      )
+      if (!rows[0]) return reply.code(401).send({ error: 'unauthorized' })
+      return settingsView(rows[0])
     },
   )
 

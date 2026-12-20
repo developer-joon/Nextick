@@ -11,7 +11,7 @@ describe('migrate', () => {
 
   it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적용하지 않는다', async () => {
     await pool.query('drop schema public cascade; create schema public')
-    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql'])
+    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql', '006_community.sql'])
     expect(await runMigrations(pool, 'migrations')).toEqual([])
   })
 
@@ -57,6 +57,26 @@ describe('migrate', () => {
     await pool.query('select fields from template_items')
     await pool.query('select fields from routine_items')
     await pool.query('select list_format, list_columns from routines')
+  })
+
+  it('006 적용 뒤 커뮤니티 테이블과 users 기본값이 있다', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    await runMigrations(pool, 'migrations')
+    for (const t of ['comments', 'follows', 'blocks', 'reports', 'moderation_actions', 'push_messages']) {
+      await pool.query(`select 1 from ${t}`)
+    }
+    await pool.query('select announced_at from templates')
+    await pool.query('select deferred_until from deliveries')
+    const { rows } = await pool.query(
+      `insert into users default values
+       returning bio, color, suspended_at, time_zone, notify_routine, dnd_start, dnd_end, notify_follow_new, notify_comment, notify_new_follower`,
+    )
+    expect(rows[0]).toEqual({
+      bio: '', color: 0, suspended_at: null, time_zone: null, notify_routine: true, dnd_start: null, dnd_end: null,
+      notify_follow_new: true, notify_comment: true, notify_new_follower: false,
+    })
+    const { rows: u } = await pool.query<{ id: string }>('insert into users default values returning id')
+    await expect(pool.query('insert into follows (user_id, target_id) values ($1, $1)', [u[0]!.id])).rejects.toThrow(/check/)
   })
 
   it('005는 묶음 발송 키 day:N을 day:<날짜>로 옮긴다', async () => {
