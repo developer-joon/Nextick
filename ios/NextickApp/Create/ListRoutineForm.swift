@@ -6,6 +6,7 @@ struct ListRoutineForm: View {
     @Bindable var store: CreateStore
     @State private var sheet: ListItemSheet?
     @State private var pendingFormat: ListFormat?
+    @State private var pendingColumn: Int?
 
     private static let previewCount = 3
     private static let formats: [(ListFormat, String)] = [
@@ -78,6 +79,11 @@ struct ListRoutineForm: View {
             Button("바꾸기", role: .destructive) { store.setListFormat(format) }
             Button("취소", role: .cancel) {}
         }
+        .alert("이 칸의 내용이 모두 지워져요", isPresented: Binding(get: { pendingColumn != nil }, set: { if !$0 { pendingColumn = nil } }),
+               presenting: pendingColumn) { column in
+            Button("지우기", role: .destructive) { store.removeListColumn(at: column) }
+            Button("취소", role: .cancel) {}
+        }
     }
 
     private var columnsSection: some View {
@@ -87,9 +93,10 @@ struct ListRoutineForm: View {
                     TextField(i == 0 ? LocalizedStringKey("첫 칸 (필수)") : LocalizedStringKey("칸 이름"), text: $store.listDraft.columns[i])
                         .limit($store.listDraft.columns[i], CreateLimit.column)
                     if i > 0 {
-                        Button { store.removeListColumn(at: i) } label: {
+                        Button { removeColumn(i) } label: {
                             Image(systemName: "minus.circle.fill").foregroundStyle(Theme.destructive)
                         }
+                        .accessibilityLabel("칸 지우기")
                         .buttonStyle(.borderless)
                     }
                 }
@@ -111,6 +118,12 @@ struct ListRoutineForm: View {
         }
         .buttonStyle(.borderless)
         .disabled(!enabled)
+    }
+
+    /// Asks first when any item has text in that column.
+    private func removeColumn(_ index: Int) {
+        let filled = store.listDraft.items.contains { index < $0.count && CreateStore.filled($0[index]) }
+        if filled { pendingColumn = index } else { store.removeListColumn(at: index) }
     }
 
     private func choose(_ format: ListFormat) {
