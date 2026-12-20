@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { viewerFilter } from '../community/viewer.js'
+import { SOURCES } from '../data/registry.js'
+import type { SourceId } from '../data/types.js'
 import type { Workflow } from '../data/workflow.js'
 
 type SummaryRow = {
@@ -40,7 +42,9 @@ export const SELECT_COLUMNS = `
          (t.workflow is not null or exists (select 1 from template_items i where i.template_id = t.id and i.workflow is not null)) as has_data,
          (coalesce((t.workflow->'condition'->>'enabled')::boolean, false)
            or exists (select 1 from template_items i where i.template_id = t.id
-                      and coalesce((i.workflow->'condition'->>'enabled')::boolean, false))) as conditional`
+                      and coalesce((i.workflow->'condition'->>'enabled')::boolean, false))) as conditional,
+         coalesce(t.workflow->>'source', (select i.workflow->>'source' from template_items i
+                    where i.template_id = t.id and i.workflow is not null order by i.position limit 1)) as data_source`
 
 export const SELECT_FROM = `
   from templates t left join users u on u.id = t.author_id
@@ -53,7 +57,7 @@ export const SELECT = `select${SELECT_COLUMNS}${SELECT_FROM}
 const HUB = ' and t.published'
 
 export type Row = SummaryRow & {
-  cycle_weekdays: number[] | null; workflow: Workflow | null; has_data: boolean; conditional: boolean
+  cycle_weekdays: number[] | null; workflow: Workflow | null; has_data: boolean; conditional: boolean; data_source: SourceId | null
   id: string; name: string; emoji: string; category_id: string; downloads: number; is_official: boolean
   description: string; button_label: string; list_send_mode: string | null; author_nickname: string | null
   author_id: string | null; list_format: string | null; list_columns: string[] | null; source_note: string; likes: number
@@ -65,7 +69,7 @@ export function toSummary(r: Row) {
     id: r.id, name: r.name, emoji: r.emoji, kind: r.kind, categoryId: r.category_id,
     summary: templateSummary(r), downloads: r.downloads, isOfficial: r.is_official,
     authorId: r.author_id, authorNickname: r.author_nickname, likes: r.likes,
-    hasData: r.has_data, conditional: r.conditional,
+    hasData: r.has_data, conditional: r.conditional, sourceName: r.data_source ? SOURCES[r.data_source]?.name ?? null : null,
   }
 }
 

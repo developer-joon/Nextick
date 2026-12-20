@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg'
 import { findBannedWord } from '../content/filter.js'
-import { parseWorkflow, validateInputs, workflowTexts, type Workflow } from '../data/workflow.js'
+import { parseWorkflow, tokensAllowed, validateInputs, workflowTexts, type Workflow } from '../data/workflow.js'
 import { announceTemplate } from '../push/messages.js'
 import { LIST_COLUMNS, listItemText, listRequired, type ListFormat } from './listText.js'
 
@@ -47,6 +47,8 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
       const body = (it.body as string | undefined) ?? ''
       const workflow = it.workflow === undefined || it.workflow === null ? null : parseWorkflow(it.workflow, [title, body], false)
       if (workflow === null && it.workflow !== undefined && it.workflow !== null) return null
+      // 워크플로우가 없는 단계의 문구에는 {{이름}}을 쓸 수 없다.
+      if (workflow === null && !tokensAllowed([title, body], [], false)) return null
       items.push({ title, body, buttonLabel: (it.buttonLabel as string | null | undefined)?.trim() ?? null, offsetDays: it.offsetDays, workflow })
     }
     return { ...common, kind: 'date', dateLabel: b.dateLabel.trim(), items }
@@ -67,6 +69,7 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
     const body = (c.body as string | undefined) ?? ''
     const workflow = c.workflow === undefined || c.workflow === null ? null : parseWorkflow(c.workflow, [title, body], true)
     if (workflow === null && c.workflow !== undefined && c.workflow !== null) return null
+    if (workflow === null && !tokensAllowed([title, body], [], true)) return null
     return { ...common, kind: 'cycle', cycle: { unit: c.unit, interval: c.interval, count: c.count, title, body, weekdays, workflow } }
   }
 

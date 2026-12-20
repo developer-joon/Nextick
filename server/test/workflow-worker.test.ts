@@ -338,6 +338,47 @@ describe('GET /v1/deliveries/:id', () => {
     expect((await a.inject({ method: 'GET', url: '/v1/deliveries/nope', headers: u.auth })).statusCode).toBe(404)
   })
 
+  it('주기형 상세 설명의 {{회차}}: 문구를 채워 보내고 상세에도 회차가 들어간다', async () => {
+    const u = await newUser()
+    const r = (await pool.query(
+      `insert into routines (user_id, name, kind, emoji, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
+                             cycle_title, cycle_body, workflow)
+       values ($1, '환율', 'cycle', '💱', '2027-02-17', 540, 'Asia/Seoul', 'day', 1, 3, '{{회차}}회차', '{{환율}}원', $2) returning id`,
+      [u.userId, JSON.stringify(fxWorkflow({ detail: '{{회차}}번째 확인 · {{환율}}원' }))])).rows[0].id
+    const d = (await pool.query(
+      `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at, unit_key)
+       values ($1, $2, '2회차', '{{환율}}원', '완료', $3, $3, 'cycle:2') returning id`, [r, u.userId, NOW])).rows[0].id
+    await runOnce(deps(), NOW)
+    expect(apns.requests[0]!.body.aps.alert).toEqual({ title: '2회차', body: '1,380.5원' })
+    const g = (await app().inject({ method: 'GET', url: `/v1/deliveries/${d}`, headers: u.auth })).json()
+    expect(g).toMatchObject({ title: '2회차', body: '1,380.5원', detail: '2번째 확인 · 1,380.5원' })
+  })
+
+  it('채우지 못하고 남은 행(끔·만료·건너뜀)은 {{이름}} 대신 기본 문구', async () => {
+    const u = await newUser()
+    const a = app()
+    const get = async (id: string) => (await a.inject({ method: 'GET', url: `/v1/deliveries/${id}`, headers: u.auth })).json()
+    const fallback = { title: '환율 확인', body: '오늘 환율을 받지 못했어요' }
+
+    const skipped = await dateDelivery(u.userId, fxWorkflow({ condition: lte1350 }), '{{환율}}원')
+    await runOnce(deps(), NOW)
+    expect(await get(skipped.deliveryId)).toMatchObject({ status: 'skipped', ...fallback })
+
+    const expired = await dateDelivery(u.userId, fxWorkflow(), '{{환율}}원', at(-7 * HOUR))
+    await runOnce(deps(), NOW)
+    expect(await get(expired.deliveryId)).toMatchObject({ status: 'expired', ...fallback })
+
+    await pool.query('update users set notify_routine = false where id = $1', [u.userId])
+    const muted = await dateDelivery(u.userId, fxWorkflow(), '{{환율}}원')
+    await runOnce(deps(), NOW)
+    expect(await get(muted.deliveryId)).toMatchObject({ status: 'sent', ...fallback })
+
+    // 워크플로우 없는 알림은 그대로
+    const plain = await dateDelivery(u.userId, null, '그냥 {{x}}')
+    await runOnce(deps(), NOW)
+    expect(await get(plain.deliveryId)).toMatchObject({ title: '환전 · D-day', body: '그냥 {{x}}' })
+  })
+
   it('값을 못 받은 알림: data null, detail null', async () => {
     fxResponse = { status: 500 }
     const u = await newUser()

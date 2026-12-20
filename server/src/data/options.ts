@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type pg from 'pg'
 import { withTx } from '../db.js'
+import { DataFetchError } from './http.js'
 import { enabledSources } from './registry.js'
 import { airStations } from './sources/air.js'
 import { stockList } from './sources/stock.js'
@@ -81,10 +82,12 @@ export async function syncOptions(pool: pg.Pool, env: DataEnv, now: Date): Promi
     if (!sync) continue
     try {
       const rows = await sync.list(env, now)
-      if (rows.length === 0) throw new Error('empty list')
+      if (rows.length === 0) throw new DataFetchError('empty list')
       await save(pool, source.id, sync.input, rows, true)
       result[source.id] = rows.length
-    } catch {
+    } catch (err) {
+      // DataFetchError 메시지에는 URL·키가 없다. 그 밖의 오류는 메시지를 남기지 않는다.
+      console.error(`options: ${source.id} sync failed`, err instanceof DataFetchError ? err.message : 'unknown')
       result[source.id] = 'failed'
     }
   }

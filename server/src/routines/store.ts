@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg'
 import { DateTime } from 'luxon'
 import { viewerFilter } from '../community/viewer.js'
 import type { SourceId } from '../data/types.js'
-import { fillPicks, pickInputs, validateInputs, validThreshold, type Workflow } from '../data/workflow.js'
+import { fillPicks, pickInputs, tokensAllowed, validateInputs, validThreshold, type Workflow } from '../data/workflow.js'
 import { planUnits, splitByNow, type ScheduleInput } from './schedule.js'
 
 export type StartOptions = {
@@ -213,6 +213,12 @@ export async function editRoutine(
   if (p.notifyMinutes !== undefined) set('notify_minutes', p.notifyMinutes)
   if (p.timeZone !== undefined) set('time_zone', p.timeZone)
   if (p.cycle) {
+    // 바꾼 제목·본문의 {{이름}}은 루틴 워크플로우의 값 이름과 회차만 쓸 수 있다.
+    const texts = [p.cycle.title, p.cycle.body].filter((x): x is string => x !== undefined)
+    if (texts.length) {
+      const w = (await c.query<{ workflow: Workflow | null }>('select workflow from routines where id = $1', [routineId])).rows[0]!.workflow
+      if (!tokensAllowed(texts, w?.values.map((v) => v.label) ?? [], true)) throw new InvalidEdit()
+    }
     if (p.cycle.unit !== undefined) set('cycle_unit', p.cycle.unit)
     if (p.cycle.interval !== undefined) set('cycle_interval', p.cycle.interval)
     if (p.cycle.count !== undefined) set('cycle_count', p.cycle.count)
@@ -235,10 +241,15 @@ export async function editRoutine(
 
   let removed: { id: string }[] = []
   if (p.items) {
-    const own = new Set((await c.query<{ id: string }>(
-      'select id from routine_items where routine_id = $1', [routineId])).rows.map((x) => x.id))
+    const own = new Map((await c.query<{ id: string; workflow: Workflow | null }>(
+      'select id, workflow from routine_items where routine_id = $1', [routineId])).rows.map((x) => [x.id, x.workflow]))
     const ids = p.items.map((i) => i.id).filter((x): x is string => x !== undefined)
     if (ids.some((x) => !own.has(x)) || new Set(ids).size !== ids.length) throw new InvalidEdit()
+    // 문구의 {{이름}}은 그 단계 워크플로우의 값 이름만 쓸 수 있다. 새 단계에는 워크플로우가 없다.
+    for (const it of p.items) {
+      const w = it.id ? own.get(it.id) : null
+      if (!tokensAllowed([it.title, it.body ?? ''], w?.values.map((v) => v.label) ?? [], false)) throw new InvalidEdit()
+    }
     // 삭제된 항목의 deliveries는 item_ids가 FK가 아니라서 그대로 남는다.
     removed = (await c.query<{ id: string }>(
       'delete from routine_items where routine_id = $1 and id <> all($2::uuid[]) returning id', [routineId, ids])).rows

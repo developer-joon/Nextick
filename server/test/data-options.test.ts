@@ -176,4 +176,34 @@ describe('워커의 선택지 동기화', () => {
       expect(await options('air', 'station')).toEqual([{ code: '중구', name: '중구' }])
     })
   })
+
+  it('실패하면 다음 날이 아니라 1시간 뒤에 다시 한다', async () => {
+    const apns: ApnsClient = { send: async () => ({ kind: 'ok' }), close: async () => {} }
+    let reply: FakeHttpResponse = { status: 500 }
+    let now = NOW
+    const wait = async (until: () => boolean | Promise<boolean>) => {
+      for (let i = 0; i < 100 && !(await until()); i++) await new Promise((r) => setTimeout(r, 20))
+    }
+    await withServer(() => reply, async (url, requests) => {
+      const w = startWorker({ pool, apns, data: env(url) }, 10, () => now)
+      try {
+        await wait(() => requests.length >= 1)
+        expect(requests).toHaveLength(1)
+        reply = { status: 200, body: airList([{ stationName: '중구', addr: '' }]) }
+        now = new Date(NOW.getTime() + 30 * 60_000)
+        await new Promise((r) => setTimeout(r, 200))
+        expect(requests).toHaveLength(1)
+        now = new Date(NOW.getTime() + 61 * 60_000)
+        await wait(async () => (await options('air', 'station')).length > 0)
+        expect(await options('air', 'station')).toEqual([{ code: '중구', name: '중구' }])
+        // 성공한 뒤에는 같은 날 다시 하지 않는다.
+        const n = requests.length
+        now = new Date(NOW.getTime() + 3 * 60 * 60_000)
+        await new Promise((r) => setTimeout(r, 200))
+        expect(requests).toHaveLength(n)
+      } finally {
+        await w.stop()
+      }
+    })
+  })
 })

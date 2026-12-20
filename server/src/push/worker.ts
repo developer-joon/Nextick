@@ -19,6 +19,7 @@ export type RunResult = { sent: number; expired: number; retried: number; failed
 
 const HOUR_MS = 3600_000
 const MAX_AGE_MS = 6 * HOUR_MS
+const SYNC_RETRY_MS = HOUR_MS
 const MESSAGE_MAX_AGE_MS = 24 * HOUR_MS
 const MAX_ATTEMPTS = 5
 const BASE_BACKOFF_MS = 30_000
@@ -249,6 +250,7 @@ export function startWorker(
   let timer: NodeJS.Timeout | undefined
   let purgedOn = '' // 마지막으로 purgeResolved를 돌린 UTC 날짜. 시작할 때 한 번 돈다.
   let syncedOn = '' // 마지막으로 syncOptions를 시작한 서울 날짜. 시작할 때 한 번 돈다.
+  let syncRetryAt: number | null = null // 실패한 소스가 있으면 이 시각 뒤에 다시 돈다.
   let syncing: Promise<void> = Promise.resolve()
 
   const loop = (async () => {
@@ -278,17 +280,20 @@ export function startWorker(
           console.error('worker: purgeResolved failed', err instanceof Error ? err.message : 'unknown')
         }
       }
-      // 선택지 동기화는 제공처 호출이 길 수 있어 발송을 막지 않게 따로 돌린다. 실패해도 그날은 다시 하지 않는다.
+      // 선택지 동기화는 제공처 호출이 길 수 있어 발송을 막지 않게 따로 돌린다. 실패한 소스가 있으면 1시간 뒤에 다시 한다.
       const seoulDay = DateTime.fromJSDate(now, { zone: 'Asia/Seoul' }).toISODate() ?? ''
-      if (seoulDay !== syncedOn) {
+      if (seoulDay !== syncedOn || (syncRetryAt !== null && now.getTime() >= syncRetryAt)) {
         syncedOn = seoulDay
+        syncRetryAt = null
         syncing = syncing.then(async () => {
           try {
             const r = await syncOptions(deps.pool, deps.data, now)
             const parts = Object.entries(r).map(([k, v]) => `${k}=${v}`)
             if (parts.length > 0) console.log(`worker: options ${parts.join(' ')}`)
+            if (Object.values(r).includes('failed')) syncRetryAt = now.getTime() + SYNC_RETRY_MS
           } catch (err) {
             console.error('worker: syncOptions failed', err instanceof Error ? err.message : 'unknown')
+            syncRetryAt = now.getTime() + SYNC_RETRY_MS
           }
         })
       }

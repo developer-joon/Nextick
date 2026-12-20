@@ -24,6 +24,12 @@ export function tokens(s: string): string[] {
   return [...s.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => m[1]!)
 }
 
+// 문구의 {{이름}}이 값 이름(labels)이나 주기형의 회차만 쓰는지 본다. 워크플로우가 없는 단위는 labels가 비어 있다.
+export function tokensAllowed(texts: string[], labels: string[], allowRound: boolean): boolean {
+  const allowed = new Set(allowRound ? [...labels, '회차'] : labels)
+  return texts.flatMap(tokens).every((t) => allowed.has(t))
+}
+
 // 템플릿 입력의 워크플로우를 검사한다. 잘못되면 null. texts는 그 단위의 제목·본문, allowRound는 주기형({{회차}} 허용).
 // 입력 코드가 선택지에 있는지는 validateInputs로 따로 본다(DB가 필요하다).
 export function parseWorkflow(raw: unknown, texts: string[], allowRound: boolean): Workflow | null {
@@ -71,8 +77,7 @@ export function parseWorkflow(raw: unknown, texts: string[], allowRound: boolean
   if (!(raw.detail === undefined || text(raw.detail, 0, 1000))) return null
   const detail = (raw.detail as string | undefined) ?? ''
 
-  const allowed = new Set(allowRound ? [...labels, '회차'] : labels)
-  if (![...texts, detail].flatMap(tokens).every((t) => allowed.has(t))) return null
+  if (!tokensAllowed([...texts, detail], labels, allowRound)) return null
   return { source: source.id, inputs, values, condition, fallback, detail }
 }
 

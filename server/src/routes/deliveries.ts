@@ -4,6 +4,7 @@ import type { AuthHook } from '../auth.js'
 import { fill, type Snapshot } from '../data/evaluate.js'
 import { workflowForDelivery } from '../data/prefetch.js'
 import { SOURCES } from '../data/registry.js'
+import { tokens } from '../data/workflow.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -33,9 +34,13 @@ export function registerDeliveryRoutes(app: FastifyInstance, pool: pg.Pool, auth
     const snap = d.data_values
     const w = await workflowForDelivery(pool, d.routine_id, d.unit_key)
     const detail = w?.detail && snap ? fill(w.detail, new Map(snap.values.map((v) => [v.label, v.display]))) : null
+    // 채우지 못한 채 남은 행(건너뜀·끔·만료 등)은 {{이름}} 대신 기본 문구를 보인다.
+    const raw = w !== null && tokens(d.title).length + tokens(d.body).length > 0
+    const title = raw ? w.fallback.title : d.title
+    const body = raw ? w.fallback.body : d.body
     return {
       id: d.id, routineId: d.routine_id, routineName: d.routine_name, emoji: d.emoji, unitKey: d.unit_key,
-      title: d.title, body: d.body, buttonLabel: d.button_label, status: d.status, sentAt: iso(d.sent_at),
+      title, body, buttonLabel: d.button_label, status: d.status, sentAt: iso(d.sent_at),
       skipReason: d.status === 'skipped' ? d.last_error : null, completedAt: iso(d.completed_at),
       data: snap?.values.length
         ? {

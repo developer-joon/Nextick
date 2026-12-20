@@ -22,7 +22,10 @@ export async function workflowForDelivery(q: Q, routineId: string, unitKey: stri
     `select ${WORKFLOW_SQL} as workflow from (select $1::uuid as routine_id, $2::text as unit_key) d join routines r on r.id = d.routine_id`,
     [routineId, unitKey],
   )
-  return rows[0]?.workflow ?? null
+  const w = rows[0]?.workflow ?? null
+  // 주기형 상세 설명의 {{회차}}는 회차 번호로 바꾼다(제목·본문은 계획할 때 바꿨다).
+  const round = unitKey?.startsWith('cycle:') ? unitKey.slice(6) : null
+  return w && round ? { ...w, detail: w.detail.replaceAll('{{회차}}', round) } : w
 }
 
 // 워크플로우의 입력값(입력 이름 → 코드). 코드가 빠진 입력이 있으면 null.

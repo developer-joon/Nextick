@@ -76,14 +76,14 @@ describe('템플릿 저장', () => {
     expect(edit.items[0].workflow).toEqual(fx())
 
     const hub = (await a.inject({ method: 'GET', url: '/v1/templates?sort=latest', headers: u.auth })).json().templates
-    expect(hub.find((t: { id: string }) => t.id === id)).toMatchObject({ hasData: true, conditional: true })
+    expect(hub.find((t: { id: string }) => t.id === id)).toMatchObject({ hasData: true, conditional: true, sourceName: '환율' })
 
     // 조건이 꺼져 있으면 conditional false, 워크플로우가 없으면 hasData false
     const off = await post(a, u.auth, dateBody(fx({ condition: { key: 'rate', op: 'lte', threshold: 1350, enabled: false } })))
     const none = await post(a, u.auth, { ...dateBody(undefined), items: [{ title: '짐 싸기', offsetDays: 1 }] })
     const hub2 = (await a.inject({ method: 'GET', url: '/v1/templates?sort=latest', headers: u.auth })).json().templates
     expect(hub2.find((t: { id: string }) => t.id === off.json().templateId)).toMatchObject({ hasData: true, conditional: false })
-    expect(hub2.find((t: { id: string }) => t.id === none.json().templateId)).toMatchObject({ hasData: false, conditional: false })
+    expect(hub2.find((t: { id: string }) => t.id === none.json().templateId)).toMatchObject({ hasData: false, conditional: false, sourceName: null })
   })
 
   it.each([
@@ -106,6 +106,8 @@ describe('템플릿 저장', () => {
     ['입력 빠짐', dateBody(fx({ inputs: {} }))],
     ['선택지에 없는 fixed 코드', dateBody(fx({ inputs: { currency: { mode: 'fixed', value: 'XXX' } } }))],
     ['선택지에 없는 fixed 지역(table)', cycleBody({ workflow: weather({ inputs: { region: { mode: 'fixed', value: '9999' } } }) })],
+    ['워크플로우 없는 단계에 {{환율}}', { ...dateBody(undefined), items: [{ title: '환율 {{환율}}원', offsetDays: 1 }] }],
+    ['워크플로우 없는 주기형에 {{기온}}', cycleBody({})],
     ['목록형에 workflow', {
       kind: 'list', name: '단어', categoryId: 'travel', published: true,
       list: { format: 'vocab', perDay: 1, sendMode: 'each', items: [{ fields: ['a', 'b'] }], workflow: fx() },
@@ -133,6 +135,11 @@ describe('템플릿 저장', () => {
     expect(d.cycle.workflow).toEqual(weather({ detail: '{{회차}}일째 {{하늘}}' }))
     // 기준 날짜형 문구에서 {{회차}}는 안 된다.
     expect((await post(a, u.auth, dateBody(fx(), { title: '{{회차}} {{환율}}' }))).statusCode).toBe(400)
+    // 워크플로우 없는 주기형은 {{회차}}만 된다.
+    expect((await post(a, u.auth, cycleBody({ title: '{{회차}}일째' }))).statusCode).toBe(201)
+    // 허브 요약의 소스 이름(주기형)
+    const hub = (await a.inject({ method: 'GET', url: '/v1/templates?sort=latest', headers: u.auth })).json().templates
+    expect(hub.find((t: { id: string }) => t.id === r.json().templateId).sourceName).toBe('날씨')
   })
 
   it('금칙어: 공개 저장에서 fallback 본문·이름·설명에 금칙어 → 422', async () => {
@@ -311,6 +318,34 @@ describe('루틴 상세·수정·공유·다시 하기', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].workflow.inputs.currency.value).toBe('USD')
     expect(rows[1].workflow).toBeNull()
+  })
+
+  it('PATCH: 바꾼 문구의 {{이름}}은 워크플로우 값 이름(주기형은 회차도)만, 아니면 400 invalid_edit', async () => {
+    await seedRegion()
+    const a = app()
+    const u = await createTestUser(pool)
+    const { rid, itemId } = await started(a, u.auth)
+    const other = (await pool.query('select id from routine_items where routine_id = $1 and position = 2', [rid])).rows[0].id as string
+    const patch = (id: string, payload: object) => a.inject({ method: 'PATCH', url: `/v1/routines/${id}`, headers: u.auth, payload })
+    const items = (a1: object, a2: object) => ({ items: [{ id: other, title: '짐 싸기', offsetDays: 1, ...a2 }, { id: itemId, title: '환율', offsetDays: 3, ...a1 }] })
+    expect((await patch(rid, items({ title: '오늘 {{환율}}원', body: '{{변동}}' }, {}))).statusCode).toBe(200)
+    const bad = await patch(rid, items({ title: '{{기온}}' }, {}))
+    expect([bad.statusCode, bad.json()]).toEqual([400, { error: 'invalid_edit' }])
+    expect((await patch(rid, items({}, { title: '{{환율}}' }))).statusCode).toBe(400)
+    expect((await patch(rid, { items: [...items({}, {}).items, { title: '{{환율}}', offsetDays: 0 }] })).statusCode).toBe(400)
+    expect((await patch(rid, items({ title: '{{회차}}' }, {}))).statusCode).toBe(400)
+
+    const tid = (await post(a, u.auth, cycleBody({ workflow: weather({ inputs: { region: { mode: 'fixed', value: '1111000000' } } }) }))).json().templateId
+    const c = (await a.inject({ method: 'POST', url: `/v1/templates/${tid}/start`, headers: u.auth,
+      payload: { startDate: '2099-03-10', notifyTime: '09:00', timeZone: 'Asia/Seoul', dataInputs: {} } })).json().routineId
+    expect((await patch(c, { cycle: { title: '{{회차}}일째 {{하늘}}' } })).statusCode).toBe(200)
+    expect((await patch(c, { cycle: { body: '{{환율}}' } })).statusCode).toBe(400)
+
+    const plain = (await post(a, u.auth, cycleBody({ title: '{{회차}}일째' }))).json().templateId
+    const pc = (await a.inject({ method: 'POST', url: `/v1/templates/${plain}/start`, headers: u.auth,
+      payload: { startDate: '2099-03-10', notifyTime: '09:00', timeZone: 'Asia/Seoul' } })).json().routineId
+    expect((await patch(pc, { cycle: { title: '{{회차}}번째' } })).statusCode).toBe(200)
+    expect((await patch(pc, { cycle: { title: '{{기온}}' } })).statusCode).toBe(400)
   })
 
   it('공유: 고른 값은 지우고(pick, null) 기준값은 사본의 현재 값. 다시 하기는 그대로 복사', async () => {
