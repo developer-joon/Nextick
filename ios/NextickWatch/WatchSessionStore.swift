@@ -10,8 +10,21 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
     @Published private(set) var accessToken: String
     @Published private(set) var labels: [ButtonLabel]
     @Published var lastResult: String
+    /// Today list (⑩). `nil` until the first load.
+    @Published private(set) var today: [TodayUnit]?
+    /// Delivery ids completed on the watch but not yet seen as `done` from the server.
+    @Published private(set) var doneLocally: Set<String> = []
 
     private let defaults = UserDefaults.standard
+    /// The watch's own queue, so a completion made offline reaches the server later.
+    private let completions: CompletionQueue = {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return CompletionQueue(fileURL: support.appendingPathComponent("completion-queue.json")) { item in
+            try await WatchSessionStore.shared.call {
+                try await $0.complete(deliveryId: item.deliveryId, source: item.source, at: item.completedAt)
+            }
+        }
+    }()
 
     private override init() {
         serverURL = defaults.string(forKey: "serverURL") ?? ""
@@ -41,32 +54,83 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
         DispatchQueue.main.async { self.lastResult = text }
     }
 
-    func complete(deliveryId: String) async {
+    private enum CallError: Error { case noSession, signedOut, phoneUnavailable }
+
+    /// Runs an API call with the stored access token. On 401 asks the phone for a fresh token once, then retries once.
+    private func call<T>(_ body: (APIClient) async throws -> T) async throws -> T {
         guard hasToken, let url = URL(string: serverURL.trimmingCharacters(in: .whitespaces)), url.scheme != nil else {
-            setResult(String(localized: "세션 없음"))
-            return
-        }
-        let send = { (token: String) in
-            try await APIClient(baseURL: url, accessToken: token)
-                .complete(deliveryId: deliveryId, source: .watch, at: Date())
+            throw CallError.noSession
         }
         do {
-            do {
-                try await send(accessToken)
-            } catch APIError.signedOut {
-                // The access token lasts 1h and only the phone can refresh it: ask once, then retry once.
-                switch await freshTokenFromPhone(stale: accessToken) {
-                case .token(let fresh): try await send(fresh)
-                case .signedOut: return setResult(String(localized: "다시 로그인이 필요해요"))
-                case .unavailable: return setResult(String(localized: "아이폰에서 Nextick을 열어주세요"))
-                }
-            }
-            setResult(String(localized: "Watch에서 완료됨") + " " + Self.time())
+            return try await body(APIClient(baseURL: url, accessToken: accessToken))
         } catch APIError.signedOut {
-            // Rejected even with the phone's fresh token. The phone still says signed in, so send the user there.
-            setResult(String(localized: "아이폰에서 Nextick을 열어주세요"))
+            // The access token lasts 1h and only the phone can refresh it.
+            switch await freshTokenFromPhone(stale: accessToken) {
+            case .token(let fresh): return try await body(APIClient(baseURL: url, accessToken: fresh))
+            case .signedOut: throw CallError.signedOut
+            case .unavailable: throw CallError.phoneUnavailable
+            }
+        }
+    }
+
+    private func report(_ error: Error) {
+        switch error {
+        case CallError.noSession: setResult(String(localized: "세션 없음"))
+        case CallError.signedOut: setResult(String(localized: "다시 로그인이 필요해요"))
+        // Rejected even with the phone's fresh token: the phone still says signed in, so send the user there.
+        case CallError.phoneUnavailable, APIError.signedOut: setResult(String(localized: "아이폰에서 Nextick을 열어주세요"))
+        default: setResult(String(localized: "연결하지 못했어요"))
+        }
+    }
+
+    /// Completion from the watch (list tap or notification button): queued first, then sent right away.
+    func complete(deliveryId: String) async {
+        guard hasToken else { return setResult(String(localized: "세션 없음")) }
+        await MainActor.run { _ = doneLocally.insert(deliveryId) }
+        await completions.enqueue(PendingCompletion(deliveryId: deliveryId, source: .watch, completedAt: Date()))
+        await flush()
+    }
+
+    /// Sends queued completions. Failures stay queued for the next flush.
+    func flush() async {
+        guard hasToken else { return }
+        _ = await completions.flush()
+        if await completions.pending.isEmpty {
+            setResult("")
+        } else {
+            setResult(String(localized: "연결되면 완료를 보낼게요"))
+        }
+    }
+
+    /// `내일 다시`. 409 (already completed / not active) is ignored; the list is reloaded either way.
+    func snooze(deliveryId: String) async {
+        do {
+            _ = try await call { try await $0.snooze(deliveryId: deliveryId) }
+        } catch APIError.http(409, _) {
         } catch {
-            setResult(String(localized: "Watch 완료 실패") + ": \(error.localizedDescription)")
+            report(error)
+        }
+        await loadToday()
+    }
+
+    /// Flushes pending completions, then loads today's units.
+    func refresh() async {
+        guard hasToken else { return }
+        await flush()
+        await loadToday()
+    }
+
+    private func loadToday() async {
+        do {
+            let units = try await call { try await $0.today(timeZone: TimeZone.current.identifier) }
+            let pending = Set(await completions.pending.map(\.deliveryId))
+            await MainActor.run {
+                today = units
+                // Keep the local check only while the completion is still queued; otherwise the server state wins.
+                doneLocally = doneLocally.filter(pending.contains)
+            }
+        } catch {
+            report(error)
         }
     }
 
@@ -89,19 +153,18 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
         return .token(fresh)
     }
 
-    private static func time() -> String {
-        Date().formatted(date: .omitted, time: .standard)
-    }
-
     private func clearSession() {
         defaults.removeObject(forKey: "accessToken")
         defaults.removeObject(forKey: "labels")
         defaults.removeObject(forKey: "lastResult")
         UNUserNotificationCenter.current().setNotificationCategories([])
+        Task { await completions.clear() }
         DispatchQueue.main.async {
             self.accessToken = ""
             self.labels = []
             self.lastResult = ""
+            self.today = nil
+            self.doneLocally = []
         }
     }
 

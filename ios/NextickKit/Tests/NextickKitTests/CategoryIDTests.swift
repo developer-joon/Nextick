@@ -18,4 +18,19 @@ final class CategoryIDTests: XCTestCase {
         XCTAssertFalse(items.isEmpty)
         for item in items { XCTAssertEqual(CategoryID.make(for: item.label), item.categoryId, item.label) }
     }
+
+    func testEachCategoryHasCompleteThenSnoozeAction() {
+        let categories = NotificationCategories.make([
+            ButtonLabel(label: "완료", categoryId: CategoryID.make(for: "완료")),
+            ButtonLabel(label: "샀어요", categoryId: CategoryID.make(for: "샀어요")),
+        ])
+        XCTAssertEqual(categories.count, 2)
+        for category in categories {
+            XCTAssertEqual(category.actions.map(\.identifier), ["complete", "snooze"])
+            XCTAssertEqual(category.actions.last?.title, "내일 다시")
+            XCTAssertEqual(NotificationCategories.snoozeActionID, "snooze")
+        }
+        let shopping = categories.first { $0.identifier == CategoryID.make(for: "샀어요") }
+        XCTAssertEqual(shopping?.actions.first?.title, "샀어요")
+    }
 }

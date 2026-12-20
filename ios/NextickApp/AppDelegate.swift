@@ -34,9 +34,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             await MainActor.run { SessionStore.shared.openedRoutine = RoutineLink(routineID: routineId, unitKey: unitKey) }
             return
         }
-        guard response.actionIdentifier == NotificationCategories.completeActionID,
-              let deliveryId = userInfo["deliveryId"] as? String
-        else { return }
-        await SessionStore.shared.complete(deliveryId: deliveryId, source: .phone)
+        guard let deliveryId = userInfo["deliveryId"] as? String else { return }
+        switch response.actionIdentifier {
+        case NotificationCategories.completeActionID:
+            await SessionStore.shared.complete(deliveryId: deliveryId, source: .phone)
+        case NotificationCategories.snoozeActionID:
+            await SessionStore.shared.snooze(deliveryId: deliveryId)
+        default:
+            break
+        }
     }
 }

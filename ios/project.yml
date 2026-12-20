@@ -75,7 +75,9 @@ targets:
     type: application
     platform: watchOS
     deploymentTarget: "11.0"
-    sources: [NextickWatch]
+    sources:
+      - NextickWatch
+      - NextickApp/Design/Theme.swift # ⑩ card gradients
     info:
       path: NextickWatch/Info.plist
       properties:

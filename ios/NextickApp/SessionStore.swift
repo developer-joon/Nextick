@@ -269,6 +269,22 @@ final class SessionStore {
         lastResult = "completed \(deliveryId.prefix(8)) via \(source.rawValue) (sent \(sent), queued \(left))"
     }
 
+    /// Notification `내일 다시`. A network failure is retried once after a short pause; anything else
+    /// (409 `already_completed` / `not_active`, signed out) is dropped silently.
+    func snooze(deliveryId: String) async {
+        guard isSignedIn else { return }
+        for attempt in 0..<2 {
+            do {
+                _ = try await call { try await $0.snooze(deliveryId: deliveryId) }
+                return
+            } catch is URLError where attempt == 0 {
+                try? await Task.sleep(for: .seconds(2))
+            } catch {
+                return
+            }
+        }
+    }
+
     func flushCompletions() async {
         guard isSignedIn else { return }
         _ = await completions.flush()
