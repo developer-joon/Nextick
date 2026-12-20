@@ -4,6 +4,13 @@ import SwiftUI
 /// ㉛ 만들기 2: 주기형.
 struct CycleRoutineForm: View {
     @Bindable var store: CreateStore
+    @State private var editsWorkflow = false
+
+    private static let weekdayNames: [LocalizedStringKey] = ["월", "화", "수", "목", "금", "토", "일"]
+
+    private var tokensValid: Bool {
+        WorkflowRules.tokensAllowed([store.cycle.title, store.cycle.body], workflow: store.cycle.workflow, round: true)
+    }
 
     var body: some View {
         Form {
@@ -15,6 +22,9 @@ struct CycleRoutineForm: View {
                     Text("매월").tag(CycleUnit.month)
                 }
                 .pickerStyle(.segmented)
+                if store.cycle.unit == .week {
+                    weekdayChips
+                }
                 HStack {
                     Text("간격")
                     Spacer()
@@ -50,6 +60,13 @@ struct CycleRoutineForm: View {
                 Text("{{회차}}를 넣으면 회차 숫자로 바뀌어요")
             }
             Section {
+                WorkflowLinkRow(workflow: store.cycle.workflow) { editsWorkflow = true }
+            } footer: {
+                if !tokensValid {
+                    Text("문구에는 고른 값의 이름만 넣을 수 있어요").foregroundStyle(Theme.destructive)
+                }
+            }
+            Section {
                 TextField("완료", text: $store.buttonLabel)
                     .limit($store.buttonLabel, CreateLimit.buttonLabel)
             } header: {
@@ -62,6 +79,35 @@ struct CycleRoutineForm: View {
             }
         }
         .createFormStyle()
+        .sheet(isPresented: $editsWorkflow) {
+            WorkflowEditorView(workflow: store.cycle.workflow, title: store.cycle.title, body: store.cycle.body,
+                               round: true) { workflow, title, body in
+                store.cycle.workflow = workflow
+                store.cycle.title = title
+                store.cycle.body = body
+            }
+        }
+    }
+
+    /// 요일 칩 (several). None picked keeps the start date's weekday.
+    private var weekdayChips: some View {
+        HStack(spacing: 4) {
+            Text("요일")
+            Spacer(minLength: 8)
+            ForEach(1...7, id: \.self) { day in
+                let isOn = store.cycle.weekdays.contains(day)
+                Button {
+                    if isOn { store.cycle.weekdays.remove(day) } else { store.cycle.weekdays.insert(day) }
+                } label: {
+                    Text(Self.weekdayNames[day - 1])
+                        .font(.system(size: 14, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                        .foregroundStyle(isOn ? .white : Theme.secondaryText)
+                        .background(isOn ? Theme.accent : Theme.secondaryButton, in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var unitSuffix: LocalizedStringKey {
@@ -113,5 +159,11 @@ private struct NumberField: View {
 #Preview("㉛ 주기형") {
     CreateFlowView(session: .shared, routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }),
                    store: .preview(step: .form, kind: .cycle))
+}
+
+#Preview("㉛ 주기형 · 요일과 데이터 연결") {
+    let store = CreateStore.preview()
+    store.prefill(SampleData.cycleDataTemplateDetail)
+    return CreateFlowView(session: .shared, routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }), store: store)
 }
 #endif

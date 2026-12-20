@@ -36,7 +36,8 @@ enum SampleData {
     {"templates":[
       {"id":"t1","name":"해외여행 준비 체크리스트","emoji":"✈️","kind":"date","categoryId":"travel","summary":"8단계 · 출국일 기준","downloads":1200,"isOfficial":true,"likes":340},
       {"id":"t2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","categoryId":"saving","summary":"120회 · 매월 반복","downloads":860,"isOfficial":false,"authorNickname":"짠테크왕","likes":1500},
-      {"id":"t3","name":"영어 단어 300","emoji":"📖","kind":"list","categoryId":"study","summary":"30일 · 매일 10개","downloads":80,"isOfficial":true,"likes":0}
+      {"id":"t3","name":"영어 단어 300","emoji":"📖","kind":"list","categoryId":"study","summary":"30일 · 매일 10개","downloads":80,"isOfficial":true,"likes":0},
+      {"id":"t6","name":"달러 환전 타이밍","emoji":"💱","kind":"cycle","categoryId":"invest","summary":"매주 월·수·금 · 30회","downloads":45,"isOfficial":false,"authorNickname":"짠테크왕","likes":3,"hasData":true,"conditional":true}
     ],"nextCursor":null}
     """)
 
@@ -48,6 +49,72 @@ enum SampleData {
       {"position":4,"title":"환전","offsetDays":7},{"position":5,"title":"짐 싸기","offsetDays":2},
       {"position":6,"title":"온라인 체크인","offsetDays":1},{"position":7,"title":"출국","offsetDays":0}]}
     """)
+
+    /// ⑦ with a data step (환율, 조건 있음) and an edit-mode cycle with weekdays and a workflow.
+    static let dataTemplateDetail: TemplateDetail = decode("""
+    {"id":"t7","name":"해외여행 환전","emoji":"💰","kind":"date","categoryId":"travel","summary":"3단계 · 출국일 기준",
+     "downloads":45,"isOfficial":false,"authorId":"u1","authorNickname":"짠테크왕","likes":3,"liked":false,"comments":2,"sourceNote":"",
+     "description":"출국 전에 환율이 내려가면 알려드려요","dateLabel":"출국일","buttonLabel":"완료","hasData":true,"conditional":true,
+     "items":[{"position":0,"title":"여권 만료일 확인","offsetDays":45,"fields":[]},
+      {"position":1,"title":"오늘 환율 {{환율}}원","offsetDays":7,"fields":[],"body":"전날보다 {{변동}}원이에요","workflow":\(fxWorkflowJSON)},
+      {"position":2,"title":"짐 싸기","offsetDays":1,"fields":[]}],"published":true}
+    """)
+
+    static let cycleDataTemplateDetail: TemplateDetail = decode("""
+    {"id":"t6","name":"달러 환전 타이밍","emoji":"💱","kind":"cycle","categoryId":"invest","summary":"매주 월·수·금 · 30회",
+     "downloads":45,"isOfficial":false,"authorId":"u1","authorNickname":"짠테크왕","likes":3,"liked":false,"sourceNote":"",
+     "description":"","buttonLabel":"확인했어요","items":[],"published":true,
+     "cycle":{"unit":"week","interval":1,"count":30,"title":"{{회차}}회차 · 환율 {{환율}}원","body":"","weekdays":[1,3,5],
+      "workflow":\(fxWorkflowJSON)}}
+    """)
+
+    private static let fxWorkflowJSON = """
+    {"source":"fx","inputs":{"currency":{"mode":"fixed","value":"USD"}},
+     "values":[{"key":"rate","label":"환율"},{"key":"change","label":"변동"}],
+     "condition":{"key":"rate","op":"lte","threshold":1350,"enabled":true},
+     "fallback":{"title":"오늘 환율을 확인해 보세요","body":""},"detail":"기준 환율 {{환율}}원"}
+    """
+
+    static var fxWorkflow: Workflow { dataTemplateDetail.items[1].workflow! }
+
+    /// `GET /v1/data/sources` (주가 꺼짐).
+    static let dataSources: [DataSourceInfo] = decode("""
+    [{"id":"fx","name":"환율","attribution":"한국수출입은행 · 현재환율","inputs":[{"name":"currency","label":"통화","parent":null}],
+      "values":[{"key":"rate","label":"환율","numeric":true,"unit":"원","sample":"1,380.5","grade":false},
+                {"key":"change","label":"전날 대비","numeric":true,"unit":"원","sample":"+4.2","grade":false}]},
+     {"id":"weather","name":"날씨","attribution":"기상청 · 단기예보","inputs":[{"name":"region","label":"지역","parent":null}],
+      "values":[{"key":"temp","label":"현재 기온","numeric":true,"unit":"°C","sample":"3.2","grade":false},
+                {"key":"tomorrow_min","label":"내일 최저 기온","numeric":true,"unit":"°C","sample":"-4","grade":false},
+                {"key":"tomorrow_pop","label":"내일 강수확률","numeric":true,"unit":"%","sample":"30","grade":false},
+                {"key":"sky","label":"하늘 상태","numeric":false,"unit":"","sample":"구름많음","grade":false}]},
+     {"id":"air","name":"미세먼지","attribution":"한국환경공단 에어코리아 · 실시간 측정 자료(미확인 자료일 수 있어요)",
+      "inputs":[{"name":"station","label":"측정소","parent":null}],
+      "values":[{"key":"pm10","label":"미세먼지","numeric":true,"unit":"㎍/㎥","sample":"45","grade":false},
+                {"key":"pm10_grade","label":"미세먼지 등급","numeric":true,"unit":"","sample":"보통","grade":true}]},
+     {"id":"subway","name":"지하철 도착","attribution":"서울특별시 · 지하철 실시간 도착정보",
+      "inputs":[{"name":"station","label":"역","parent":null},{"name":"line","label":"노선","parent":"station"},
+                {"name":"direction","label":"방향","parent":"line"}],
+      "values":[{"key":"next","label":"다음 열차","numeric":true,"unit":"분","sample":"3","grade":false},
+                {"key":"second","label":"그다음 열차","numeric":true,"unit":"분","sample":"9","grade":false}]}]
+    """)
+
+    /// `GET /v1/data/options` without the network: a few options per input, filtered like the server.
+    static func dataOptions(source: String, input: String, query: String?, parent: String?) -> [DataOption] {
+        let all: [DataOption] = switch (source, input) {
+        case ("fx", _): [.init(code: "USD", name: "미국 달러 (USD)"), .init(code: "JPY(100)", name: "일본 옌 (JPY 100)"),
+                         .init(code: "EUR", name: "유로 (EUR)")]
+        case ("weather", _): [.init(code: "11B10101", name: "서울"), .init(code: "11H20201", name: "부산")]
+        case ("air", _): [.init(code: "중구", name: "중구 (서울 중구 덕수궁길 15)")]
+        case ("subway", "station"): [.init(code: "강남", name: "강남"), .init(code: "서울역", name: "서울역")]
+        case ("subway", "line"): parent == "서울역" ? [.init(code: "1001", name: "1호선"), .init(code: "1004", name: "4호선")]
+            : [.init(code: "1002", name: "2호선")]
+        case ("subway", _): parent == "1002" ? [.init(code: "내선", name: "내선"), .init(code: "외선", name: "외선")]
+            : [.init(code: "상행", name: "상행"), .init(code: "하행", name: "하행")]
+        default: []
+        }
+        guard let q = query?.lowercased(), !q.isEmpty else { return all }
+        return all.filter { $0.name.lowercased().contains(q) || $0.code.lowercased().contains(q) }
+    }
 
     static let profile: Profile = decode("""
     {"id":"u1","nickname":"짠테크왕","bio":"10년째 내집마련 준비 중","color":1,"routines":12,"followers":1240,"downloads":3100,"following":false,

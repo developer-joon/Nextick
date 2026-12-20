@@ -13,6 +13,7 @@ struct StepEditorSheet: View {
     @State private var draft: DateStepDraft
     @State private var choice: LabelChoice
     @State private var customLabel: String
+    @State private var editsWorkflow = false
 
     init(step: DateStepDraft, dateLabel: String, onSave: @escaping (DateStepDraft) -> Void) {
         self.dateLabel = dateLabel
@@ -32,7 +33,11 @@ struct StepEditorSheet: View {
     }
 
     private var canSave: Bool {
-        CreateStore.filled(draft.title) && (choice != .custom || CreateStore.filled(customLabel))
+        CreateStore.filled(draft.title) && (choice != .custom || CreateStore.filled(customLabel)) && tokensValid
+    }
+
+    private var tokensValid: Bool {
+        WorkflowRules.tokensAllowed([draft.title, draft.body], workflow: draft.workflow, round: false)
     }
 
     var body: some View {
@@ -63,6 +68,13 @@ struct StepEditorSheet: View {
                         .lineLimit(2...6)
                         .limit($draft.body, CreateLimit.body)
                 }
+                Section {
+                    WorkflowLinkRow(workflow: draft.workflow) { editsWorkflow = true }
+                } footer: {
+                    if !tokensValid {
+                        Text("문구에는 고른 값의 이름만 넣을 수 있어요").foregroundStyle(Theme.destructive)
+                    }
+                }
                 Section("버튼 문구") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -80,6 +92,13 @@ struct StepEditorSheet: View {
                 }
             }
             .createFormStyle()
+            .sheet(isPresented: $editsWorkflow) {
+                WorkflowEditorView(workflow: draft.workflow, title: draft.title, body: draft.body, round: false) { workflow, title, body in
+                    draft.workflow = workflow
+                    draft.title = title
+                    draft.body = body
+                }
+            }
             .navigationTitle("단계 설정")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -117,6 +136,12 @@ struct StepEditorSheet: View {
 #if DEBUG
 #Preview("㉜ 단계 설정") {
     StepEditorSheet(step: DateStepDraft(title: "환전하기", offsetDays: 3, body: "환율을 확인하세요", buttonLabel: "확인했어요"),
+                    dateLabel: "출국일") { _ in }
+}
+
+#Preview("㉜ 단계 설정 · 데이터 연결") {
+    StepEditorSheet(step: DateStepDraft(title: "오늘 환율 {{환율}}원", offsetDays: 7, body: "전날보다 {{변동}}원이에요",
+                                        workflow: SampleData.fxWorkflow),
                     dateLabel: "출국일") { _ in }
 }
 

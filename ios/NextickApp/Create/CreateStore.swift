@@ -10,6 +10,25 @@ enum CreateLimit {
     static let offsetDays = 0...3650, interval = 1...365, count = 1...1000, perDay = 1...100
 }
 
+/// Workflow rules from the global constraints (the server's `parseWorkflow`).
+enum WorkflowRules {
+    static let values = 1...5
+    static let label = 20, fallbackTitle = 100, fallbackBody = 500, detail = 1000
+
+    /// `{{이름}}` names in `text`, same pattern as the server's `tokens`.
+    static func tokens(_ text: String) -> [String] {
+        text.matches(of: #/\{\{([^{}]*)\}\}/#).map { String($0.output.1) }
+    }
+
+    /// The unit's title/body and the workflow's detail may only use the value labels (plus `회차` for a cycle).
+    /// Always true without a workflow.
+    static func tokensAllowed(_ texts: [String], workflow: Workflow?, round: Bool) -> Bool {
+        guard let workflow else { return true }
+        let allowed = Set(workflow.values.map(\.label) + (round ? ["회차"] : []))
+        return (texts + [workflow.detail]).flatMap(tokens).allSatisfy(allowed.contains)
+    }
+}
+
 /// One step of a date routine (㉜).
 struct DateStepDraft: Identifiable, Equatable {
     let id = UUID()
@@ -18,6 +37,8 @@ struct DateStepDraft: Identifiable, Equatable {
     var body = ""
     /// `nil` uses the routine's default button label.
     var buttonLabel: String?
+    /// ⑳ 데이터 연결.
+    var workflow: Workflow?
 }
 
 enum CycleUnit: String, CaseIterable { case day, week, month }
@@ -28,6 +49,10 @@ struct CycleDraft: Equatable {
     var count = 12
     var title = ""
     var body = ""
+    /// 1 (Mon) ~ 7 (Sun); only sent with `.week`. Empty means the start date's weekday.
+    var weekdays: Set<Int> = []
+    /// ⑳ 데이터 연결.
+    var workflow: Workflow?
 }
 
 /// Filled by the list form (⑱ ㊹ ㊺).
@@ -116,13 +141,15 @@ final class CreateStore {
             buttonLabel = detail.buttonLabel
             dateLabel = detail.dateLabel ?? ""
             dateSteps = detail.items.map {
-                DateStepDraft(title: $0.title, offsetDays: $0.offsetDays ?? 0, body: $0.body ?? "", buttonLabel: $0.buttonLabel)
+                DateStepDraft(title: $0.title, offsetDays: $0.offsetDays ?? 0, body: $0.body ?? "", buttonLabel: $0.buttonLabel,
+                              workflow: $0.workflow)
             }
         case .cycle:
             buttonLabel = detail.buttonLabel
             let c = detail.cycle
             cycle = CycleDraft(unit: c?.unit.flatMap(CycleUnit.init(rawValue:)) ?? .month, interval: c?.interval ?? 1,
-                               count: c?.count ?? 12, title: c?.title ?? "", body: c?.body ?? "")
+                               count: c?.count ?? 12, title: c?.title ?? "", body: c?.body ?? "",
+                               weekdays: Set(c?.weekdays ?? []), workflow: c?.workflow)
         case .list:
             let l = detail.list
             let format = l?.format ?? .custom
@@ -249,10 +276,13 @@ final class CreateStore {
         switch kind {
         case .date:
             return Self.filled(dateLabel) && Self.filled(buttonLabel) && !dateSteps.isEmpty
-                && dateSteps.allSatisfy { Self.filled($0.title) }
+                && dateSteps.allSatisfy {
+                    Self.filled($0.title) && WorkflowRules.tokensAllowed([$0.title, $0.body], workflow: $0.workflow, round: false)
+                }
         case .cycle:
             return Self.filled(buttonLabel) && Self.filled(cycle.title)
                 && CreateLimit.interval.contains(cycle.interval) && CreateLimit.count.contains(cycle.count)
+                && WorkflowRules.tokensAllowed([cycle.title, cycle.body], workflow: cycle.workflow, round: true)
         case .list:
             return listReady
         case nil:
@@ -291,12 +321,14 @@ final class CreateStore {
         switch kind {
         case .date:
             content = .date(dateLabel: t(dateLabel), items: sortedSteps.map {
-                .init(title: t($0.title), body: $0.body, buttonLabel: $0.buttonLabel.map(t), offsetDays: $0.offsetDays)
+                .init(title: t($0.title), body: $0.body, buttonLabel: $0.buttonLabel.map(t), offsetDays: $0.offsetDays,
+                      workflow: $0.workflow)
             })
             label = buttonLabel
         case .cycle:
+            let weekdays = cycle.unit == .week && !cycle.weekdays.isEmpty ? cycle.weekdays.sorted() : nil
             content = .cycle(unit: cycle.unit.rawValue, interval: cycle.interval, count: cycle.count,
-                             title: t(cycle.title), body: cycle.body)
+                             title: t(cycle.title), body: cycle.body, weekdays: weekdays, workflow: cycle.workflow)
             label = buttonLabel
         case .list:
             let l = listDraft

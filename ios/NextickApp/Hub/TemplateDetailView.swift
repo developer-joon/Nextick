@@ -153,6 +153,9 @@ struct TemplateDetailView: View {
             }
             Text(verbatim: "\(detail.emoji) \(detail.name)").font(.system(size: 20, weight: .heavy))
             Text(verbatim: detail.description).font(.system(size: 14)).opacity(0.9)
+            let workflows = detail.items.compactMap(\.workflow) + [detail.cycle?.workflow].compactMap { $0 }
+            DataBadges(hasData: !workflows.isEmpty, conditional: workflows.contains { $0.condition?.enabled == true },
+                       sourceName: DataSourceName.joined(workflows))
         }
         .foregroundStyle(.white)
         .padding(16)
@@ -223,6 +226,15 @@ struct TemplateDetailView: View {
         TemplateDetailView(templateID: "t1", session: .shared,
                            routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }),
                            preloaded: SampleData.templateDetail)
+    }
+    .preferredColorScheme(.dark)
+}
+
+#Preview("템플릿 상세 · 데이터") {
+    NavigationStack {
+        TemplateDetailView(templateID: "t7", session: .shared,
+                           routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }),
+                           preloaded: SampleData.dataTemplateDetail)
     }
     .preferredColorScheme(.dark)
 }
