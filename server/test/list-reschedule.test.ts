@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
+import { buildApp } from '../src/app.js'
 import { createRoutineFromTemplate, editRoutine, type EditPatch } from '../src/routines/store.js'
-import { createTestUser, testPool, resetDb } from './helpers.js'
+import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
 beforeAll(() => {
@@ -26,22 +27,22 @@ async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
-// 항목 10개, 하루 1개, each, 시작 12/1 09:00(Asia/Seoul). 12/1·12/2·12/3 행은 sent.
-async function setup() {
-  const { userId } = await createTestUser(pool)
+// 항목 10개, 하루 1개, 시작 12/1 09:00(Asia/Seoul). 12/1·12/2·12/3 행은 sent.
+async function setup(sendMode: 'each' | 'bundle' = 'each') {
+  const { userId, auth } = await createTestUser(pool)
   const t = (await pool.query(
     `insert into templates (slug, category_id, kind, name, list_per_day, list_send_mode)
      values ('l1','etc','list','리스트',1,'each') returning id`)).rows[0].id
   for (let i = 1; i <= 10; i++)
     await pool.query(`insert into template_items (template_id, position, title) values ($1,$2,$3)`, [t, i, `항목${i}`])
   const id = await tx((c) => createRoutineFromTemplate(c, userId, t,
-    { startDate: '2026-12-01', notifyMinutes: 540, timeZone: 'Asia/Seoul', perDay: 1, sendMode: 'each' },
+    { startDate: '2026-12-01', notifyMinutes: 540, timeZone: 'Asia/Seoul', perDay: 1, sendMode },
     new Date('2026-11-30T00:00:00Z')))
   const items = (await pool.query('select id, position from routine_items where routine_id = $1', [id])).rows
   const no = new Map<string, number>(items.map((i) => [i.id, i.position]))
   await pool.query(
     `update deliveries set status = 'sent' where routine_id = $1 and send_at < '2026-12-03T12:00:00Z'`, [id])
-  return { userId, id, no }
+  return { userId, auth, id, no }
 }
 
 const kst = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
@@ -91,5 +92,34 @@ describe('목록형 진행 중 수정', () => {
     const pending = (await rows(id)).filter((d) => d.status === 'pending')
     expect(pending.map((d) => no.get(d.item_ids[0]))).toEqual([3, 4, 5, 6, 7, 8, 9, 10])
     expect(kst(pending[0].send_at)).toBe('2026-12-03 09:30')
+  })
+
+  it('묶음: 12/4 묶음을 미리 완료하면 새 계획은 12/5부터, 남은 항목은 한 번씩', async () => {
+    const { userId, id, no } = await setup('bundle')
+    const d4 = (await rows(id)).find((d) => d.unit_key === 'day:2026-12-04')!
+    await pool.query(`insert into completions (delivery_id, user_id, source, completed_at) values ($1,$2,'app',$3)`,
+      [d4.id, userId, NOW])
+    await edit(userId, id, { list: { perDay: 2 } }, NOW)
+    const all = await rows(id)
+    const fresh = all.filter((d) => d.status === 'pending' && d.id !== d4.id)
+    expect(fresh.map((d) => d.unit_key)).toEqual(['day:2026-12-05', 'day:2026-12-06', 'day:2026-12-07'])
+    expect(fresh.map((d) => d.item_ids.map((x: string) => no.get(x)))).toEqual([[5, 6], [7, 8], [9, 10]])
+    const planned = all.flatMap((d) => d.item_ids.map((x: string) => no.get(x))).sort((a, b) => a - b)
+    expect(planned).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  })
+
+  it('GET 상세: 묶음 수정 뒤 units 키가 실제 행 키와 같고 progress.total은 단위마다 한 번', async () => {
+    const { userId, auth, id } = await setup('bundle')
+    await edit(userId, id, { list: { perDay: 3 } }, NOW)
+    const app = buildApp({ config: testConfig(), pool })
+    const res = await app.inject({ method: 'GET', url: `/v1/routines/${id}`, headers: auth })
+    expect(res.statusCode).toBe(200)
+    const d = res.json()
+    const keys = (await rows(id)).map((r) => r.unit_key)
+    expect(d.units.map((u: { unitKey: string }) => u.unitKey)).toEqual(keys)
+    expect(keys).toEqual(['day:2026-12-01', 'day:2026-12-02', 'day:2026-12-03',
+      'day:2026-12-04', 'day:2026-12-05', 'day:2026-12-06'])
+    expect(d.progress).toEqual({ done: 0, total: 6 })
+    await app.close()
   })
 })

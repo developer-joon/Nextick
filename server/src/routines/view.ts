@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import type { Pool, PoolClient } from 'pg'
-import { planUnits } from './schedule.js'
-import { buildScheduleInput, type ItemRow, type RoutineRow } from './store.js'
+import { planUnits, type Unit } from './schedule.js'
+import { buildScheduleInput, excludedItemIds, rowsBeforeStart, type ItemRow, type RoutineRow } from './store.js'
 
 type Q = Pool | PoolClient
 type Row = RoutineRow & {
@@ -10,7 +10,7 @@ type Row = RoutineRow & {
 }
 type Delivery = {
   id: string; routine_id: string; unit_key: string | null; status: string; title: string
-  send_at: Date; completed_at: Date | null
+  body: string; button_label: string; item_ids: string[]; send_at: Date; completed_at: Date | null
 }
 
 export type UnitState = 'done' | 'upcoming' | 'missed' | 'past'
@@ -41,7 +41,7 @@ async function load(q: Q, where: string, params: unknown[]) {
        where routine_id = any($1) order by position`, [ids])).rows)
       (items.get(i.routine_id) ?? items.set(i.routine_id, []).get(i.routine_id)!).push(i)
     for (const d of (await q.query<Delivery>(
-      `select d.id, d.routine_id, d.unit_key, d.status, d.title, d.send_at, k.completed_at
+      `select d.id, d.routine_id, d.unit_key, d.status, d.title, d.body, d.button_label, d.item_ids, d.send_at, k.completed_at
        from deliveries d left join completions k on k.delivery_id = d.id
        where d.routine_id = any($1)`, [ids])).rows)
       (deliveries.get(d.routine_id) ?? deliveries.set(d.routine_id, []).get(d.routine_id)!).push(d)
@@ -52,8 +52,13 @@ async function load(q: Q, where: string, params: unknown[]) {
 type Built = { row: Row; units: (UnitView & { at: Date })[]; progress: Progress; deliveries: Delivery[] }
 
 function build(row: Row, items: ItemRow[], deliveries: Delivery[]): Built {
-  const input = buildScheduleInput(row, items)
-  const planned = planUnits(input)
+  // 목록형 진행 중 수정 뒤에는 rescheduleRoutine과 같은 규칙으로 남은 항목만 계획하고,
+  // start_date 전에 쓴 행은 그 행 그대로 단위로 보여 준다.
+  const earlier = new Map<string, Unit>()
+  for (const d of rowsBeforeStart(row, deliveries).sort((a, b) => +a.send_at - +b.send_at))
+    if (d.unit_key && !earlier.has(d.unit_key))
+      earlier.set(d.unit_key, { unitKey: d.unit_key, itemPositions: [], title: d.title, body: d.body, buttonLabel: d.button_label, sendAt: d.send_at })
+  const planned = [...earlier.values(), ...planUnits(buildScheduleInput(row, items, excludedItemIds(row, deliveries)))]
   const offsetByPos = new Map(items.map((i) => [i.position, i.offset_days]))
   const byKey = new Map<string, Delivery[]>()
   for (const d of deliveries) if (d.unit_key) (byKey.get(d.unit_key) ?? byKey.set(d.unit_key, []).get(d.unit_key)!).push(d)
