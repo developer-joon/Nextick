@@ -14,6 +14,8 @@ struct TemplateDetailView: View {
     var onLikesChanged: (String, Int) -> Void = { _, _ in }
     /// The routine was reported or its author blocked: the hub should pop back and reload.
     var onHidden: () -> Void = {}
+    /// A user other than this routine's author was blocked: the hub list is stale but ⑦ stays open.
+    var onHubStale: () -> Void = {}
     /// Opens ⑬ for a user id from a comment. Task 9 wires this up.
     var onOpenProfile: (String) -> Void = { _ in }
 
@@ -24,6 +26,7 @@ struct TemplateDetailView: View {
     @State private var likes = 0
     @State private var likeInFlight = false
     @State private var showsComments = false
+    @State private var commentCount = 0
     @State private var showsReport = false
     @State private var showsBlock = false
     @State private var failure: CommunityFailure?
@@ -61,8 +64,12 @@ struct TemplateDetailView: View {
         }
         .navigationDestination(isPresented: $showsComments) {
             if let detail {
-                CommentsView(templateID: detail.id, session: session, initialCount: detail.comments ?? 0,
-                             onOpenProfile: onOpenProfile, onUserHidden: onHidden)
+                CommentsView(templateID: detail.id, session: session, initialCount: commentCount,
+                             onOpenProfile: onOpenProfile,
+                             onUserHidden: { blocked in
+                                 if blocked == detail.authorId { onHidden() } else { onHubStale() }
+                             },
+                             onCountChanged: { commentCount = $0 })
             }
         }
         .sheet(isPresented: $showsReport) {
@@ -97,7 +104,7 @@ struct TemplateDetailView: View {
                 }
                 Button { showsComments = true } label: {
                     HStack {
-                        Text("댓글 \(detail.comments ?? 0)").font(.system(size: 15))
+                        Text("댓글 \(commentCount)").font(.system(size: 15))
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
                     }
@@ -182,6 +189,7 @@ struct TemplateDetailView: View {
         detail = loaded
         liked = loaded.liked
         likes = loaded.likes
+        commentCount = loaded.comments ?? 0
     }
 
     private func load() async {

@@ -10,7 +10,9 @@ struct CommentsView: View {
     /// Opens ⑬ for a user id. Task 9 wires this up.
     var onOpenProfile: (String) -> Void = { _ in }
     /// A user was blocked or reported here, so the hub's list is stale.
-    var onUserHidden: () -> Void = {}
+    var onUserHidden: (String) -> Void = { _ in }
+    /// The live comment count, after a post, delete, report or block.
+    var onCountChanged: (Int) -> Void = { _ in }
     /// Preview/test seams: skip the network load; open the ••• sheet at start.
     var preloaded: CommentPage?
     var initialMenu: Comment?
@@ -54,8 +56,8 @@ struct CommentsView: View {
             if comment.mine {
                 Button("삭제", role: .destructive) { Task { await delete(comment) } }
             } else {
-                Button("🚩 댓글 신고") { reportComment = comment }
-                Button("🚫 이 사용자 차단", role: .destructive) { blockComment = comment; showsBlock = true }
+                Button("🚩 댓글 신고") { afterDialog { reportComment = comment } }
+                Button("🚫 이 사용자 차단", role: .destructive) { afterDialog { blockComment = comment; showsBlock = true } }
             }
             Button("취소", role: .cancel) {}
         }
@@ -149,8 +151,8 @@ struct CommentsView: View {
     private func apply(_ page: CommentPage) {
         comments = page.comments
         nextCursor = page.nextCursor
-        count = max(initialCount, page.comments.count)
         loaded = true
+        setCount(nextCursor == nil ? comments.count : initialCount)
     }
 
     private func load() async {
@@ -170,6 +172,21 @@ struct CommentsView: View {
         let known = Set(comments.map(\.id))
         comments += page.comments.filter { !known.contains($0.id) }
         nextCursor = page.nextCursor
+        if nextCursor == nil { setCount(comments.count) }
+    }
+
+    private func setCount(_ new: Int) {
+        guard new != count else { return }
+        count = new
+        onCountChanged(new)
+    }
+
+    /// Lets the confirmation dialog finish dismissing, or the next alert/sheet is dropped.
+    private func afterDialog(_ action: @escaping () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            action()
+        }
     }
 
     // MARK: - Actions
@@ -185,8 +202,8 @@ struct CommentsView: View {
             let me = session.me
             comments.insert(Comment(id: id, userId: me?.id ?? "", nickname: me?.nickname, color: me?.color ?? 0,
                                     body: body, createdAt: Date(), mine: true), at: 0)
-            count += 1
-            draft = ""
+            setCount(count + 1)
+            if trimmedDraft == body { draft = "" }
         } catch {
             let kind = CommunityFailure(error)
             if kind == .bannedWord { bannedNote = true } else { failure = kind }
@@ -209,13 +226,13 @@ struct CommentsView: View {
             if !isGone(error) { failure = CommunityFailure(error); return }
         }
         remove(commentsWhere: { $0.userId == comment.userId })
-        onUserHidden()
+        onUserHidden(comment.userId)
     }
 
     private func remove(commentsWhere match: (Comment) -> Bool) {
         let before = comments.count
         comments.removeAll(where: match)
-        count = max(0, count - (before - comments.count))
+        setCount(max(0, count - (before - comments.count)))
     }
 }
 

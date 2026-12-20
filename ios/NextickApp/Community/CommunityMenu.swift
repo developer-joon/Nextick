@@ -66,6 +66,6 @@ struct TemplateMenu: View {
 
 /// Where the ⑦ ••• menu is shown: not on official routines, not on my own, not when the author withdrew.
 func canReportTemplate(_ detail: TemplateDetail, myID: String?) -> Bool {
-    guard !detail.isOfficial, let author = detail.authorId else { return false }
+    guard !detail.isOfficial, let author = detail.authorId, let myID else { return false }
     return author != myID
 }

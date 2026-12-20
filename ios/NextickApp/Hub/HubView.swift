@@ -40,7 +40,8 @@ struct HubView: View {
                 TemplateDetailView(templateID: id, session: session, routines: routines,
                                    onStarted: { path = [] },
                                    onLikesChanged: { hub.setLikes(templateID: $0, likes: $1) },
-                                   onHidden: { path = []; Task { await hub.reload() } })
+                                   onHidden: { path = []; Task { await hub.reload() } },
+                                   onHubStale: { Task { await hub.reload() } })
             }
             .navigationDestination(isPresented: $showsCategories) {
                 CategoryListView(categories: hub.categories) { category in
