@@ -49,6 +49,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
   app.get('/admin/reports', opts, async (req, reply) => {
     const { status = 'open' } = req.query as { status?: string }
     if (status !== 'open' && status !== 'all') return reply.code(400).send({ error: 'invalid_query' })
+    // open은 처리 안 된 신고만 센다. all은 처리된 것까지 센다.
     const { rows } = await pool.query(
       `select g.*, ${targetNameSql('g."targetType"', 'g."targetId"')} as "targetName",
               case g."targetType"
@@ -59,8 +60,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
                     jsonb_build_object(${['abuse', 'spam', 'false_info', 'copyright', 'other']
                       .map((x) => `'${x}', count(*) filter (where r.reason = '${x}')`).join(', ')}) as reasons,
                     max(r.created_at) as "latestAt", bool_or(r.resolved_at is null) as open
-             from reports r group by r.target_type, r.target_id
-             ${status === 'open' ? 'having bool_or(r.resolved_at is null)' : ''}) g
+             from reports r ${status === 'open' ? 'where r.resolved_at is null' : ''}
+             group by r.target_type, r.target_id) g
        order by g."latestAt" desc`)
     return rows
   })

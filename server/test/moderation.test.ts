@@ -53,7 +53,13 @@ describe('admin key', () => {
     for (const k of [KEY.slice(0, -1) + 'x', 'short', '', KEY + 'x']) {
       expect((await app.inject({ method: 'GET', url: '/admin/reports', headers: { 'x-admin-key': k } })).statusCode).toBe(404)
     }
-    expect((await app.inject({ method: 'POST', url: `/admin/users/${crypto.randomUUID()}/suspend`, payload: { reason: 'x' } })).statusCode).toBe(404)
+    const { a } = await setup()
+    for (const headers of [{}, { 'x-admin-key': 'wrong' }]) {
+      expect((await app.inject({ method: 'POST', url: `/admin/users/${a.userId}/suspend`, headers, payload: { reason: 'x' } })).statusCode).toBe(404)
+    }
+    expect((await pool.query('select suspended_at from users where id = $1', [a.userId])).rows[0].suspended_at).toBeNull()
+    expect((await pool.query('select 1 from moderation_actions')).rowCount).toBe(0)
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
     expect((await admin(app, 'GET', '/admin/reports')).statusCode).toBe(200)
   })
 
@@ -121,6 +127,18 @@ describe('hide template', () => {
     expect((await myActions(app, b))[0].resolution).toBe('reverted')
     expect((await admin(app, 'GET', '/admin/appeals')).json()).toEqual([])
     expect((await appeal(app, b, acts[0].id, '또')).statusCode).toBe(409)
+  })
+
+  it('작성자가 없는 템플릿을 숨기면 user_id가 null인 조치만 남고 푸시는 없다', async () => {
+    const { app, a } = await setup()
+    const tid = (await pool.query<{ id: string }>(
+      `insert into templates (author_id, kind, name, category_id, list_per_day, list_send_mode, published)
+       values (null, 'list', '주인 없음', 'study', 1, 'each', true) returning id`)).rows[0]!.id
+    expect((await admin(app, 'POST', `/admin/templates/${tid}/hide`, { reason: '사유' })).statusCode).toBe(200)
+    expect((await pool.query('select user_id, action from moderation_actions where target_id = $1', [tid])).rows)
+      .toEqual([{ user_id: null, action: 'hide' }])
+    expect((await pool.query('select 1 from push_messages')).rowCount).toBe(0)
+    expect(await hubNames(app, a)).not.toContain('주인 없음')
   })
 
   it('없는 템플릿은 404, 사유가 비면 400', async () => {
@@ -238,10 +256,39 @@ describe('GET /admin/reports', () => {
     expect(all).toHaveLength(2)
     expect(all.find((g: { targetType: string }) => g.targetType === 'template').open).toBe(false)
     expect((await admin(app, 'GET', '/admin/reports?status=bad')).statusCode).toBe(400)
+
+    // 처리된 뒤 새로 들어온 신고만 open에서 센다
+    await admin(app, 'POST', `/admin/users/${c.userId}/suspend`, { reason: '사유' })
+    await admin(app, 'POST', `/admin/users/${c.userId}/unsuspend`)
+    await report(app, d, 'user', c.userId, 'spam')
+    const reopened = (await admin(app, 'GET', '/admin/reports?status=open')).json()
+    expect(reopened).toHaveLength(1)
+    expect(reopened[0]).toMatchObject({ targetId: c.userId, count: 1, open: true,
+      reasons: { spam: 1, abuse: 0, false_info: 0, copyright: 0, other: 0 } })
+    const allUser = (await admin(app, 'GET', '/admin/reports?status=all')).json()
+      .find((g: { targetType: string }) => g.targetType === 'user')
+    expect(allUser).toMatchObject({ count: 2, open: true, reasons: { spam: 1, other: 1 } })
   })
 })
 
 describe('purgeResolved', () => {
+  it('신고 기록이 지워져도 신고한 사람에게는 계속 숨겨진다', async () => {
+    const { app, a, b, c } = await setup()
+    const tid = await publish(app, b)
+    await report(app, c, 'template', tid)
+    await admin(app, 'POST', `/admin/templates/${tid}/hide`, { reason: '사유' })
+    const id = (await myActions(app, b))[0].id
+    await admin(app, 'POST', `/admin/actions/${id}/resolve`, { resolution: 'reverted' })
+    await purgeResolved(pool, new Date(Date.now() + 210 * 24 * 3600 * 1000))
+    expect((await pool.query('select 1 from reports')).rowCount).toBe(0)
+    expect((await pool.query('select 1 from moderation_actions')).rowCount).toBe(0)
+    expect(await hubNames(app, a)).toContain('이사 준비')
+    expect(await hubNames(app, c)).not.toContain('이사 준비')
+    expect((await app.inject({ method: 'GET', url: `/v1/templates/${tid}`, headers: c.auth })).statusCode).toBe(404)
+    // 다시 신고해도 새로 만들지 않고 200
+    expect((await report(app, c, 'template', tid)).statusCode).toBe(200)
+  })
+
   it('처리 후 6개월이 지난 신고와 조치만 지운다', async () => {
     const { b } = await setup()
     const now = new Date('2027-08-01T00:00:00Z')

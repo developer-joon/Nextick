@@ -181,7 +181,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
     const params = [targetId, req.userId]
     // 이미 신고했으면 대상이 이제 보이지 않아도 새로 만들지 않고 200.
     const dup = await pool.query(
-      'select 1 from reports where reporter_id = $2 and target_type = $3 and target_id = $1', [...params, targetType])
+      'select 1 from viewer_hides where user_id = $2 and target_type = $3 and target_id = $1', [...params, targetType])
     if (dup.rowCount! > 0) return { reported: true }
     const owner = targetType === 'template'
       ? `select t.author_id as owner from templates t where t.id = $1 and t.hidden_at is null and t.published${TEMPLATE_VF}`
@@ -196,6 +196,8 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       const ins = await c.query(
         `insert into reports (reporter_id, target_type, target_id, reason, detail) values ($2, $3, $1, $4, $5)
          on conflict do nothing`, [...params, targetType, reason, detail ?? ''])
+      await c.query(
+        'insert into viewer_hides (user_id, target_type, target_id) values ($2, $3, $1) on conflict do nothing', [...params, targetType])
       // 사용자 신고는 차단과 같다: 내 팔로우도 지운다.
       if (targetType === 'user') await c.query('delete from follows where user_id = $2 and target_id = $1', params)
       return ins.rowCount === 1

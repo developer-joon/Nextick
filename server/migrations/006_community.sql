@@ -53,6 +53,15 @@ create table reports (
   unique (reporter_id, target_type, target_id)
 );
 
+-- 신고한 사람의 '내 화면에서 숨기기'. 신고 기록(6개월 뒤 삭제)과 따로 두어 계속 숨긴다.
+create table viewer_hides (
+  user_id uuid not null references users(id) on delete cascade,
+  target_type text not null check (target_type in ('template', 'comment', 'user')),
+  target_id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, target_type, target_id)
+);
+
 create table moderation_actions (
   id uuid primary key default gen_random_uuid(),
   target_type text not null check (target_type in ('template', 'comment', 'user')),
