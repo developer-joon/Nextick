@@ -6,13 +6,21 @@ enum AppTab: Hashable {
     case home, hub, history, me, dev
 }
 
+/// A routine to open, optionally scrolled to one unit (from a notification tap).
+struct RoutineLink: Hashable {
+    let routineID: String
+    var unitKey: String?
+}
+
 /// Home data plus the last successful values, kept in memory so a failed reload still shows them.
 @MainActor
 @Observable
 final class RoutineStore {
     var selectedTab: AppTab = .home
-    /// Set when a home card is tapped; routine detail navigation hooks in here.
+    /// Set when a home card is tapped, a routine starts, or a notification is tapped; home pushes the detail and clears it.
     var selectedRoutineID: String?
+    /// Unit to scroll to in the detail opened through `selectedRoutineID`; cleared with it.
+    var focusUnitKey: String?
     /// Set by the empty home's recommendations; the hub opens this template's detail and clears it.
     var openTemplateID: String?
 
@@ -64,6 +72,7 @@ final class RoutineStore {
         isOffline = false
         selectedTab = .home
         selectedRoutineID = nil
+        focusUnitKey = nil
         openTemplateID = nil
     }
 }

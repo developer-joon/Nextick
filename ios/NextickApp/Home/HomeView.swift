@@ -4,13 +4,25 @@ import SwiftUI
 /// ② 홈, with ㊷'s offline banner and retry screen.
 struct HomeView: View {
     let store: RoutineStore
+    let session: SessionStore
+
+    @State private var path: [RoutineLink] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
                 .navigationTitle("내 루틴")
+                .navigationDestination(for: RoutineLink.self) { link in
+                    RoutineDetailView(routineID: link.routineID, session: session, routines: store, focusUnitKey: link.unitKey)
+                }
+        }
+        .onChange(of: store.selectedRoutineID, initial: true) { _, id in
+            guard let id else { return }
+            path = [RoutineLink(routineID: id, unitKey: store.focusUnitKey)]
+            store.selectedRoutineID = nil
+            store.focusUnitKey = nil
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if store.isOffline, store.routines != nil { OfflineBanner() }
@@ -116,7 +128,7 @@ struct RoutineCard: View {
     }()
 }
 
-private struct ProgressBar: View {
+struct ProgressBar: View {
     let fraction: Double
 
     var body: some View {
@@ -171,11 +183,11 @@ struct LoadFailedView: View {
 #if DEBUG
 #Preview("홈") {
     let store = RoutineStore(loadRoutines: { SampleData.routines }, loadRecommended: { [] })
-    return HomeView(store: store).task { await store.reload() }.preferredColorScheme(.dark)
+    return HomeView(store: store, session: .shared).task { await store.reload() }.preferredColorScheme(.dark)
 }
 
 #Preview("불러오기 실패") {
     let store = RoutineStore(loadRoutines: { throw URLError(.notConnectedToInternet) }, loadRecommended: { [] })
-    return HomeView(store: store).task { await store.reload() }.preferredColorScheme(.dark)
+    return HomeView(store: store, session: .shared).task { await store.reload() }.preferredColorScheme(.dark)
 }
 #endif

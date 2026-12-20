@@ -49,6 +49,73 @@ enum SampleData {
       {"position":6,"title":"온라인 체크인","offsetDays":1},{"position":7,"title":"출국","offsetDays":0}]}
     """)
 
+    /// ISO time `days` from today at `hour:minute` local, so "오늘" rows show in previews.
+    private static func at(_ days: Int, _ hour: Int = 9, _ minute: Int = 0) -> String {
+        let day = Calendar.current.date(byAdding: .day, value: days, to: Date())!
+        let date = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
+        return ISO8601DateFormatter().string(from: date)
+    }
+
+    private static func unit(_ key: String, _ title: String, _ state: String, sendAt: String?, offset: Int? = nil) -> String {
+        let send = sendAt.map { "\"\($0)\"" } ?? "null"
+        let delivery = sendAt == nil ? "null" : "\"d-\(key)\""
+        return """
+        {"unitKey":"\(key)","title":"\(title)","body":"\(title)","buttonLabel":"완료","offsetDays":\(offset.map(String.init) ?? "null"),
+         "sendAt":\(send),"state":"\(state)","deliveryId":\(delivery)}
+        """
+    }
+
+    /// ③ 도쿄 여행 준비.
+    static var dateDetail: RoutineDetail {
+        let steps: [(String, Int, String, Int)] = [
+            ("항공권 예약", 120, "past", -75), ("숙소 예약", 90, "done", -45), ("휴가 신청", 60, "missed", -15),
+            ("여권 만료일 확인", 45, "upcoming", 0), ("비자/입국 서류 확인", 30, "upcoming", 15),
+            ("여행자 보험 가입", 14, "upcoming", 31), ("환전 · eSIM", 3, "upcoming", 42), ("짐 싸기", 1, "upcoming", 44),
+        ]
+        let units = steps.enumerated().map { i, s in
+            unit("item:i\(i)", s.0, s.2, sendAt: s.2 == "past" ? nil : at(s.3), offset: s.1)
+        }
+        return decode("""
+        {"id":"r1","name":"도쿄 여행 준비","emoji":"✈️","kind":"date","status":"active","dateLabel":"출국일","baseDate":"2027-02-03",
+         "ddays":45,"progress":{"done":1,"total":7},"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료",
+         "units":[\(units.joined(separator: ","))]}
+        """)
+    }
+
+    /// ㉕ 영어 단어 하루 10개 (4 a day here, 30 minutes apart).
+    static var listDetail: RoutineDetail {
+        let words = ["deadline · 마감 기한", "budget · 예산", "receipt · 영수증", "agree · 동의하다",
+                     "invoice · 청구서", "refund · 환불", "schedule · 일정", "venue · 장소"]
+        let units = words.enumerated().map { i, w in
+            unit("item:w\(i)", w, i < 2 ? "done" : "upcoming", sendAt: at(i / 4, 8 + (i % 4) / 2, (i % 2) * 30))
+        }
+        return decode("""
+        {"id":"r3","name":"영어 단어 하루 10개","emoji":"📖","kind":"list","status":"active","progress":{"done":120,"total":300},
+         "streak":12,"startDate":"2026-09-01","notifyTime":"08:00","timeZone":"Asia/Seoul","buttonLabel":"외웠어요",
+         "list":{"perDay":4,"sendMode":"each","spacingMinutes":30},"units":[\(units.joined(separator: ","))]}
+        """)
+    }
+
+    /// ㉖ 10년 내집마련 적금.
+    static var cycleDetail: RoutineDetail {
+        let rows: [(Int, String, Int)] = [(12, "missed", -88), (13, "done", -57), (14, "done", -26), (15, "upcoming", 5), (16, "upcoming", 35)]
+        let units = rows.map { unit("cycle:\($0.0)", "\($0.0)회차 납입", $0.1, sendAt: at($0.2)) }
+        return decode("""
+        {"id":"r2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","status":"active","progress":{"done":14,"total":120},
+         "startDate":"2025-09-25","notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"넣었어요",
+         "cycle":{"unit":"month","interval":1,"count":120,"title":"{{회차}}회차 납입","body":"적금 넣을 날이에요"},
+         "units":[\(units.joined(separator: ","))]}
+        """)
+    }
+
+    /// ㉗
+    static var stoppedDetail: RoutineDetail {
+        decode("""
+        {"id":"r9","name":"해외 투자 비법 루틴","emoji":"📈","kind":"date","status":"stopped","dateLabel":"시작일","baseDate":"2027-01-10",
+         "ddays":20,"progress":{"done":2,"total":6},"notifyTime":"09:00","timeZone":"Asia/Seoul","buttonLabel":"완료","units":[]}
+        """)
+    }
+
     private static func decode<T: Decodable>(_ json: String) -> T {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

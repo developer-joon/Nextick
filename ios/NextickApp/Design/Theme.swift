@@ -10,11 +10,20 @@ enum Theme {
     static let tertiaryText = Color(hex: 0x888888)
     static let offlineBanner = Color(hex: 0xFF9F43)
     static let offlineBannerText = Color(hex: 0x191919)
+    static let warning = Color(hex: 0xFF9F43)
+    static let destructive = Color(hex: 0xFF6B6B)
+    static let done = Color(hex: 0x1FBF75)
+    static let secondaryButton = Color(hex: 0x2A2A35)
+    static let divider = Color(hex: 0x22222B)
 
     /// Card gradients `.g1`–`.g4` of the mockup.
     static let cardGradients: [LinearGradient] = [
         (0x5B8CFF, 0x7B5CFF), (0x1FBF75, 0x0EA5A4), (0xFF9F43, 0xFF6B6B), (0xF368E0, 0xA55EEA),
     ].map { LinearGradient(colors: [Color(hex: $0.0), Color(hex: $0.1)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    /// `.g5` of ㉗, for a stopped routine.
+    static let stoppedGradient = LinearGradient(colors: [Color(hex: 0x576574), Color(hex: 0x222F3E)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing)
 
     /// Same id, same color on every launch (`hashValue` is seeded per process, so it is not used).
     static func cardGradient(for id: String) -> LinearGradient {

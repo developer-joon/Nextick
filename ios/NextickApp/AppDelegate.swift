@@ -27,8 +27,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 didReceive response: UNNotificationResponse) async {
+        let userInfo = response.notification.request.content.userInfo
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let routineId = userInfo["routineId"] as? String {
+            let unitKey = userInfo["unitKey"] as? String
+            await MainActor.run { SessionStore.shared.openedRoutine = RoutineLink(routineID: routineId, unitKey: unitKey) }
+            return
+        }
         guard response.actionIdentifier == NotificationCategories.completeActionID,
-              let deliveryId = response.notification.request.content.userInfo["deliveryId"] as? String
+              let deliveryId = userInfo["deliveryId"] as? String
         else { return }
         await SessionStore.shared.complete(deliveryId: deliveryId, source: .phone)
     }

@@ -7,7 +7,7 @@ struct RootView: View {
     var body: some View {
         if store.isSignedIn {
             TabView(selection: $routines.selectedTab) {
-                HomeView(store: routines)
+                HomeView(store: routines, session: store)
                     .tabItem { Label("내 루틴", systemImage: "smallcircle.filled.circle") }
                     .tag(AppTab.home)
                 HubView(session: store, routines: routines)
@@ -28,6 +28,13 @@ struct RootView: View {
             .tint(Theme.link)
             .preferredColorScheme(.dark)
             .task { await store.checkNotificationPrimer() }
+            .onChange(of: store.openedRoutine, initial: true) { _, link in
+                guard let link else { return }
+                routines.selectedTab = .home
+                routines.focusUnitKey = link.unitKey
+                routines.selectedRoutineID = link.routineID
+                store.openedRoutine = nil
+            }
             .fullScreenCover(isPresented: Binding(get: { store.showsNotificationPrimer }, set: { _ in })) {
                 NotificationPrimerView(
                     enable: { Task { await store.closeNotificationPrimer(enable: true) } },

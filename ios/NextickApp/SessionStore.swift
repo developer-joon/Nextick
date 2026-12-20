@@ -23,6 +23,8 @@ final class SessionStore {
     var lastError: String = ""
 
     private(set) var showsNotificationPrimer = false
+    /// Set by a notification body tap; RootView opens that routine and clears it.
+    var openedRoutine: RoutineLink?
 
     private let authSession: AuthSession
     /// Completions not yet accepted by the server; survives relaunch.
@@ -164,6 +166,7 @@ final class SessionStore {
         isSignedIn = false
         me = nil
         lastPushedAccessToken = nil
+        openedRoutine = nil
         await completions.clear()
         UNUserNotificationCenter.current().setNotificationCategories([])
         WatchBridge.shared.signOut()

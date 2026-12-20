@@ -56,6 +56,6 @@ private struct TemplateRow: View {
 #if DEBUG
 #Preview("빈 홈") {
     let store = RoutineStore(loadRoutines: { [] }, loadRecommended: { SampleData.templates })
-    return HomeView(store: store).task { await store.reload() }.preferredColorScheme(.dark)
+    return HomeView(store: store, session: .shared).task { await store.reload() }.preferredColorScheme(.dark)
 }
 #endif
