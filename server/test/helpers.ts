@@ -8,6 +8,8 @@ import type { Config } from '../src/config.js'
 import { createPool } from '../src/db.js'
 import { issueAccessToken } from '../src/auth.js'
 import { runMigrations } from '../src/migrate.js'
+import { dataEnvFromConfig } from '../src/data/registry.js'
+import type { DataEnv } from '../src/data/types.js'
 
 export function testPool(): pg.Pool {
   return createPool(process.env.TEST_DATABASE_URL ?? 'postgres://nextick:nextick@localhost:54329/nextick_test')
@@ -43,6 +45,11 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     },
     ...overrides,
   }
+}
+
+// 워커 테스트용 데이터 환경. 켠 소스가 없어 선택지 동기화가 외부를 부르지 않는다.
+export function noDataEnv(): DataEnv {
+  return { ...dataEnvFromConfig(testConfig()), enabled: [] }
 }
 
 export async function resetDb(pool: pg.Pool): Promise<void> {

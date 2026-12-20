@@ -9,7 +9,7 @@ import { createApnsClient, type ApnsClient } from '../src/push/apns.js'
 import { runOnce } from '../src/push/worker.js'
 import { finishRoutines } from '../src/routines/finish.js'
 import { createRoutineFromTemplate, snoozeDelivery } from '../src/routines/store.js'
-import { createTestUser, resetDb, startFakeApns, testConfig, testPool } from './helpers.js'
+import { createTestUser, resetDb, startFakeApns, testConfig, testPool, noDataEnv } from './helpers.js'
 
 let pool: pg.Pool
 let fake: Awaited<ReturnType<typeof startFakeApns>>
@@ -30,7 +30,7 @@ afterEach(async () => {
   await fake.close()
 })
 
-const deps = () => ({ pool, apns: client })
+const deps = () => ({ pool, apns: client, data: noDataEnv() })
 const app = () => buildApp({ config: testConfig(), pool })
 
 async function newRoutine(userId: string, tz: string | null = 'Asia/Seoul'): Promise<string> {

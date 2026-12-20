@@ -3,7 +3,7 @@ import pg from 'pg'
 import { exportPKCS8, generateKeyPair } from 'jose'
 import { createApnsClient, type ApnsClient } from '../src/push/apns.js'
 import { runOnce, startWorker } from '../src/push/worker.js'
-import { resetDb, startFakeApns, testConfig, testPool, type FakeApnsRequest } from './helpers.js'
+import { resetDb, startFakeApns, testConfig, testPool, type FakeApnsRequest, noDataEnv } from './helpers.js'
 
 const NOW = new Date('2026-12-06T12:00:00Z')
 const HOUR = 3600_000
@@ -41,7 +41,7 @@ afterEach(async () => {
   await pool2.end()
 })
 
-const deps = () => ({ pool, apns: client })
+const deps = () => ({ pool, apns: client, data: noDataEnv() })
 const sentCount = () => sandbox.requests.length + production.requests.length
 
 async function addDevice(token: string, environment: 'sandbox' | 'production' = 'production') {
@@ -66,7 +66,7 @@ describe('push worker', () => {
   it('워커 두 개를 동시에 돌려도 50건을 한 번씩만 보낸다', async () => {
     await addDevice('tok')
     for (let i = 0; i < 50; i++) await addDelivery(new Date(NOW.getTime() - i * 1000))
-    const deps2 = { pool: pool2, apns: client }
+    const deps2 = { pool: pool2, apns: client, data: noDataEnv() }
     await Promise.all([
       runOnce(deps(), NOW, 10), runOnce(deps2, NOW, 10), runOnce(deps(), NOW, 10),
       runOnce(deps2, NOW, 10), runOnce(deps(), NOW, 10), runOnce(deps2, NOW, 10),
@@ -204,7 +204,7 @@ describe('push worker', () => {
       send: async () => { started(); await gate; return { kind: 'ok' } },
       close: async () => {},
     }
-    const run = runOnce({ pool, apns: slow }, NOW)
+    const run = runOnce({ pool, apns: slow, data: noDataEnv() }, NOW)
     await startedP
     const insert = pool2.query(
       `insert into completions (delivery_id, user_id, source, completed_at) values ($1,$2,'phone',now())`,
@@ -228,7 +228,7 @@ describe('push worker', () => {
       send: async () => { stop = true; return { kind: 'ok' } },
       close: async () => {},
     }
-    const res = await runOnce({ pool, apns: stopAfterSend }, NOW, 100, () => stop)
+    const res = await runOnce({ pool, apns: stopAfterSend, data: noDataEnv() }, NOW, 100, () => stop)
     expect(res).toEqual({ sent: 1, expired: 0, retried: 0, failed: 0, messages: 0 })
     expect((await row(first)).status).toBe('sent')
     expect((await row(second)).status).toBe('pending')
@@ -246,7 +246,7 @@ describe('push worker', () => {
       send: async () => { started(); await gate; return { kind: 'ok' } },
       close: async () => {},
     }
-    const w = startWorker({ pool, apns: slow }, 10_000, () => NOW)
+    const w = startWorker({ pool, apns: slow, data: noDataEnv() }, 10_000, () => NOW)
     await startedP
     let stopped = false
     const stopP = w.stop().then(() => { stopped = true })

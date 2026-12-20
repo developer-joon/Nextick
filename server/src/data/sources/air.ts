@@ -1,5 +1,5 @@
 import { DataFetchError, getJson } from '../http.js'
-import type { Fetched, Source } from '../types.js'
+import type { DataEnv, Fetched, Source } from '../types.js'
 
 type Item = Record<string, unknown>
 
@@ -9,6 +9,11 @@ const num = (v: unknown): number | null => {
   if (typeof v === 'string' && v.trim() === '') return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
+}
+// 등급은 1~4 정수만 쓴다.
+const grade = (v: unknown): number | null => {
+  const n = num(v)
+  return n !== null && Number.isInteger(n) && n >= 1 && n <= 4 ? n : null
 }
 
 export const air: Source = {
@@ -40,10 +45,26 @@ export const air: Source = {
     const pairs: [string, number | null][] = [
       ['pm10', num(item.pm10Value)],
       ['pm25', num(item.pm25Value)],
-      ['pm10_grade', num(item.pm10Grade1h) ?? num(item.pm10Grade)],
-      ['pm25_grade', num(item.pm25Grade1h) ?? num(item.pm25Grade)],
+      ['pm10_grade', grade(item.pm10Grade1h) ?? grade(item.pm10Grade)],
+      ['pm25_grade', grade(item.pm25Grade1h) ?? grade(item.pm25Grade)],
     ]
     for (const [k, v] of pairs) if (v !== null) out[k] = v
     return Object.keys(out).length > 0 ? out : null
   },
+}
+
+// 측정소 전체 목록. 코드는 측정소 이름, 이름 뒤에 주소를 괄호로 붙인다.
+export async function airStations(env: DataEnv): Promise<{ code: string; name: string }[]> {
+  const url = new URL('/B552584/MsrstnInfoInqireSvc/getMsrstnList', env.bases.dataGoKr)
+  url.search = new URLSearchParams({ serviceKey: env.keys.dataGoKr ?? '', returnType: 'json', numOfRows: '1000', pageNo: '1' }).toString()
+  const res = (await getJson(url.toString(), env)) as { response?: { header?: { resultCode?: string }; body?: { items?: Item[] } } }
+  const code = res?.response?.header?.resultCode
+  if (code !== '00') throw new DataFetchError(`resultCode ${code}`)
+  const out: { code: string; name: string }[] = []
+  for (const i of res.response?.body?.items ?? []) {
+    const name = typeof i.stationName === 'string' ? i.stationName.trim() : ''
+    const addr = typeof i.addr === 'string' ? i.addr.trim() : ''
+    if (name) out.push({ code: name, name: addr ? `${name} (${addr})` : name })
+  }
+  return out
 }

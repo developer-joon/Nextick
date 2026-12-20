@@ -1,5 +1,8 @@
+import { DateTime } from 'luxon'
 import type pg from 'pg'
 import { withTx } from '../db.js'
+import { syncOptions } from '../data/options.js'
+import type { DataEnv } from '../data/types.js'
 import type { ApnsClient } from './apns.js'
 import { purgeResolved } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
@@ -7,7 +10,7 @@ import { finishRoutines } from '../routines/finish.js'
 import { quietUntil } from './dnd.js'
 import { buildMessagePayload, buildPayload, type DeliveryRow } from './payload.js'
 
-export type WorkerDeps = { pool: pg.Pool; apns: ApnsClient }
+export type WorkerDeps = { pool: pg.Pool; apns: ApnsClient; data: DataEnv }
 export type RunResult = { sent: number; expired: number; retried: number; failed: number; messages: number }
 
 const HOUR_MS = 3600_000
@@ -221,6 +224,8 @@ export function startWorker(
   let wake: (() => void) | undefined
   let timer: NodeJS.Timeout | undefined
   let purgedOn = '' // 마지막으로 purgeResolved를 돌린 UTC 날짜. 시작할 때 한 번 돈다.
+  let syncedOn = '' // 마지막으로 syncOptions를 시작한 서울 날짜. 시작할 때 한 번 돈다.
+  let syncing: Promise<void> = Promise.resolve()
 
   const loop = (async () => {
     while (!stopping) {
@@ -249,6 +254,20 @@ export function startWorker(
           console.error('worker: purgeResolved failed', err instanceof Error ? err.message : 'unknown')
         }
       }
+      // 선택지 동기화는 제공처 호출이 길 수 있어 발송을 막지 않게 따로 돌린다. 실패해도 그날은 다시 하지 않는다.
+      const seoulDay = DateTime.fromJSDate(now, { zone: 'Asia/Seoul' }).toISODate() ?? ''
+      if (seoulDay !== syncedOn) {
+        syncedOn = seoulDay
+        syncing = syncing.then(async () => {
+          try {
+            const r = await syncOptions(deps.pool, deps.data, now)
+            const parts = Object.entries(r).map(([k, v]) => `${k}=${v}`)
+            if (parts.length > 0) console.log(`worker: options ${parts.join(' ')}`)
+          } catch (err) {
+            console.error('worker: syncOptions failed', err instanceof Error ? err.message : 'unknown')
+          }
+        })
+      }
       if (stopping) break
       await new Promise<void>((resolve) => {
         wake = resolve
@@ -263,6 +282,7 @@ export function startWorker(
       clearTimeout(timer)
       wake?.()
       await loop
+      await syncing
     },
   }
 }

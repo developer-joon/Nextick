@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type pg from 'pg'
 import { loadConfig } from './config.js'
 import { createPool, withTx } from './db.js'
+import { seedOptions } from './data/options.js'
 
 type SeedItem = { title: string; body: string; buttonLabel?: string; offsetDays?: number }
 type SeedTemplate = {
@@ -75,6 +76,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
     const { upserted } = await seedOfficial(pool, 'content/official')
     console.log(`seeded ${upserted} official templates`)
+    const o = await seedOptions(pool)
+    console.log(`seeded ${o.regions} weather regions, ${o.stations} subway stations`)
   } finally {
     await pool.end()
   }

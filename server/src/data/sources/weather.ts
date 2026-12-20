@@ -71,12 +71,19 @@ export const weather: Source = {
     const todayIssue = now.startOf('day').set({ hour: 2 })
     const firstBase = now >= todayIssue.plus({ minutes: 15 }) ? todayIssue : todayIssue.minus({ hours: 3 })
     const latestBase = latestIssue(now)
-    const [ncst, first, latest] = await Promise.all([
+    // 일부 요청이 실패하면 성공한 요청의 값만 쓴다. 모두 실패하면 오류.
+    const calls = [
       items(env, 'getUltraSrtNcst', ncstBase, nx, ny),
       items(env, 'getVilageFcst', firstBase, nx, ny),
-      +latestBase === +firstBase ? null : items(env, 'getVilageFcst', latestBase, nx, ny),
-    ])
-    const last = latest ?? first
+      ...(+latestBase === +firstBase ? [] : [items(env, 'getVilageFcst', latestBase, nx, ny)]),
+    ]
+    const settled = await Promise.allSettled(calls)
+    const failed = settled.filter((r) => r.status === 'rejected')
+    if (failed.length === settled.length) throw failed[0]!.reason
+    const got = settled.map((r) => (r.status === 'fulfilled' ? r.value : []))
+    const ncst = got[0] ?? []
+    const first = got[1] ?? []
+    const last = got[2] ?? first
 
     const pick = (list: Item[], category: string, date: string) =>
       num(list.find((i) => i.category === category && i.fcstDate === date)?.fcstValue)

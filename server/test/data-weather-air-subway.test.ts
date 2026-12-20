@@ -95,6 +95,25 @@ describe('weather', () => {
     })
   })
 
+  it('일부 요청이 실패하면 성공한 요청의 값만 쓴다', async () => {
+    const handler = (fail: (r: FakeHttpRequest) => boolean) => (r: FakeHttpRequest): FakeHttpResponse =>
+      fail(r) ? { status: 500 } : byOp()(r)
+    await withServer(handler((r) => r.url.pathname.endsWith('/getUltraSrtNcst')), async (url) => {
+      expect(await weather.fetch(env(url), inputs, NOW, extras)).toEqual({
+        today_max: 9, today_min: -2, tomorrow_max: 7, tomorrow_min: -4, today_pop: 60, tomorrow_pop: 30, sky: '구름많음',
+      })
+    })
+    await withServer(handler((r) => r.url.pathname.endsWith('/getVilageFcst') && r.url.searchParams.get('base_time') === '1100'), async (url) => {
+      expect(await weather.fetch(env(url), inputs, NOW, extras)).toEqual({ temp: 3.2, today_max: 9, today_min: -2 })
+    })
+  })
+
+  it('요청이 모두 실패하면 오류', async () => {
+    await withServer(() => ({ status: 500 }), async (url) => {
+      expect(await weather.fetch(env(url), inputs, NOW, extras).catch((e) => e)).toBeInstanceOf(DataFetchError)
+    })
+  })
+
   it('격자(nx, ny)가 없으면 부르지 않고 null', async () => {
     await withServer(byOp(), async (url, requests) => {
       expect(await weather.fetch(env(url), inputs, NOW, {})).toBeNull()
@@ -124,6 +143,14 @@ describe('air', () => {
     Object.assign(body.response.body.items[0], { pm10Value: '-', pm10Grade1h: null, pm10Grade: '2' })
     await withServer(() => ({ status: 200, body }), async (url) => {
       expect(await air.fetch(env(url), inputs, NOW, {})).toEqual({ pm25: 20, pm10_grade: 2, pm25_grade: 1 })
+    })
+  })
+
+  it('등급이 1~4 정수가 아니면 뺀다', async () => {
+    const body = fixture('air')
+    Object.assign(body.response.body.items[0], { pm10Grade1h: '5', pm10Grade: '0', pm25Grade1h: '2.5', pm25Grade: '3' })
+    await withServer(() => ({ status: 200, body }), async (url) => {
+      expect(await air.fetch(env(url), inputs, NOW, {})).toEqual({ pm10: 45, pm25: 20, pm25_grade: 3 })
     })
   })
 

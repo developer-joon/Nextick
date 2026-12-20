@@ -6,7 +6,7 @@ import { withTx } from '../src/db.js'
 import { createApnsClient, type ApnsClient } from '../src/push/apns.js'
 import { announceTemplate, enqueuePush } from '../src/push/messages.js'
 import { runOnce, startWorker } from '../src/push/worker.js'
-import { createTestUser, resetDb, startFakeApns, testConfig, testPool } from './helpers.js'
+import { createTestUser, resetDb, startFakeApns, testConfig, testPool, noDataEnv } from './helpers.js'
 
 const NOW = new Date('2026-12-21T03:00:00Z') // 12:00 KST
 const HOUR = 3600_000
@@ -31,7 +31,7 @@ afterEach(async () => {
   await pool.end()
 })
 
-const deps = () => ({ pool, apns: client })
+const deps = () => ({ pool, apns: client, data: noDataEnv() })
 const addDevice = (userId: string, token = 'tok') =>
   pool.query(`insert into devices (user_id, apns_token, environment) values ($1, $2, 'production')`, [userId, token])
 const message = async (id: string) => (await pool.query('select * from push_messages where id = $1', [id])).rows[0]

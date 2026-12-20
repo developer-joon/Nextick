@@ -4,7 +4,7 @@ import { exportPKCS8, generateKeyPair } from 'jose'
 import { createApnsClient, type ApnsClient } from '../src/push/apns.js'
 import { quietUntil } from '../src/push/dnd.js'
 import { runOnce } from '../src/push/worker.js'
-import { resetDb, startFakeApns, testConfig, testPool } from './helpers.js'
+import { resetDb, startFakeApns, testConfig, testPool, noDataEnv } from './helpers.js'
 
 const HOUR = 3600_000
 // KST = UTC+9
@@ -65,7 +65,7 @@ afterEach(async () => {
   await pool.end()
 })
 
-const deps = () => ({ pool, apns: client })
+const deps = () => ({ pool, apns: client, data: noDataEnv() })
 async function addDelivery(sendAt: Date): Promise<string> {
   return (await pool.query(
     `insert into deliveries (routine_id, user_id, title, body, button_label, send_at, next_attempt_at)

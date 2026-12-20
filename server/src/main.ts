@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { buildApp } from './app.js'
 import { loadConfig } from './config.js'
 import { createPool } from './db.js'
+import { dataEnvFromConfig } from './data/registry.js'
 import { createApnsClient } from './push/apns.js'
 import { startWorker } from './push/worker.js'
 
@@ -11,7 +12,7 @@ export async function start(env: NodeJS.ProcessEnv): Promise<{ stop(): Promise<v
 
   if (config.role === 'worker') {
     const apns = createApnsClient(config.apns)
-    const worker = startWorker({ pool, apns })
+    const worker = startWorker({ pool, apns, data: dataEnvFromConfig(config) })
     return {
       async stop() {
         await worker.stop()
