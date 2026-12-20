@@ -23,6 +23,10 @@ final class RoutineStore {
     var focusUnitKey: String?
     /// Set by the empty home's recommendations; the hub opens this template's detail and clears it.
     var openTemplateID: String?
+    /// Set by a notification tap; the hub opens this author's profile (⑬) and clears it.
+    var openProfileID: String?
+    /// Set by a notification tap; 내 정보 opens ㊲ and clears it.
+    var opensMyTemplates = false
 
     /// `nil` until the first successful load.
     private(set) var routines: [RoutineSummary]?
@@ -74,5 +78,7 @@ final class RoutineStore {
         selectedRoutineID = nil
         focusUnitKey = nil
         openTemplateID = nil
+        openProfileID = nil
+        opensMyTemplates = false
     }
 }

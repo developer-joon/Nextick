@@ -35,6 +35,16 @@ struct RootView: View {
                 routines.selectedRoutineID = link.routineID
                 store.openedRoutine = nil
             }
+            .onChange(of: store.openedLink, initial: true) { _, link in
+                guard let link else { return }
+                switch link {
+                case .template(let id): routines.openTemplateID = id; routines.selectedTab = .hub
+                case .user(let id): routines.openProfileID = id; routines.selectedTab = .hub
+                case .myTemplates: routines.opensMyTemplates = true; routines.selectedTab = .me
+                case .none: break
+                }
+                store.openedLink = nil
+            }
             .fullScreenCover(isPresented: Binding(get: { store.showsNotificationPrimer }, set: { _ in })) {
                 NotificationPrimerView(
                     enable: { Task { await store.closeNotificationPrimer(enable: true) } },

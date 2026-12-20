@@ -31,6 +31,9 @@ public struct TemplateItem: Codable, Hashable, Sendable {
     public let offsetDays: Int?
     /// List templates: the raw column values (empty for date templates).
     public let fields: [String]
+    /// Only sent to the author (edit mode).
+    public let body: String?
+    public let buttonLabel: String?
 }
 
 public struct CycleInfo: Codable, Hashable, Sendable {
@@ -74,6 +77,8 @@ public struct TemplateDetail: Codable, Hashable, Sendable, Identifiable {
     public let items: [TemplateItem]
     public let cycle: CycleInfo?
     public let list: ListInfo?
+    /// Only sent to the author (edit mode).
+    public let published: Bool?
 }
 
 public struct TemplatePage: Decodable, Sendable {

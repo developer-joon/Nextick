@@ -58,6 +58,27 @@ enum SampleData {
      ]}
     """)
 
+    /// ㊲ rows: public, public, private, hidden.
+    static let myTemplates: [MyTemplate] = decode("""
+    [
+      {"id":"t2","name":"10년 내집마련 적금","emoji":"🏠","kind":"cycle","categoryId":"saving","summary":"120회 · 매월 반복","downloads":860,"isOfficial":false,"likes":210,"published":true,"hidden":false,"comments":12},
+      {"id":"t4","name":"연말정산 준비","emoji":"💳","kind":"date","categoryId":"saving","summary":"6단계 · 1월 15일 기준","downloads":210,"isOfficial":false,"likes":40,"published":true,"hidden":false,"comments":3},
+      {"id":"t5","name":"비상금 모으기","emoji":"💰","kind":"cycle","categoryId":"saving","summary":"26회 · 격주 반복","downloads":0,"isOfficial":false,"likes":0,"published":false,"hidden":false,"comments":0},
+      {"id":"t9","name":"주식 공부","emoji":"⚠️","kind":"list","categoryId":"invest","summary":"30일 · 매일 1개","downloads":12,"isOfficial":false,"likes":1,"published":true,"hidden":true,"actionId":"a1","comments":0}
+    ]
+    """)
+
+    /// 사유 보기 for the hidden ㊲ row, in its three states.
+    static func moderationAction(appealed: Bool = false, resolution: String? = nil) -> ModerationAction {
+        let day = Calendar(identifier: .gregorian).date(from: DateComponents(
+            timeZone: TimeZone(identifier: "Asia/Seoul"), year: 2026, month: 12, day: 18, hour: 12))!
+        return ModerationAction(id: "a1", targetType: "template", targetId: "t9", targetName: "주식 공부", action: "hide",
+                                reason: "특정 종목 매수를 권유하는 내용이 있어요.", createdAt: day,
+                                appeal: appealed || resolution != nil ? "종목 추천이 아니라 공부 기록이에요." : nil,
+                                appealedAt: appealed || resolution != nil ? day.addingTimeInterval(86_400) : nil,
+                                resolution: resolution)
+    }
+
     static let me = Me(id: "u1", nickname: "짠테크왕", provider: .kakao, bio: "10년째 내집마련 준비 중", color: 1,
                        followers: 1240, following: 8)
 

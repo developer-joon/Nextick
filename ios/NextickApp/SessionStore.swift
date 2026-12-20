@@ -25,6 +25,8 @@ final class SessionStore {
     private(set) var showsNotificationPrimer = false
     /// Set by a notification body tap; RootView opens that routine and clears it.
     var openedRoutine: RoutineLink?
+    /// Set by a community notification tap (`link` in the payload); RootView routes it and clears it.
+    var openedLink: PushLink?
 
     private let authSession: AuthSession
     /// Completions not yet accepted by the server; survives relaunch.
@@ -191,6 +193,7 @@ final class SessionStore {
         lastSyncedTimeZone = nil
         lastPushedAccessToken = nil
         openedRoutine = nil
+        openedLink = nil
         await completions.clear()
         UNUserNotificationCenter.current().setNotificationCategories([])
         WatchBridge.shared.signOut()

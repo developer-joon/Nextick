@@ -94,5 +94,15 @@ final class CreationAPITests: XCTestCase {
         XCTAssertEqual(d.sourceNote, "책"); XCTAssertEqual(d.originAuthorNickname, "원작")
         XCTAssertEqual(d.list?.format, .vocab); XCTAssertEqual(d.list?.columns, ["단어", "뜻", "예문"])
         XCTAssertEqual(d.items.first?.fields, ["a", "b"])
+        XCTAssertNil(d.published); XCTAssertNil(d.items.first?.body)
+    }
+
+    func testTemplateDetailDecodesAuthorEditFields() async throws {
+        StubProtocol.handler = { _ in
+            (200, Data(#"{"id":"t1","name":"이사","emoji":"📦","kind":"date","categoryId":"travel","summary":"s","downloads":0,"isOfficial":false,"likes":0,"sourceNote":"","liked":false,"description":"","dateLabel":"이사일","buttonLabel":"완료","items":[{"position":1,"title":"예약","offsetDays":30,"fields":[],"body":"견적","buttonLabel":"했어요"}],"cycle":null,"list":null,"published":false}"#.utf8))
+        }
+        let d = try await makeClient().template(id: "t1")
+        XCTAssertEqual(d.published, false)
+        XCTAssertEqual(d.items.first?.body, "견적"); XCTAssertEqual(d.items.first?.buttonLabel, "했어요")
     }
 }

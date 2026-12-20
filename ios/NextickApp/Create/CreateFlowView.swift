@@ -2,6 +2,7 @@ import NextickKit
 import SwiftUI
 
 /// ⑰ 종류 고르기와 단계 이동 (`새 루틴 n/3`). Saving opens the start sheet; starting or closing it ends the flow.
+/// In edit mode (`루틴 수정 n/3`, from ㊲) the flow starts on 2/3 and saving just closes it.
 struct CreateFlowView: View {
     let session: SessionStore
     let routines: RoutineStore
@@ -22,11 +23,11 @@ struct CreateFlowView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
-                .navigationTitle("새 루틴 \(store.step.rawValue)/3")
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        if store.step == .kind {
+                        if store.step == .kind || (store.isEditing && store.step == .form) {
                             Button("취소") { dismiss() }
                         } else {
                             Button { store.back() } label: {
@@ -59,6 +60,10 @@ struct CreateFlowView: View {
         }
     }
 
+    private var title: LocalizedStringKey {
+        store.isEditing ? "루틴 수정 \(store.step.rawValue)/3" : "새 루틴 \(store.step.rawValue)/3"
+    }
+
     @ViewBuilder private var content: some View {
         switch store.step {
         case .kind: KindPicker(store: store)
@@ -70,7 +75,9 @@ struct CreateFlowView: View {
             case nil: EmptyView()
             }
         case .publish:
-            PublishForm(store: store) { savedTemplate = SavedTemplate(id: $0) }
+            PublishForm(store: store) { id in
+                if store.isEditing { dismiss() } else { savedTemplate = SavedTemplate(id: id) }
+            }
         }
     }
 }
@@ -177,5 +184,11 @@ extension View {
 #Preview("⑰ 종류 고르기") {
     CreateFlowView(session: .shared, routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }),
                    store: .preview(kind: .date))
+}
+
+#Preview("루틴 수정") {
+    let store = CreateStore.preview()
+    store.prefill(SampleData.templateDetail)
+    return CreateFlowView(session: .shared, routines: RoutineStore(loadRoutines: { [] }, loadRecommended: { [] }), store: store)
 }
 #endif

@@ -70,6 +70,10 @@ final class CreateStore {
     private(set) var saveFailed = false
     private(set) var isSaving = false
     private(set) var categories: [NextickKit.Category] = []
+    /// Edit mode (from ㊲): saving updates this template and the start sheet is not opened.
+    private(set) var isEditing = false
+    /// Edit mode: the saved category, picked once the categories are loaded.
+    private var pendingCategoryID: String?
 
     private let createTemplate: @MainActor (CreateTemplateRequest) async throws -> String
     private let loadCategories: @MainActor () async throws -> [NextickKit.Category]
@@ -86,8 +90,50 @@ final class CreateStore {
             loadCategories: { try await session.call { try await $0.categories() } })
     }
 
+    /// Edit mode for one of my templates. `detail` must come from the author's own request,
+    /// which carries every item, the item bodies and buttons, the cycle text and `published`.
+    convenience init(session: SessionStore, editing detail: TemplateDetail) {
+        self.init(
+            createTemplate: { request in try await session.call { try await $0.updateTemplate(id: detail.id, request) } },
+            loadCategories: { try await session.call { try await $0.categories() } })
+        prefill(detail)
+    }
+
+    /// Fills every field from a saved template and starts on 2/3; the kind stays fixed.
+    func prefill(_ detail: TemplateDetail) {
+        isEditing = true
+        step = .form
+        kind = detail.kind
+        name = detail.name
+        emoji = detail.emoji
+        description = detail.description
+        sourceNote = detail.sourceNote
+        published = detail.published ?? true
+        pendingCategoryID = detail.categoryId
+        switch detail.kind {
+        case .date:
+            buttonLabel = detail.buttonLabel
+            dateLabel = detail.dateLabel ?? ""
+            dateSteps = detail.items.map {
+                DateStepDraft(title: $0.title, offsetDays: $0.offsetDays ?? 0, body: $0.body ?? "", buttonLabel: $0.buttonLabel)
+            }
+        case .cycle:
+            buttonLabel = detail.buttonLabel
+            let c = detail.cycle
+            cycle = CycleDraft(unit: c?.unit.flatMap(CycleUnit.init(rawValue:)) ?? .month, interval: c?.interval ?? 1,
+                               count: c?.count ?? 12, title: c?.title ?? "", body: c?.body ?? "")
+        case .list:
+            let l = detail.list
+            let format = l?.format ?? .custom
+            listDraft = ListDraft(format: format, columns: format == .custom ? (l?.columns ?? [""]) : [""],
+                                  items: detail.items.map(\.fields), perDay: l?.perDay ?? 10,
+                                  sendMode: l?.sendMode ?? .each, buttonLabel: detail.buttonLabel)
+        }
+    }
+
     func loadCategoriesIfNeeded() async {
         if categories.isEmpty { categories = (try? await loadCategories()) ?? [] }
+        if category == nil, let id = pendingCategoryID { category = categories.first { $0.id == id } }
     }
 
     // MARK: - Steps (date kind)

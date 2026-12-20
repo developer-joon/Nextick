@@ -127,13 +127,19 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
+    // 작성자에게는 수정 화면을 채울 수 있게 전부 준다: 항목 전체와 본문·버튼, 주기 제목·본문, 공개 여부.
+    const own = r.author_id === req.userId
     let items: { position: number; title: string; offsetDays: number | null; fields: string[] }[] = []
     if (r.kind !== 'cycle') {
       const res = await pool.query(
-        `select position, title, offset_days as "offsetDays", fields from template_items
-         where template_id = $1 order by position ${r.kind === 'list' ? 'limit 5' : ''}`, [id])
+        `select position, title, offset_days as "offsetDays", fields${own ? ', body, button_label as "buttonLabel"' : ''}
+         from template_items where template_id = $1 order by position ${r.kind === 'list' && !own ? 'limit 5' : ''}`, [id])
       items = res.rows
     }
+    const edit = own
+      ? (await pool.query<{ published: boolean; cycle_title: string | null; cycle_body: string | null }>(
+        'select published, cycle_title, cycle_body from templates where id = $1', [id])).rows[0]!
+      : null
     const liked = (await pool.query('select 1 from template_likes where user_id = $1 and template_id = $2', [req.userId, id])).rowCount! > 0
     const comments = (await pool.query<{ n: number }>(
       `select count(*)::int as n from comments c where c.template_id = $1 and c.hidden_at is null
@@ -142,8 +148,12 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       ...toSummary(r),
       sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked, comments,
       description: r.description, dateLabel: r.date_label, buttonLabel: r.button_label, items,
-      cycle: r.kind === 'cycle' ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count } : null,
+      cycle: r.kind === 'cycle' ? {
+        unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count,
+        ...(edit ? { title: edit.cycle_title, body: edit.cycle_body } : {}),
+      } : null,
       list: r.kind === 'list' ? { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode, itemCount: r.item_count } : null,
+      ...(edit ? { published: edit.published } : {}),
     }
   })
 }

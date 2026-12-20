@@ -76,6 +76,11 @@ struct HubView: View {
             path = [.template(id)]
             routines.openTemplateID = nil
         }
+        .onChange(of: routines.openProfileID, initial: true) { _, id in
+            guard let id else { return }
+            path = [.profile(id)]
+            routines.openProfileID = nil
+        }
     }
 
     private var searchField: some View {

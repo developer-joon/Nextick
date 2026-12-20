@@ -56,6 +56,11 @@ struct MyInfoView: View {
             }
             .task(id: reloadToken) { await reload() }
         }
+        .onChange(of: routines.opensMyTemplates, initial: true) { _, opens in
+            guard opens else { return }
+            path = [.myTemplates]
+            routines.opensMyTemplates = false
+        }
     }
 
     private var header: some View {
@@ -89,10 +94,7 @@ struct MyInfoView: View {
     private func destination(_ route: MyInfoRoute) -> some View {
         switch route {
         case .myTemplates:
-            // TODO(Task 11): ㊲ 내가 올린 루틴 goes here.
-            Text("준비 중이에요").foregroundStyle(Theme.secondaryText)
-                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
-                .navigationTitle("내가 올린 루틴").navigationBarTitleDisplayMode(.inline)
+            MyTemplatesView(session: store, routines: routines)
         case .following:
             FollowingView(session: store, onOpenProfile: { if !$0.isEmpty { path.append(.profile($0)) } })
         case .blocked:

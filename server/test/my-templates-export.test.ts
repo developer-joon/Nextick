@@ -197,6 +197,30 @@ describe('PUT /v1/templates/:id', () => {
   })
 })
 
+describe('GET /v1/templates/:id (수정 화면용)', () => {
+  it('작성자에게만 항목 전체와 본문·버튼, 주기 제목·본문, 공개 여부를 준다', async () => {
+    const { app, a, b } = await setup()
+    const items = Array.from({ length: 7 }, (_, i) => [`w${i}`, `뜻${i}`, ''])
+    const list = (await app.inject({ method: 'POST', url: '/v1/templates', headers: a.auth, payload: {
+      kind: 'list', name: '단어', categoryId: 'travel', published: true,
+      list: { format: 'vocab', perDay: 2, sendMode: 'each', items: items.map((fields) => ({ fields })) } } })).json().templateId
+    const get = (u: U, id: string) => app.inject({ method: 'GET', url: `/v1/templates/${id}`, headers: u.auth }).then((r) => r.json())
+    expect((await get(a, list)).items).toHaveLength(7)
+    expect((await get(b, list)).items).toHaveLength(5)
+    expect((await get(b, list)).published).toBeUndefined()
+
+    const date = await create(app, a, { published: false,
+      items: [{ title: '업체 예약', body: '견적 비교', buttonLabel: '예약했어요', offsetDays: 30 }] })
+    const d = await get(a, date)
+    expect(d.published).toBe(false)
+    expect(d.items[0]).toMatchObject({ title: '업체 예약', body: '견적 비교', buttonLabel: '예약했어요', offsetDays: 30 })
+
+    const cycle = await create(app, a, { kind: 'cycle', cycle: { unit: 'week', interval: 1, count: 3, title: '물', body: '{{회차}}회' } })
+    expect((await get(a, cycle)).cycle).toMatchObject({ title: '물', body: '{{회차}}회' })
+    expect((await get(b, cycle)).cycle.title).toBeUndefined()
+  })
+})
+
 describe('DELETE /v1/templates/:id', () => {
   it('삭제 뒤 사본은 active에 template_id만 null, 항목·댓글·좋아요는 사라지고 다른 템플릿의 출처는 null', async () => {
     const { app, a, b } = await setup()
