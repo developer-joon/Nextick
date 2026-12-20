@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
 import { withTx } from '../db.js'
@@ -14,6 +14,27 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
     if (res.error === 'banned_word') return reply.code(422).send(res)
     return reply.code(400).send(res)
   })
+
+  const setLike = (liked: boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    const likes = await withTx(pool, async (c) => {
+      const t = (await c.query<{ likes: number }>(
+        `select likes from templates where id = $1 and hidden_at is null and (published or author_id = $2) for update`,
+        [id, req.userId])).rows[0]
+      if (!t) return null
+      const changed = liked
+        ? await c.query('insert into template_likes (user_id, template_id) values ($1, $2) on conflict do nothing', [req.userId, id])
+        : await c.query('delete from template_likes where user_id = $1 and template_id = $2', [req.userId, id])
+      if (!changed.rowCount) return t.likes
+      return (await c.query<{ likes: number }>(
+        'update templates set likes = likes + $2 where id = $1 returning likes', [id, liked ? 1 : -1])).rows[0]!.likes
+    })
+    if (likes === null) return reply.code(404).send({ error: 'not_found' })
+    return { liked, likes }
+  }
+  app.put('/v1/templates/:id/like', { preHandler: auth }, setLike(true))
+  app.delete('/v1/templates/:id/like', { preHandler: auth }, setLike(false))
 
   app.post('/v1/routines/:id/share', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }

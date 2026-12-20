@@ -52,7 +52,7 @@ function toSummary(r: Row) {
   return {
     id: r.id, name: r.name, emoji: r.emoji, kind: r.kind, categoryId: r.category_id,
     summary: templateSummary(r), downloads: r.downloads, isOfficial: r.is_official,
-    authorNickname: r.author_nickname,
+    authorNickname: r.author_nickname, likes: r.likes,
   }
 }
 
@@ -63,6 +63,8 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   })
 
   app.get('/v1/templates', { preHandler: auth }, async (req, reply) => {
+    const raw = req.query as Record<string, string | string[] | undefined>
+    if (Object.values(raw).some((v) => typeof v !== 'string' && v !== undefined)) return reply.code(400).send({ error: 'invalid_query' })
     const qs = req.query as Record<string, string | undefined>
     const sort = qs.sort ?? 'popular'
     if (sort !== 'popular' && sort !== 'latest') return reply.code(400).send({ error: 'invalid_query' })
@@ -70,8 +72,9 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) return reply.code(400).send({ error: 'invalid_query' })
     let offset = 0
     if (qs.cursor !== undefined) {
-      offset = Number(Buffer.from(qs.cursor, 'base64url').toString())
-      if (!Number.isInteger(offset) || offset < 0) return reply.code(400).send({ error: 'invalid_query' })
+      const text = Buffer.from(qs.cursor, 'base64url').toString()
+      offset = Number(text)
+      if (!/^\d{1,9}$/.test(text) || !Number.isSafeInteger(offset)) return reply.code(400).send({ error: 'invalid_query' })
     }
     const params: unknown[] = []
     let where = HUB
@@ -79,11 +82,26 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       params.push(qs.category)
       where += ` and t.category_id = $${params.length}`
     }
-    if (qs.q) {
-      params.push(`%${qs.q.replace(/[\\%_]/g, '\\$&')}%`)
-      where += ` and (t.name ilike $${params.length} or t.description ilike $${params.length})`
+    let nameFirst = ''
+    const words = (qs.q ?? '').split(/\s+/).filter(Boolean)
+    if (words.length > 0) {
+      const like = (w: string) => {
+        params.push(`%${w.replace(/[\\%_]/g, '\\$&')}%`)
+        return `$${params.length}`
+      }
+      const compact = like(words.join(''))
+      const nameHit = words.map((w) => `t.name ilike ${like(w)}`)
+      const anyHit = words.map((w) => {
+        const p = like(w)
+        return `(t.name ilike ${p} or t.description ilike ${p}
+          or exists (select 1 from categories c where c.id = t.category_id and c.name ilike ${p})
+          or exists (select 1 from template_items i where i.template_id = t.id and i.title ilike ${p}))`
+      })
+      const compactHit = `replace(t.name, ' ', '') ilike ${compact}`
+      where += ` and ((${anyHit.join(' and ')}) or ${compactHit})`
+      nameFirst = `case when (${nameHit.join(' and ')}) or ${compactHit} then 0 else 1 end, `
     }
-    const order = sort === 'popular' ? 't.downloads desc, t.created_at desc, t.id' : 't.created_at desc, t.id'
+    const order = nameFirst + (sort === 'popular' ? 't.downloads desc, t.created_at desc, t.id' : 't.created_at desc, t.id')
     params.push(limit + 1, offset)
     const { rows } = await pool.query<Row>(
       `${SELECT}${where} order by ${order} limit $${params.length - 1} offset $${params.length}`, params)
