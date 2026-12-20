@@ -10,7 +10,7 @@ type Common = {
 }
 export type TemplateInput = Common & (
   | { kind: 'date'; dateLabel: string; items: DateItem[] }
-  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string } }
+  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays: number[] | null } }
   | { kind: 'list'; list: { format: ListFormat; columns: string[]; perDay: number; sendMode: 'each' | 'bundle'; items: string[][] } }
 )
 
@@ -52,8 +52,15 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
     const c = b.cycle
     if (!isObj(c) || !(c.unit === 'day' || c.unit === 'week' || c.unit === 'month')) return null
     if (!int(c.interval, 1, 365) || !int(c.count, 1, 1000) || !str(c.title, 1, 100) || !optStr(c.body, 500)) return null
+    let weekdays: number[] | null = null
+    if (c.weekdays !== undefined && c.weekdays !== null) {
+      if (c.unit !== 'week' || !Array.isArray(c.weekdays) || c.weekdays.length < 1 || c.weekdays.length > 7) return null
+      // 앱이 정렬해서 보낸다: 1~7 정수, 오름차순, 중복 없음.
+      if (!c.weekdays.every((x, i, a) => int(x, 1, 7) && (i === 0 || x > (a[i - 1] as number)))) return null
+      weekdays = c.weekdays as number[]
+    }
     return { ...common, kind: 'cycle',
-      cycle: { unit: c.unit, interval: c.interval, count: c.count, title: c.title.trim(), body: (c.body as string | undefined) ?? '' } }
+      cycle: { unit: c.unit, interval: c.interval, count: c.count, title: c.title.trim(), body: (c.body as string | undefined) ?? '', weekdays } }
   }
 
   if (b.kind === 'list') {
@@ -101,7 +108,7 @@ export type SaveResult = { templateId: string } | { error: 'invalid_template' } 
 
 // 템플릿 행의 입력 열. 새로 만들 때와 전체 수정할 때 같은 순서로 쓴다.
 const COLUMNS = ['category_id', 'kind', 'name', 'emoji', 'description', 'button_label', 'date_label',
-  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body',
+  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body', 'cycle_weekdays',
   'list_per_day', 'list_send_mode', 'list_format', 'list_columns', 'published', 'source_note']
 
 function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
@@ -109,7 +116,7 @@ function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
   const ls = t.kind === 'list' ? t.list : null
   return [t.categoryId, t.kind, t.name, t.emoji || catEmoji, t.description, t.buttonLabel,
     t.kind === 'date' ? t.dateLabel : null,
-    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null,
+    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null, cy?.weekdays ?? null,
     ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote]
 }
 

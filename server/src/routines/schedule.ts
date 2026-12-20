@@ -25,7 +25,7 @@ export type ScheduleInput = {
     buttonLabel: string | null
     offsetDays: number | null
   }[]
-  cycle?: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string }
+  cycle?: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays?: number[] | null }
   list?: { perDay: number; sendMode: 'each' | 'bundle'; spacingMinutes: number }
 }
 
@@ -59,7 +59,25 @@ export function planUnits(input: ScheduleInput): Unit[] {
   } else if (input.kind === 'cycle') {
     const start = day(input.startDate!)
     const c = input.cycle!
-    for (let k = 0; k < c.count; k++) {
+    if (c.weekdays?.length) {
+      // 시작일이 속한 주(월요일 시작)를 0번째 주로 세어 interval 간격의 주마다, 고른 요일에 보낸다.
+      const w0 = start.startOf('week')
+      for (let w = 0, k = 0; k < c.count; w += c.interval) {
+        for (const wd of c.weekdays) {
+          const d = w0.plus({ weeks: w, days: wd - 1 })
+          if (d < start) continue
+          units.push({
+            unitKey: `cycle:${k + 1}`,
+            itemPositions: [],
+            title: c.title.replaceAll('{{회차}}', String(k + 1)),
+            body: c.body.replaceAll('{{회차}}', String(k + 1)),
+            buttonLabel: input.buttonLabel,
+            sendAt: at(d, notifyMinutes),
+          })
+          if (++k >= c.count) break
+        }
+      }
+    } else for (let k = 0; k < c.count; k++) {
       const n = k * c.interval
       const d = start.plus(c.unit === 'day' ? { days: n } : c.unit === 'week' ? { weeks: n } : { months: n })
       units.push({

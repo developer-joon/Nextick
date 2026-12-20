@@ -18,7 +18,7 @@ export type RoutineRow = {
   user_id: string; name: string; button_label: string; kind: ScheduleInput['kind']
   base_date_text: string | null; start_date_text: string | null; notify_minutes: number; time_zone: string
   cycle_unit: 'day' | 'week' | 'month' | null; cycle_interval: number | null; cycle_count: number | null
-  cycle_title: string | null; cycle_body: string | null
+  cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null
   list_per_day: number | null; list_send_mode: 'each' | 'bundle' | null; list_spacing_minutes: number
 }
 
@@ -33,12 +33,12 @@ export async function createRoutineFromTemplate(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, list_per_day, list_send_mode, list_format, list_columns, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'active') returning id`,
+       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_format, list_columns, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,'active') returning id`,
     [userId, t.name, t.emoji, t.category_id, t.kind, t.button_label, t.date_label, t.id,
       t.kind === 'date' ? opts.baseDate : null, t.kind === 'date' ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, t.cycle_unit, t.cycle_interval, t.cycle_count,
-      t.cycle_title, t.cycle_body,
+      t.cycle_title, t.cycle_body, t.cycle_weekdays,
       t.kind === 'list' ? (opts.perDay ?? t.list_per_day) : t.list_per_day,
       t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode,
       t.list_format, t.list_columns])
@@ -66,7 +66,7 @@ export function buildScheduleInput(r: RoutineRow, items: ItemRow[], exclude: Set
       buttonLabel: i.button_label, offsetDays: i.offset_days,
     })),
     cycle: r.kind === 'cycle'
-      ? { unit: r.cycle_unit!, interval: r.cycle_interval!, count: r.cycle_count!, title: r.cycle_title ?? '', body: r.cycle_body ?? '' }
+      ? { unit: r.cycle_unit!, interval: r.cycle_interval!, count: r.cycle_count!, title: r.cycle_title ?? '', body: r.cycle_body ?? '', weekdays: r.cycle_weekdays }
       : undefined,
     list: r.kind === 'list'
       ? { perDay: r.list_per_day!, sendMode: r.list_send_mode!, spacingMinutes: r.list_spacing_minutes }
@@ -146,7 +146,7 @@ export type EditPatch = {
   name?: string; emoji?: string; buttonLabel?: string
   baseDate?: string; startDate?: string; notifyMinutes?: number; timeZone?: string
   items?: { id?: string; title: string; body?: string; offsetDays: number; buttonLabel?: string | null }[]
-  cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string }
+  cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string; weekdays?: number[] | null }
   list?: { perDay?: number; sendMode?: 'each' | 'bundle' }
 }
 
@@ -181,6 +181,12 @@ export async function editRoutine(
     if (p.cycle.count !== undefined) set('cycle_count', p.cycle.count)
     if (p.cycle.title !== undefined) set('cycle_title', p.cycle.title)
     if (p.cycle.body !== undefined) set('cycle_body', p.cycle.body)
+    // 요일은 주 단위일 때만 둘 수 있다. 단위를 week 밖으로 바꾸면 요일은 지운다.
+    const unit = p.cycle.unit ?? (await c.query<{ u: string }>('select cycle_unit as u from routines where id = $1', [routineId])).rows[0]!.u
+    if (p.cycle.weekdays !== undefined) {
+      if (p.cycle.weekdays !== null && unit !== 'week') throw new InvalidEdit()
+      set('cycle_weekdays', p.cycle.weekdays)
+    } else if (unit !== 'week') set('cycle_weekdays', null)
   }
   if (p.list) {
     if (p.list.perDay !== undefined) set('list_per_day', p.list.perDay)
@@ -267,9 +273,9 @@ export async function restartRoutine(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
+       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
      select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
-       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
+       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays,
        case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
        case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
        list_spacing_minutes, list_format, list_columns, 'active'

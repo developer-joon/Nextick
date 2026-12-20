@@ -13,7 +13,7 @@ describe('migrate', () => {
 
   it('처음에는 001_init.sql을 적용하고 두 번째에는 아무것도 적용하지 않는다', async () => {
     await pool.query('drop schema public cascade; create schema public')
-    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql', '006_community.sql'])
+    expect(await runMigrations(pool, 'migrations')).toEqual(['001_init.sql', '002_accounts.sql', '003_refresh_grace.sql', '004_routines.sql', '005_creation.sql', '006_community.sql', '007_official_data.sql'])
     expect(await runMigrations(pool, 'migrations')).toEqual([])
   })
 
@@ -79,6 +79,13 @@ describe('migrate', () => {
     })
     const { rows: u } = await pool.query<{ id: string }>('insert into users default values returning id')
     await expect(pool.query('insert into follows (user_id, target_id) values ($1, $1)', [u[0]!.id])).rejects.toThrow(/check/)
+  })
+
+  it('007 적용 뒤 주기형 요일 칸이 있다', async () => {
+    await pool.query('drop schema public cascade; create schema public')
+    await runMigrations(pool, 'migrations')
+    await pool.query('select cycle_weekdays from templates')
+    await pool.query('select cycle_weekdays from routines')
   })
 
   it('006은 이미 공개된 기존 템플릿에 announced_at을 채워서, 수정해도 팔로워 알림이 나가지 않는다', async () => {

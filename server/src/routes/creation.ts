@@ -145,7 +145,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 type RoutineRow = {
   id: string; template_id: string | null; kind: 'date' | 'cycle' | 'list'; emoji: string; button_label: string
   date_label: string | null; cycle_unit: string | null; cycle_interval: number | null; cycle_count: number | null
-  cycle_title: string | null; cycle_body: string | null; list_per_day: number | null; list_send_mode: string | null
+  cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null; list_per_day: number | null; list_send_mode: string | null
   list_format: string | null; list_columns: string[] | null
 }
 
@@ -172,7 +172,7 @@ async function shareBody(c: PoolClient, r: RoutineRow, b: Record<string, unknown
   }
   if (r.kind === 'cycle') {
     return { ...common, cycle: { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count,
-      title: clip(r.cycle_title, 100), body: clip(r.cycle_body ?? '', 500) } }
+      title: clip(r.cycle_title, 100), body: clip(r.cycle_body ?? '', 500), weekdays: r.cycle_weekdays } }
   }
   return { ...common, list: { format: r.list_format, columns: r.list_columns?.map((x) => x.slice(0, 20)) ?? null,
     perDay: r.list_per_day, sendMode: r.list_send_mode, items: items.map((i) => ({ fields: i.fields.map((x) => x.slice(0, 200)) })) } }
