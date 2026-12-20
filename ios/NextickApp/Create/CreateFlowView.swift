@@ -66,17 +66,12 @@ struct CreateFlowView: View {
             switch store.kind {
             case .date: DateRoutineForm(store: store)
             case .cycle: CycleRoutineForm(store: store)
-            case .list: listForm
+            case .list: ListRoutineForm(store: store)
             case nil: EmptyView()
             }
         case .publish:
             PublishForm(store: store) { savedTemplate = SavedTemplate(id: $0) }
         }
-    }
-
-    /// The list form (⑱) takes this place.
-    private var listForm: some View {
-        Text(verbatim: "📚").font(.system(size: 40))
     }
 }
 

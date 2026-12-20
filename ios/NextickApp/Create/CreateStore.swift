@@ -5,7 +5,7 @@ import Observation
 /// Input limits from the global constraints. Lengths are UTF-16 units, the same as the server's `String.length`.
 enum CreateLimit {
     static let name = 40, description = 500, sourceNote = 200, dateLabel = 20, buttonLabel = 20
-    static let title = 100, body = 500, field = 200, emoji = 16
+    static let title = 100, body = 500, field = 200, column = 20, emoji = 16
     static let steps = 100, listItems = 1000
     static let offsetDays = 0...3650, interval = 1...365, count = 1...1000, perDay = 1...100
 }
@@ -117,6 +117,59 @@ final class CreateStore {
     func deleteSteps(at offsets: IndexSet) {
         let ids = Set(offsets.map { sortedSteps[$0].id })
         dateSteps.removeAll { ids.contains($0.id) }
+    }
+
+    // MARK: - Items (list kind)
+
+    /// Column names of the chosen format; the user's names for `.custom`.
+    var listColumns: [String] { listDraft.format.presetColumns ?? listDraft.columns }
+
+    /// How many more items fit under the 1000-item limit.
+    var listRoom: Int { CreateLimit.listItems - listDraft.items.count }
+
+    /// Adding needs room and, for `.custom`, every column named.
+    var canAddListItems: Bool {
+        listRoom > 0 && (listDraft.format != .custom || listDraft.columns.allSatisfy(Self.filled))
+    }
+
+    /// Changing the format clears the items (the form confirms first when there are any).
+    func setListFormat(_ format: ListFormat) {
+        guard format != listDraft.format else { return }
+        listDraft.format = format
+        listDraft.items = []
+        if format == .custom { listDraft.columns = [""] }
+    }
+
+    func addListColumn() {
+        guard listDraft.columns.count < 3 else { return }
+        listDraft.columns.append("")
+        for i in listDraft.items.indices { listDraft.items[i].append("") }
+    }
+
+    /// The first column can't be removed. Items lose that column's field.
+    func removeListColumn(at index: Int) {
+        guard index > 0, index < listDraft.columns.count else { return }
+        listDraft.columns.remove(at: index)
+        for i in listDraft.items.indices where index < listDraft.items[i].count { listDraft.items[i].remove(at: index) }
+    }
+
+    /// Adds up to the 1000-item limit; fields are cut to 200 characters.
+    func addListItems(_ items: [[String]]) {
+        guard listRoom > 0 else { return }
+        listDraft.items += items.prefix(listRoom).map { $0.map { Self.clip($0, CreateLimit.field) } }
+    }
+
+    func updateListItem(at index: Int, _ fields: [String]) {
+        guard listDraft.items.indices.contains(index) else { return }
+        listDraft.items[index] = fields.map { Self.clip($0, CreateLimit.field) }
+    }
+
+    func moveListItems(from source: IndexSet, to destination: Int) {
+        listDraft.items.move(fromOffsets: source, toOffset: destination)
+    }
+
+    func deleteListItems(at offsets: IndexSet) {
+        listDraft.items.remove(atOffsets: offsets)
     }
 
     // MARK: - Validation
@@ -258,7 +311,18 @@ extension CreateStore {
             store.emoji = "🏠"
             store.cycle = CycleDraft(unit: .month, interval: 1, count: 120, title: "이번 달 납입일이에요", body: "{{회차}}회차 납입할 차례예요")
             store.buttonLabel = "납입했어요"
-        case .list, nil:
+        case .list:
+            store.name = "토익 필수 영단어"
+            store.emoji = "📖"
+            store.listDraft.items = [
+                ["deadline", "마감 기한", "The deadline is next Friday."],
+                ["agree", "동의하다", ""],
+                ["budget", "예산", "We need a budget, a big one."],
+                ["receipt", "영수증", ""],
+                ["schedule", "일정", "Let me check my schedule."],
+            ]
+            store.listDraft.buttonLabel = "외웠어요"
+        case nil:
             break
         }
         return store
