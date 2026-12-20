@@ -18,6 +18,7 @@ final class HubStore {
 
     private(set) var categories: [NextickKit.Category] = []
     private(set) var templates: [TemplateSummary] = []
+    private var likeOverrides: [String: Int] = [:]
     private(set) var isLoading = false
     private(set) var loadFailed = false
     private var nextCursor: String?
@@ -87,6 +88,10 @@ final class HubStore {
         templates += page.templates
         nextCursor = page.nextCursor
     }
+
+    func likes(for template: TemplateSummary) -> Int { likeOverrides[template.id] ?? template.likes }
+
+    func setLikes(templateID: String, likes: Int) { likeOverrides[templateID] = likes }
 
     private var trimmedQuery: String? {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)

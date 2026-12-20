@@ -30,7 +30,9 @@ struct HubView: View {
             .background(Theme.background)
             .navigationTitle("루틴 허브")
             .navigationDestination(for: String.self) { id in
-                TemplateDetailView(templateID: id, session: session, routines: routines) { path = [] }
+                TemplateDetailView(templateID: id, session: session, routines: routines,
+                                   onStarted: { path = [] },
+                                   onLikesChanged: { hub.setLikes(templateID: $0, likes: $1) })
             }
             .navigationDestination(isPresented: $showsCategories) {
                 CategoryListView(categories: hub.categories) { category in
@@ -98,7 +100,7 @@ struct HubView: View {
                 .padding(.top, 40)
         } else {
             ForEach(hub.templates) { template in
-                Button { path.append(template.id) } label: { HubCard(template: template) }
+                Button { path.append(template.id) } label: { HubCard(template: template, likes: hub.likes(for: template)) }
                     .buttonStyle(.plain)
                     .task { await hub.loadMoreIfNeeded(current: template) }
             }
@@ -127,6 +129,7 @@ private struct Chip: View {
 
 struct HubCard: View {
     let template: TemplateSummary
+    let likes: Int
 
     var body: some View {
         HStack(spacing: 14) {
@@ -136,7 +139,7 @@ struct HubCard: View {
                 .background(Theme.cardGradient(for: template.id), in: RoundedRectangle(cornerRadius: 16))
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: template.name).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                Text(verbatim: HubFormat.meta(summary: template.summary, downloads: template.downloads, likes: template.likes))
+                Text(verbatim: HubFormat.meta(summary: template.summary, downloads: template.downloads, likes: likes))
                     .font(.system(size: 13)).foregroundStyle(Theme.tertiaryText).lineLimit(1)
                 Text(verbatim: HubFormat.author(isOfficial: template.isOfficial, nickname: template.authorNickname)).font(.system(size: 12)).foregroundStyle(Theme.tertiaryText)
             }
@@ -150,13 +153,6 @@ struct HubCard: View {
 }
 
 enum HubFormat {
-    /// 1200 -> "1.2k", 999 -> "999".
-    static func downloads(_ n: Int) -> String {
-        guard n >= 1000 else { return "\(n)" }
-        let tenths = n / 100
-        return tenths % 10 == 0 ? "\(tenths / 10)k" : "\(tenths / 10).\(tenths % 10)k"
-    }
-
     static func meta(summary: String, downloads: Int, likes: Int) -> String {
         var text = "\(summary) · ⬇ \(RoutineFormat.compactCount(downloads))"
         if likes > 0 { text += " · ♥ \(RoutineFormat.compactCount(likes))" }

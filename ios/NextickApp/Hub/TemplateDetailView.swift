@@ -10,6 +10,8 @@ struct TemplateDetailView: View {
     var onStarted: () -> Void = {}
     /// Preview/test seam: skips the network load.
     var preloaded: TemplateDetail?
+    /// Reports the server's like count after a successful like/unlike so the hub list can follow.
+    var onLikesChanged: (String, Int) -> Void = { _, _ in }
 
     @State private var detail: TemplateDetail?
     @State private var loadFailed = false
@@ -46,9 +48,7 @@ struct TemplateDetailView: View {
         }
         .task {
             if detail == nil {
-                detail = preloaded
-                if preloaded == nil { await load() }
-                if let detail { liked = detail.liked; likes = detail.likes }
+                if let preloaded { apply(preloaded) } else { await load() }
             }
         }
     }
@@ -126,16 +126,23 @@ struct TemplateDetailView: View {
             let result = try await session.call { try await $0.setLike(templateId: detail.id, liked: want) }
             liked = result.liked
             likes = result.likes
+            onLikesChanged(detail.id, result.likes)
         } catch {
             liked = prevLiked
             likes = prevLikes
         }
     }
 
+    private func apply(_ loaded: TemplateDetail) {
+        detail = loaded
+        liked = loaded.liked
+        likes = loaded.likes
+    }
+
     private func load() async {
         loadFailed = false
         do {
-            detail = try await session.call { try await $0.template(id: templateID) }
+            apply(try await session.call { try await $0.template(id: templateID) })
         } catch {
             if !(error is CancellationError) { loadFailed = true }
         }
