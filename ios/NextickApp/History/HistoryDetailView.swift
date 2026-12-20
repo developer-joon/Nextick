@@ -129,6 +129,7 @@ struct HistoryDetailView: View {
     }
 
     private func stepTitle(_ u: UnitView, _ d: RoutineDetail) -> String {
+        if d.kind == .cycle { return RoutineFormat.cycleRound(unitKey: u.unitKey) ?? u.title }
         guard d.kind == .date else { return u.title }
         return d.items.first { "item:\($0.id)" == u.unitKey }?.title ?? u.title
     }

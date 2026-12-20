@@ -160,7 +160,7 @@ struct RoutineDetailView: View {
     // ③: every step in order, today's step highlighted.
     private func dateUnits(_ d: RoutineDetail) -> some View {
         ForEach(d.units, id: \.unitKey) { u in
-            let today = isToday(u) && !isDone(u) && u.state == .upcoming
+            let today = isDueToday(u)
             row(u, d, trailing: u.offsetDays.map(RoutineFormat.dday) ?? "", highlight: today, strike: true,
                 subtitle: subtitle(u, today: today))
         }
@@ -198,16 +198,18 @@ struct RoutineDetailView: View {
 
     // ㉖: the next two payments, then past ones (still checkable) newest first.
     @ViewBuilder private func cycleUnits(_ d: RoutineDetail) -> some View {
-        let upcoming = d.units.filter { $0.state == .upcoming && !isDone($0) }
+        let upcoming = d.units.filter { ($0.state == .upcoming && !isDone($0)) || isDueToday($0) }
             .sorted { ($0.sendAt ?? .distantFuture) < ($1.sendAt ?? .distantFuture) }
             .prefix(2)
-        let pastUnits = d.units.filter { $0.state != .upcoming || isDone($0) }
+        let upcomingKeys = Set(upcoming.map(\.unitKey))
+        let pastUnits = d.units.filter { !upcomingKeys.contains($0.unitKey) && ($0.state != .upcoming || isDone($0)) }
             .sorted { ($0.sendAt ?? .distantPast) > ($1.sendAt ?? .distantPast) }
         if !upcoming.isEmpty {
             sectionLabel(String(localized: "다음 납입"))
             ForEach(Array(upcoming.enumerated()), id: \.element.unitKey) { index, u in
                 row(u, d, trailing: u.sendAt.map(DayFormat.monthDay.string) ?? "",
-                    titleColor: index == 0 ? .white : Theme.tertiaryText, subtitle: nil)
+                    titleColor: index == 0 ? .white : Theme.tertiaryText,
+                    subtitle: isDueToday(u) ? subtitle(u, today: true) : nil)
             }
         }
         if !pastUnits.isEmpty {
@@ -276,6 +278,7 @@ struct RoutineDetailView: View {
 
     /// Date-kind unit titles are push titles (`이름 · D-n`); the step name is the raw item title.
     private func stepTitle(_ u: UnitView, _ d: RoutineDetail) -> String {
+        if d.kind == .cycle { return RoutineFormat.cycleRound(unitKey: u.unitKey) ?? u.title }
         guard d.kind == .date else { return u.title }
         return d.items.first { "item:\($0.id)" == u.unitKey }?.title ?? u.title
     }
@@ -316,7 +319,7 @@ struct RoutineDetailView: View {
         }
         switch u.state {
         case .past: return Text("지난 단계").foregroundColor(Theme.tertiaryText)
-        case .missed: return Text("못 함").foregroundColor(Theme.warning)
+        case .missed: return isToday(u) ? nil : Text("못 함").foregroundColor(Theme.warning)
         default: return nil
         }
     }
@@ -353,6 +356,11 @@ struct RoutineDetailView: View {
     }
 
     private func isToday(_ u: UnitView) -> Bool { u.sendAt.map(Calendar.current.isDateInToday) ?? false }
+
+    /// Today's unit not yet done: still "today" after its alert went out, not "못 함" until the day ends.
+    private func isDueToday(_ u: UnitView) -> Bool {
+        isToday(u) && !isDone(u) && (u.state == .upcoming || u.state == .missed)
+    }
 
     private func doneCount(_ d: RoutineDetail) -> Int {
         d.progress.done + d.units.filter { $0.state != .done && checked.contains($0.unitKey) }.count

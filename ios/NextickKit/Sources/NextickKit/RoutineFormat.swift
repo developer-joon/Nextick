@@ -9,6 +9,12 @@ public enum RoutineFormat {
 
     public static func cycleProgress(done: Int, total: Int) -> String { "\(done) / \(total)회" }
 
+    /// `cycle:n` → `n회차`; nil for other unit keys.
+    public static func cycleRound(unitKey: String) -> String? {
+        guard unitKey.hasPrefix("cycle:"), let n = Int(unitKey.dropFirst(6)) else { return nil }
+        return "\(n)회차"
+    }
+
     public static func streakText(_ days: Int) -> String { "🔥 \(days)일 연속" }
 
     public static func timeText(minutes: Int) -> String {

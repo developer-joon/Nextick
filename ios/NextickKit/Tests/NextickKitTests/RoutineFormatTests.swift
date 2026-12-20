@@ -21,4 +21,11 @@ final class RoutineFormatTests: XCTestCase {
         XCTAssertEqual(RoutineFormat.timeText(minutes: 12 * 60), "오후 12:00")
         XCTAssertEqual(RoutineFormat.timeText(minutes: 9 * 60 + 5), "오전 9:05")
     }
+
+    func testCycleRound() {
+        XCTAssertEqual(RoutineFormat.cycleRound(unitKey: "cycle:1"), "1회차")
+        XCTAssertEqual(RoutineFormat.cycleRound(unitKey: "cycle:120"), "120회차")
+        XCTAssertNil(RoutineFormat.cycleRound(unitKey: "item:abc"))
+        XCTAssertNil(RoutineFormat.cycleRound(unitKey: "cycle:x"))
+    }
 }
