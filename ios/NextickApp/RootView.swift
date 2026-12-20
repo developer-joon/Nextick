@@ -16,7 +16,7 @@ struct RootView: View {
                 HistoryView(session: store, routines: routines)
                     .tabItem { Label("히스토리", systemImage: "clock") }
                     .tag(AppTab.history)
-                MyInfoView(store: store)
+                MyInfoView(store: store, routines: routines)
                     .tabItem { Label("내 정보", systemImage: "person.crop.circle") }
                     .tag(AppTab.me)
                 #if DEBUG

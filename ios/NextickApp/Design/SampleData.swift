@@ -58,6 +58,13 @@ enum SampleData {
      ]}
     """)
 
+    static let me = Me(id: "u1", nickname: "짠테크왕", provider: .kakao, bio: "10년째 내집마련 준비 중", color: 1,
+                       followers: 1240, following: 8)
+
+    static let notificationSettings = NotificationSettings(
+        notifyRoutine: true, dnd: QuietHours(start: 22 * 60, end: 7 * 60), notifyFollowNew: true,
+        notifyComment: true, notifyNewFollower: false, timeZone: "Asia/Seoul")
+
     static let followingUsers: [FollowingUser] = [
         FollowingUser(id: "u1", nickname: "짠테크왕", color: 1, routines: 12),
         FollowingUser(id: "u2", nickname: "이사고수", color: 2, routines: 5),

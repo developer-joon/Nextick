@@ -39,8 +39,12 @@ struct FollowingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .failureAlert($failure)
         .task {
-            guard !loaded else { return }
-            if let preloaded { users = preloaded; loaded = true } else { await load() }
+            // Runs again when the view reappears (e.g. back from ⑬), so rows follow follow/unfollow done there.
+            if let preloaded {
+                if !loaded { users = preloaded; loaded = true }
+            } else {
+                await load()
+            }
         }
     }
 
@@ -75,6 +79,7 @@ struct FollowingView: View {
         loadFailed = false
         do {
             users = try await session.call { try await $0.following() }
+            unfollowed = []
             loaded = true
         } catch {
             if !(error is CancellationError) { loadFailed = true }

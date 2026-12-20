@@ -31,6 +31,7 @@ final class SessionStore {
     private let completions: CompletionQueue
     private var apnsToken: String?
     private var lastPushedAccessToken: String?
+    private var lastSyncedTimeZone: String?
 
     private static let serverURLKey = "serverURL"
     private static let primerShownKey = "notificationPrimerShown"
@@ -129,7 +130,37 @@ final class SessionStore {
 
     func refreshMe() async {
         guard isSignedIn else { return }
-        if let fresh = try? await call({ try await $0.me() }) { me = merged(fresh) }
+        if let fresh = try? await call({ try await $0.me() }) {
+            me = Me(id: fresh.id, nickname: fresh.nickname, provider: fresh.provider ?? me?.provider,
+                    bio: fresh.bio, color: fresh.color, followers: fresh.followers, following: fresh.following)
+        }
+    }
+
+    /// Sends only the given fields. The PATCH reply carries just id and nickname, so the sent values are
+    /// applied locally and `me` is refreshed afterwards instead of being replaced by the reply.
+    func updateProfile(nickname: String?, bio: String?, color: Int?) async throws {
+        let reply = try await call { try await $0.updateProfile(nickname: nickname, bio: bio, color: color) }
+        if let current = me {
+            me = Me(id: current.id, nickname: reply.nickname ?? current.nickname, provider: current.provider,
+                    bio: bio ?? current.bio, color: color ?? current.color,
+                    followers: current.followers, following: current.following)
+        }
+        await refreshMe()
+    }
+
+    /// Sends the device time zone when the server's differs, keeping every other setting as fetched.
+    /// Once per time zone value per launch, so travelling is picked up on the next activation.
+    func syncTimeZone() async {
+        let zone = TimeZone.current.identifier
+        guard isSignedIn, lastSyncedTimeZone != zone else { return }
+        do {
+            var settings = try await call { try await $0.settings() }
+            if settings.timeZone != zone {
+                settings.timeZone = zone
+                _ = try await call { [settings] in try await $0.updateSettings(settings) }
+            }
+            lastSyncedTimeZone = zone
+        } catch {}
     }
 
     func updateNickname(_ nickname: String) async throws {
@@ -137,7 +168,9 @@ final class SessionStore {
     }
 
     private func merged(_ fresh: Me) -> Me {
-        Me(id: fresh.id, nickname: fresh.nickname, provider: fresh.provider ?? me?.provider)
+        Me(id: fresh.id, nickname: fresh.nickname, provider: fresh.provider ?? me?.provider,
+           bio: fresh.bio ?? me?.bio, color: fresh.color ?? me?.color,
+           followers: fresh.followers ?? me?.followers, following: fresh.following ?? me?.following)
     }
 
     func logout() async {
@@ -165,6 +198,7 @@ final class SessionStore {
         await authSession.set(nil)
         isSignedIn = false
         me = nil
+        lastSyncedTimeZone = nil
         lastPushedAccessToken = nil
         openedRoutine = nil
         await completions.clear()
@@ -177,6 +211,7 @@ final class SessionStore {
         UIApplication.shared.registerForRemoteNotifications()
         await refreshMe()
         await syncCategories()
+        await syncTimeZone()
     }
 
     /// Shows ㉓ once per install, and only while the system permission is still undecided.

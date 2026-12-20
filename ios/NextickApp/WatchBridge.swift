@@ -10,6 +10,11 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     private var accessToken = ""
     private var pendingSignOut = false
 
+    /// ㉞ `Watch 연결 상태`: a watch is paired and has the app installed.
+    var isWatchReady: Bool {
+        WCSession.isSupported() && WCSession.default.isPaired && WCSession.default.isWatchAppInstalled
+    }
+
     private override init() {
         super.init()
         guard WCSession.isSupported() else { return }
