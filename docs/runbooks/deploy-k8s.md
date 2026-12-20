@@ -96,12 +96,15 @@ curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/j
 k() { kubectl --context k6s-cluster -n nextick "$@"; }
 DATA_GO_KR_KEY="$(kubectl --context k6s-cluster -n briefing-cron get secret briefing-apikeys \
   -o jsonpath='{.data.data-go-kr}' | base64 -d)"
-[[ "$DATA_GO_KR_KEY" == *%* ]] && echo "인코딩된 키예요. 포털의 디코딩 키(Decoding)를 넣으세요"
-k patch secret nextick-secrets --type merge \
-  -p "{\"stringData\":{\"DATA_GO_KR_KEY\":\"$DATA_GO_KR_KEY\"}}"
+if [[ -n "$DATA_GO_KR_KEY" && "$DATA_GO_KR_KEY" != *%* ]]; then
+  k patch secret nextick-secrets --type merge \
+    -p "{\"stringData\":{\"DATA_GO_KR_KEY\":\"$DATA_GO_KR_KEY\"}}"
+else
+  echo "키가 비었거나 인코딩된 키예요(%). 넣지 않고 멈춥니다. 포털의 디코딩 키(Decoding)를 확인하세요"
+fi
 ```
 
-공공데이터포털 키는 포털이 보여주는 **디코딩 키**(Decoding)여야 한다. 서버가 요청할 때 URL 인코딩을 하므로, 인코딩 키(`%2B` 같은 글자가 든 것)를 넣으면 두 번 인코딩되어 인증에 실패한다. 위의 `[[ ... ]]` 줄은 값을 찍지 않고 `%`가 있는지만 알려준다.
+공공데이터포털 키는 포털이 보여주는 **디코딩 키**(Decoding)여야 한다. 서버가 요청할 때 URL 인코딩을 하므로, 인코딩 키(`%2B` 같은 글자가 든 것)를 넣으면 두 번 인코딩되어 인증에 실패한다. 위의 `if` 줄은 값을 찍지 않고, 키가 비었거나 `%`가 있으면 넣지 않고 멈춘다.
 
 나머지 두 키는 발급 화면에서 복사해 `read -rs`로 입력한다(입력한 글자가 화면에 나오지 않는다).
 
@@ -113,6 +116,8 @@ k patch secret nextick-secrets --type merge \
 unset DATA_GO_KR_KEY KOREAEXIM_KEY SEOUL_SUBWAY_KEY
 k rollout restart deploy
 ```
+
+서울 열린데이터광장 지하철 API는 http만 제공한다. 키가 URL 경로에 평문으로 실려 가는 것은 제공처의 한계다(서버는 이 URL을 로그에 남기지 않는다).
 
 들어갔는지는 값 없이 키 이름만 본다.
 
