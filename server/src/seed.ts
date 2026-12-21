@@ -100,7 +100,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const { upserted } = await seedOfficial(pool, 'content/official')
     console.log(`seeded ${upserted} official templates`)
     const o = await seedOptions(pool)
-    console.log(`seeded ${o.regions} weather regions, ${o.stations} subway stations`)
+    console.log(`seeded ${o.regions} weather regions, ${o.stations} subway stations, ${o.busStops} bus stops`)
   } finally {
     await pool.end()
   }

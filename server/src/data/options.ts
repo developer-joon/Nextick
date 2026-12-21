@@ -41,14 +41,14 @@ export async function findOption(
 }
 
 // (source, input)에 행들을 upsert한다. replace면 목록에 없는 기존 행을 지운다.
-async function save(pool: pg.Pool, source: SourceId, input: string, list: Row[], replace: boolean): Promise<void> {
+async function save(pool: pg.Pool, source: string, input: string, list: Row[], replace: boolean): Promise<void> {
   // 같은 코드가 두 번 오면 한 upsert에서 같은 행을 두 번 바꿀 수 없으므로 마지막 것만 쓴다.
   const rows = [...new Map(list.map((r) => [r.code, r])).values()]
   await withTx(pool, async (c) => {
     await c.query(
       `insert into data_options (source, input, code, name, extra)
        select $1, $2, code, name, extra from unnest($3::text[], $4::text[], $5::jsonb[]) as t(code, name, extra)
-       on conflict (source, input, code) do update set name = excluded.name, extra = excluded.extra`,
+       on conflict (source, input, code) do update set name = excluded.name, extra = data_options.extra || excluded.extra`,
       [source, input, rows.map((r) => r.code), rows.map((r) => r.name), rows.map((r) => JSON.stringify(r.extra ?? {}))],
     )
     if (replace) {
@@ -59,14 +59,19 @@ async function save(pool: pg.Pool, source: SourceId, input: string, list: Row[],
   })
 }
 
-// content/data의 날씨 지역(extra {nx, ny})과 지하철 역(extra {lines})을 넣는다.
-export async function seedOptions(pool: pg.Pool, dir = 'content/data'): Promise<{ regions: number; stations: number }> {
+// content/data의 날씨 지역(extra {nx, ny}), 지하철 역(extra {lines}), 버스 정류장, 자외선·꽃가루 지역을 넣는다.
+// 다시 넣어도 기존 extra의 다른 키(예: 정류장 노선 목록 routes)는 남는다.
+export async function seedOptions(pool: pg.Pool, dir = 'content/data'): Promise<{ regions: number; stations: number; busStops: number }> {
   const read = async (f: string) => JSON.parse(await readFile(join(dir, f), 'utf8'))
   const regions: { code: string; name: string; nx: number; ny: number }[] = await read('weather-regions.json')
   const stations: { code: string; name: string; lines: { id: string; name: string }[] }[] = await read('subway-stations.json')
   await save(pool, 'weather', 'region', regions.map((r) => ({ code: r.code, name: r.name, extra: { nx: r.nx, ny: r.ny } })), false)
   await save(pool, 'subway', 'station', stations.map((s) => ({ code: s.code, name: s.name, extra: { lines: s.lines } })), false)
-  return { regions: regions.length, stations: stations.length }
+  const busStops: Row[] = await read('bus-stops.json')
+  await save(pool, 'bus', 'stop', busStops, false)
+  // 자외선·꽃가루는 날씨와 같은 지역 목록을 쓴다(extra 없음).
+  for (const source of ['uv', 'pollen']) await save(pool, source, 'region', regions.map((r) => ({ code: r.code, name: r.name })), false)
+  return { regions: regions.length, stations: stations.length, busStops: busStops.length }
 }
 
 const SYNC: Partial<Record<SourceId, { input: string; list: (env: DataEnv, now: Date) => Promise<{ code: string; name: string }[]> }>> = {

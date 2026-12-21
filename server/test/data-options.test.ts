@@ -94,6 +94,25 @@ describe('seedOptions', () => {
     expect(extra).toEqual({ nx: 60, ny: 127 })
   })
 
+  it('seedOptions loads bus stops and uv/pollen regions', async () => {
+    await seedOptions(pool)
+    const bus = await options('bus', 'stop')
+    expect(bus.find((o) => o.code === 'S01001')?.name).toContain('종로2가사거리')
+    expect(bus.find((o) => o.code === 'G200000078')?.name).toContain('수일중학교')
+    const weather = (await options('weather', 'region')).length
+    expect((await options('uv', 'region')).length).toBe(weather)
+    expect((await options('pollen', 'region')).length).toBe(weather)
+  })
+
+  it('reseed keeps routes extra', async () => {
+    await seedOptions(pool)
+    const extra = { routes: [{ id: '1', name: '470' }], routesAt: '2026-12-21T00:00:00Z' }
+    await pool.query(`update data_options set extra = $1 where source = 'bus' and input = 'stop' and code = 'S01001'`, [JSON.stringify(extra)])
+    await seedOptions(pool)
+    const row = (await pool.query(`select extra from data_options where source = 'bus' and input = 'stop' and code = 'S01001'`)).rows[0]
+    expect(row.extra.routes).toEqual(extra.routes)
+  })
+
   it('두 번 돌려도 같은 행 수', async () => {
     await seedOptions(pool)
     const count = async () => (await pool.query('select count(*)::int as n from data_options')).rows[0].n
