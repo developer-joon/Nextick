@@ -40,6 +40,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: KOREAEXIM_KEY, optional: true } }
 - name: SEOUL_SUBWAY_KEY
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: SEOUL_SUBWAY_KEY, optional: true } }
+- name: OPINET_KEY
+  valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: OPINET_KEY, optional: true } }
 - name: DATA_SOURCES
   value: {{ .Values.data.sources | quote }}
 - name: GOOGLE_CLIENT_ID

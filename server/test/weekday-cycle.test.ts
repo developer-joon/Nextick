@@ -162,6 +162,9 @@ describe('주기형 skipHolidays', () => {
     const share = await a.inject({ method: 'POST', url: `/v1/routines/${rid}/share`, headers: u.auth, payload: { name: '내 운동', categoryId: 'travel' } })
     expect(share.statusCode).toBe(201)
     expect((await pool.query('select skip_holidays from templates where id = $1', [share.json().templateId])).rows[0].skip_holidays).toBe(true)
+    expect((await a.inject({ method: 'GET', url: `/v1/templates/${share.json().templateId}`, headers: u.auth })).json().cycle.skipHolidays).toBe(true)
+    const exp = (await a.inject({ method: 'GET', url: '/v1/me/export', headers: u.auth })).json()
+    expect(exp.routines.find((r: { id: string }) => r.id === rid)).toMatchObject({ cycleSkipHolidays: true })
 
     await pool.query(`update routines set status = 'finished' where id = $1`, [rid])
     const re = await a.inject({ method: 'POST', url: `/v1/routines/${rid}/restart`, headers: u.auth, payload: { ...startBody, startDate: '2099-06-01' } })

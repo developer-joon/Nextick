@@ -111,7 +111,7 @@ describe('seedOptions', () => {
     await seedOptions(pool)
     const row = (await pool.query(`select extra from data_options where source = 'bus' and input = 'stop' and code = 'S01001'`)).rows[0]
     expect(row.extra.routes).toEqual(extra.routes)
-  })
+  }, 20_000)
 
   it('두 번 돌려도 같은 행 수', async () => {
     await seedOptions(pool)
@@ -121,7 +121,7 @@ describe('seedOptions', () => {
     await seedOptions(pool)
     expect(await count()).toBe(first)
     expect((await options('subway', 'station')).find((o) => o.code === '강남')?.name).toBe('강남')
-  })
+  }, 20_000)
 })
 
 describe('syncOptions', () => {

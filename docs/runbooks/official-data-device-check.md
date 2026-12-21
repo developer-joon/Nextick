@@ -1,13 +1,20 @@
 # 공식 데이터 실기기 확인 런북
 
-iPhone 실기기로 공식 데이터(환율, 날씨, 미세먼지, 지하철 도착)를 쓰는 루틴을 확인한다. 값이 든 알림, 조건에 맞지 않아 건너뛴 알림, 받는 사람이 고르는 입력값(시작 시트·④), 요일 선택, ㉑ 알림 상세, ㊵ 자료 출처를 본다. 결과는 마지막 표에 직접 채운다. 서버는 `docs/runbooks/deploy-k8s.md`대로 k6s에 배포되어 있고(마이그레이션 007 포함), 만들기·공개와 커뮤니티는 `docs/runbooks/creation-device-check.md`, `docs/runbooks/community-device-check.md`로 이미 확인했다고 가정한다.
+iPhone 실기기로 공식 데이터(환율, 날씨, 미세먼지, 지하철 도착, 버스 도착, 자외선, 꽃가루, 공휴일)를 쓰는 루틴을 확인한다. 값이 든 알림, 조건에 맞지 않아 건너뛴 알림, 받는 사람이 고르는 입력값(시작 시트·④), 요일 선택, ㉑ 알림 상세, ㊵ 자료 출처를 본다. 결과는 마지막 표에 직접 채운다. 서버는 `docs/runbooks/deploy-k8s.md`대로 k6s에 배포되어 있고(마이그레이션 008 포함), 만들기·공개와 커뮤니티는 `docs/runbooks/creation-device-check.md`, `docs/runbooks/community-device-check.md`로 이미 확인했다고 가정한다.
 
 개발용 로그인(`devAuth`)은 켜지 않는다. Apple, 카카오, Google 중 하나로 실제 로그인해서 한다. 6번은 계정이 둘 필요하다(A: 워크플로우 루틴을 만들어 공개하는 계정, B: 허브에서 시작하는 계정). 푸시를 받는 쪽은 실기기여야 한다. 주가(`stock`)는 꺼져 있으므로 확인하지 않는다.
 
 ## 준비
 
 ### 1. 공식 데이터 키
-`deploy-k8s.md`의 "공식 데이터 키"대로 `DATA_GO_KR_KEY`, `KOREAEXIM_KEY`, `SEOUL_SUBWAY_KEY`를 넣는다. 값은 화면에 찍지 않고 이 문서에도 적지 않는다. 들어갔는지는 키 이름만 본다.
+`deploy-k8s.md`의 "공식 데이터 키"대로 `DATA_GO_KR_KEY`, `KOREAEXIM_KEY`, `SEOUL_SUBWAY_KEY`를 넣는다. 값은 화면에 찍지 않고 이 문서에도 적지 않는다. 들어갔는지는 키 이름만 본다. 버스, 자외선, 꽃가루, 특일 정보(공휴일)도 `DATA_GO_KR_KEY` 하나를 쓰므로, 공공데이터포털 마이페이지에서 이 키로 아래 활용 신청이 모두 승인되어 있는지 확인한다(승인 전이면 해당 소스 호출이 실패한다).
+
+- 한국천문연구원 특일 정보
+- 서울특별시 버스도착정보
+- 서울특별시 정류소정보조회 서비스
+- 경기도 버스도착정보
+- 기상청 생활기상지수
+- 기상청 보건기상지수
 
 ```sh
 k() { kubectl --context k6s-cluster -n nextick "$@"; }
@@ -20,13 +27,15 @@ deploy/deploy.sh --set auth.googleClientId=589091826843-ovt2uodbibs297u01ao4l2dh
 curl -s https://nextick.k6s.app/readyz   # {"status":"ok"}
 ```
 
-배포하면 운영 DB에 마이그레이션 007이 적용되고, api 파드의 seed가 날씨 지역·지하철 역 선택지를 넣는다. 미세먼지 측정소 목록은 워커가 시작할 때 받는다(`worker: options ...` 로그). 적용됐는지 확인한다.
+배포하면 운영 DB에 마이그레이션 008이 적용되고, api 파드의 seed가 날씨 지역·지하철 역·버스 정류장·자외선 지역·꽃가루 지역 선택지를 넣는다. 미세먼지 측정소 목록과 공휴일은 워커가 시작할 때 받는다(`worker: options ...`, `worker: holidays 2026=… 2027=…` 로그). 적용됐는지 확인한다.
 
 ```sh
 ndb() { kubectl --context k6s-cluster -n nextick exec nextick-postgres-0 -- psql -U nextick -d nextick -c "$1"; }
 ndb "select to_regclass('data_cache'), to_regclass('data_options');"                       # 두 칸 모두 이름이 나옴
-ndb "select source, input, count(*) from data_options group by 1, 2 order by 1, 2;"         # air·subway·weather 행이 있음
-kubectl --context k6s-cluster -n nextick exec deploy/nextick-api -- printenv DATA_SOURCES   # fx,weather,air,subway
+ndb "select source, input, count(*) from data_options group by 1, 2 order by 1, 2;"         # air·bus/stop(약 51,000)·pollen/region·subway·uv/region·weather/region 행이 있음. uv/region과 pollen/region은 weather/region과 같은 수
+ndb "select count(*) from holidays;"                                                         # 0보다 큼(올해와 내년 공휴일)
+kubectl --context k6s-cluster -n nextick exec deploy/nextick-api -- printenv DATA_SOURCES   # fx,weather,air,subway,bus,uv,pollen
+kubectl --context k6s-cluster -n nextick logs deploy/nextick-worker | grep -E 'worker: (options|holidays)'   # worker: holidays 2026=… 2027=…
 ```
 
 ### 3. TestFlight 새 빌드

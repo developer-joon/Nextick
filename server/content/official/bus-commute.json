@@ -18,7 +18,7 @@
     5
   ],
   "cycleTitle": "🚌 다음 버스 {{다음 버스}}분 뒤",
-  "cycleBody": "그다음 버스는 {{그다음 버스}}분 뒤에 와요.",
+  "cycleBody": "늦지 않게 나가세요.",
   "workflow": {
     "source": "bus",
     "inputs": {

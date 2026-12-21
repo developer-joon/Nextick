@@ -49,7 +49,8 @@ async function save(pool: pg.Pool, source: string, input: string, list: Row[], r
     await c.query(
       `insert into data_options (source, input, code, name, extra)
        select $1, $2, code, name, extra from unnest($3::text[], $4::text[], $5::jsonb[]) as t(code, name, extra)
-       on conflict (source, input, code) do update set name = excluded.name, extra = data_options.extra || excluded.extra`,
+       on conflict (source, input, code) do update set name = excluded.name, extra = data_options.extra || excluded.extra
+       where data_options.name is distinct from excluded.name or not (data_options.extra @> excluded.extra)`,
       [source, input, rows.map((r) => r.code), rows.map((r) => r.name), rows.map((r) => JSON.stringify(r.extra ?? {}))],
     )
     if (replace) {
@@ -63,8 +64,9 @@ async function save(pool: pg.Pool, source: string, input: string, list: Row[], r
 // content/data의 날씨 지역(extra {nx, ny}), 지하철 역(extra {lines}), 버스 정류장, 자외선·꽃가루 지역을 넣는다.
 // 다시 넣어도 기존 extra의 다른 키(예: 정류장 노선 목록 routes)는 남는다.
 // refresh fromParent 입력: 부모 행의 목록이 24시간 안에 받은 것이 아니면 제공처에서 다시 받아 저장한다.
-// 결과가 비었거나 실패하면 기존 목록을 그대로 둔다. 예외를 던지지 않는다.
+// 결과가 비었거나 실패하면 기존 목록을 그대로 두고 10분간 다시 받지 않는다(<필드>FailedAt). 예외를 던지지 않는다.
 const CHILD_TTL_MS = 24 * 3600_000
+const FAIL_BACKOFF_MS = 10 * 60_000
 export async function refreshChildren(pool: pg.Pool, env: DataEnv, source: Source, spec: InputSpec, parent: string, now: Date): Promise<void> {
   if (!spec.parent || typeof spec.options !== 'object' || !spec.options.refresh || !source.listChildren) return
   const field = spec.options.fromParent
@@ -76,8 +78,24 @@ export async function refreshChildren(pool: pg.Pool, env: DataEnv, source: Sourc
     if (!rows[0]) return
     const at = Date.parse(String(rows[0].extra[`${field}At`]))
     if (Array.isArray(rows[0].extra[field]) && Number.isFinite(at) && now.getTime() - at < CHILD_TTL_MS) return
-    const children = await source.listChildren(env, spec.name, parent)
-    if (children.length === 0) return
+    // 최근 10분 안에 비었거나 실패했으면 제공처를 다시 부르지 않는다(공용 키 호출 한도).
+    const failedAt = Date.parse(String(rows[0].extra[`${field}FailedAt`]))
+    if (Number.isFinite(failedAt) && now.getTime() - failedAt < FAIL_BACKOFF_MS) return
+    const failed = () => pool.query(
+      `update data_options set extra = extra || $4::jsonb where source = $1 and input = $2 and code = $3`,
+      [source.id, spec.parent, parent, JSON.stringify({ [`${field}FailedAt`]: now.toISOString() })],
+    )
+    let children: Awaited<ReturnType<NonNullable<Source['listChildren']>>>
+    try {
+      children = await source.listChildren(env, spec.name, parent)
+    } catch (err) {
+      await failed()
+      throw err
+    }
+    if (children.length === 0) {
+      await failed()
+      return
+    }
     await pool.query(
       `update data_options set extra = extra || $4::jsonb where source = $1 and input = $2 and code = $3`,
       [source.id, spec.parent, parent, JSON.stringify({ [field]: children, [`${field}At`]: now.toISOString() })],

@@ -47,7 +47,7 @@ async function gyeonggiItems(env: Parameters<Source['fetch']>[0], stationId: str
   return list(res.response?.msgBody?.busArrivalList)
 }
 
-// 경기: 초(predictTimeSec), 비었으면 분(predictTime)×60
+// 경기: 초(predictTimeSec)를 분으로 내림, 비었으면 분(predictTime)을 그대로
 function gyeonggiMinutes(row: Item, n: 1 | 2): number | null {
   const sec = str(row[`predictTimeSec${n}`])
   if (sec !== '' && Number.isFinite(Number(sec))) return Math.floor(Number(sec) / 60)
@@ -81,7 +81,7 @@ export const bus: Source = {
       })
     }
     const rows = (await gyeonggiItems(env, r.id)) ?? []
-    return rows.map((o): Child => ({ id: str(o.routeId), name: `${str(o.routeName)} (${str(o.routeDestName)} 방향)` }))
+    return rows.map((o): Child => ({ id: str(o.routeId), name: str(o.routeDestName) ? `${str(o.routeName)} (${str(o.routeDestName)} 방향)` : str(o.routeName) }))
   },
   async fetch(env, inputs) {
     const r = region(inputs.stop ?? '')

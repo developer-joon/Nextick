@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import { DataFetchError } from '../src/data/http.js'
+import { evaluate } from '../src/data/evaluate.js'
 import { refreshChildren } from '../src/data/options.js'
 import { SOURCES } from '../src/data/registry.js'
 import { seoulMinutes } from '../src/data/sources/bus.js'
@@ -121,6 +122,16 @@ describe('bus', () => {
     })
   })
 
+  it('gyeonggi route name without destination has no empty parentheses', async () => {
+    const noDest = fixture('bus-gg')
+    const list = noDest.response.msgBody.busArrivalList
+    list[0].routeDestName = ''
+    await withServer(() => ({ status: 200, body: noDest }), async (url) => {
+      const routes = await bus.listChildren!(env(url), 'route', 'G200000078')
+      expect(routes[0]!.name).toBe(String(list[0].routeName))
+    })
+  })
+
   it('key never in error', async () => {
     await withServer(() => ({ status: 500, body: {} }), async (url) => {
       for (const stop of ['S01001', 'G200000078']) {
@@ -137,6 +148,14 @@ describe('bus', () => {
       expect(err).toBeInstanceOf(DataFetchError)
       expect(err.message).toBe('headerCd 7')
     })
+  })
+})
+
+describe('출근길 버스 문구', () => {
+  it('그다음 버스를 몰라도 다음 버스가 있으면 기본 문구 대신 채운 문구를 보낸다', () => {
+    const t = JSON.parse(readFileSync(new URL('../content/official/bus-commute.json', import.meta.url), 'utf8'))
+    const out = evaluate(t.workflow, t.cycleTitle, t.cycleBody, { values: { next: 19 }, fetchedAt: NOW }, NOW, bus)
+    expect(out).toMatchObject({ kind: 'send', title: '🚌 다음 버스 19분 뒤', body: '늦지 않게 나가세요.' })
   })
 })
 
@@ -164,6 +183,31 @@ describe('refreshChildren', () => {
       await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', new Date(NOW.getTime() + 60 * 3600_000))
       expect(requests).toHaveLength(3)
       expect((await extra()).routes).toHaveLength(13)
+    })
+  })
+
+  it('a failure is not retried within 10 minutes', async () => {
+    await stopRow()
+    await withServer(() => ({ status: 500 }), async (url, requests) => {
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', NOW)
+      expect(requests).toHaveLength(1)
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', new Date(NOW.getTime() + 5 * 60_000))
+      expect(requests).toHaveLength(1)
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', new Date(NOW.getTime() + 11 * 60_000))
+      expect(requests).toHaveLength(2)
+    })
+  })
+
+  it('an empty list is not retried within 10 minutes', async () => {
+    await stopRow()
+    const none = { msgHeader: { headerCd: '4' }, msgBody: {} }
+    await withServer(() => ({ status: 200, body: none }), async (url, requests) => {
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', NOW)
+      expect(requests).toHaveLength(1)
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', new Date(NOW.getTime() + 5 * 60_000))
+      expect(requests).toHaveLength(1)
+      await refreshChildren(pool, env(url), bus, routeSpec, 'S01001', new Date(NOW.getTime() + 11 * 60_000))
+      expect(requests).toHaveLength(2)
     })
   })
 

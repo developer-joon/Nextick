@@ -87,6 +87,9 @@ curl -s -H "x-admin-key: $ADMIN_API_KEY" -X POST -H 'content-type: application/j
 | `DATA_GO_KR_KEY` | 공공데이터포털(data.go.kr) | 날씨(기상청 단기예보), 미세먼지(에어코리아), 주가(금융위원회 주식시세) |
 | `KOREAEXIM_KEY` | 한국수출입은행 | 환율 |
 | `SEOUL_SUBWAY_KEY` | 서울 열린데이터광장 | 지하철 도착 |
+| `OPINET_KEY` | 한국석유공사 오피넷 | 유가(선택). 이용 약관을 확인하기 전까지 `fuel`은 꺼 둔다 |
+
+새 소스인 버스(서울 `ws.bus.go.kr` 포함), 자외선, 꽃가루, 특일 정보(공휴일)도 `DATA_GO_KR_KEY` 하나를 쓴다. 공공데이터포털에서 해당 활용 신청이 승인되어 있어야 한다.
 
 값은 화면에 찍지 않고, 저장소나 문서에 적지 않는다. 셸 변수에만 담아 `patch`의 `stringData`로 넣는다(다른 키는 그대로 남는다).
 
