@@ -6,6 +6,7 @@
   "description": "평일 출근 시각에 내 역의 다음 열차가 몇 분 뒤 오는지 알려드려요",
   "buttonLabel": "탔어요",
   "kind": "cycle",
+  "skipHolidays": true,
   "cycleUnit": "week",
   "cycleInterval": 1,
   "cycleCount": 260,

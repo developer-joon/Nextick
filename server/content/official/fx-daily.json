@@ -6,6 +6,7 @@
   "description": "평일마다 고른 통화의 환율을 알려드려요. 환율은 오전 11시쯤 고시돼요",
   "buttonLabel": "확인했어요",
   "kind": "cycle",
+  "skipHolidays": true,
   "cycleUnit": "week",
   "cycleInterval": 1,
   "cycleCount": 260,

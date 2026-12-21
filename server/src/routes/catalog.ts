@@ -33,7 +33,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 export const SELECT_COLUMNS = `
   t.id, t.name, t.emoji, t.kind, t.category_id, t.downloads, t.is_official, t.description,
-         t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count, t.cycle_weekdays, t.workflow,
+         t.button_label, t.date_label, t.cycle_unit, t.cycle_interval, t.cycle_count, t.cycle_weekdays, t.skip_holidays, t.workflow,
          t.list_per_day, t.list_send_mode, t.list_format, t.list_columns, t.source_note, t.likes, t.author_id, u.nickname as author_nickname,
          case when o.is_official then 'Nextick 공식'
               when o.id is not null and o.author_id is null then '탈퇴한 사용자'
@@ -57,7 +57,7 @@ export const SELECT = `select${SELECT_COLUMNS}${SELECT_FROM}
 const HUB = ' and t.published'
 
 export type Row = SummaryRow & {
-  cycle_weekdays: number[] | null; workflow: Workflow | null; has_data: boolean; conditional: boolean; data_source: SourceId | null
+  cycle_weekdays: number[] | null; skip_holidays: boolean; workflow: Workflow | null; has_data: boolean; conditional: boolean; data_source: SourceId | null
   id: string; name: string; emoji: string; category_id: string; downloads: number; is_official: boolean
   description: string; button_label: string; list_send_mode: string | null; author_nickname: string | null
   author_id: string | null; list_format: string | null; list_columns: string[] | null; source_note: string; likes: number
@@ -160,7 +160,7 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
       sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked, comments,
       description: r.description, dateLabel: r.date_label, buttonLabel: r.button_label, items,
       cycle: r.kind === 'cycle' ? {
-        unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, weekdays: r.cycle_weekdays, workflow: r.workflow,
+        unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, weekdays: r.cycle_weekdays, skipHolidays: r.skip_holidays, workflow: r.workflow,
         ...(edit ? { title: edit.cycle_title, body: edit.cycle_body } : {}),
       } : null,
       list: r.kind === 'list' ? { format: r.list_format, columns: r.list_columns, perDay: r.list_per_day, sendMode: r.list_send_mode, itemCount: r.item_count } : null,

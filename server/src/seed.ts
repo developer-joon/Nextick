@@ -23,6 +23,7 @@ type SeedTemplate = {
   cycleTitle?: string
   cycleBody?: string
   cycleWeekdays?: number[]
+  skipHolidays?: boolean
   workflow?: unknown
   listPerDay?: number
   listSendMode?: string
@@ -51,12 +52,15 @@ export async function seedOfficial(pool: pg.Pool, dir: string): Promise<{ upsert
       if (t.cycleWeekdays && (t.cycleUnit !== 'week' || !t.cycleWeekdays.every((d, i, a) => Number.isInteger(d) && d >= 1 && d <= 7 && (i === 0 || d > a[i - 1]!)))) {
         throw new Error(`invalid cycleWeekdays in official template ${t.slug}`)
       }
+      if (t.skipHolidays !== undefined && (t.kind !== 'cycle' || typeof t.skipHolidays !== 'boolean')) {
+        throw new Error(`invalid skipHolidays in official template ${t.slug}`)
+      }
       const workflow = await seedWorkflow(c, t.slug, t.workflow, [t.cycleTitle ?? '', t.cycleBody ?? ''], true)
       const { rows } = await c.query<{ id: string }>(
         `insert into templates (slug, is_official, category_id, kind, name, emoji, description, button_label,
                                 date_label, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body,
-                                list_per_day, list_send_mode, cycle_weekdays, workflow)
-         values ($1, true, $2, $3, $4, $5, $6, coalesce($7, '완료'), $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                                list_per_day, list_send_mode, cycle_weekdays, workflow, skip_holidays)
+         values ($1, true, $2, $3, $4, $5, $6, coalesce($7, '완료'), $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          on conflict (slug) do update set
            category_id = excluded.category_id, kind = excluded.kind, name = excluded.name, emoji = excluded.emoji,
            description = excluded.description, button_label = excluded.button_label, date_label = excluded.date_label,
@@ -64,13 +68,14 @@ export async function seedOfficial(pool: pg.Pool, dir: string): Promise<{ upsert
            cycle_count = excluded.cycle_count, cycle_title = excluded.cycle_title, cycle_body = excluded.cycle_body,
            list_per_day = excluded.list_per_day, list_send_mode = excluded.list_send_mode,
            cycle_weekdays = excluded.cycle_weekdays, workflow = excluded.workflow,
+           skip_holidays = excluded.skip_holidays,
            is_official = true, updated_at = now()
          returning id`,
         [
           t.slug, t.categoryId, t.kind, t.name, t.emoji, t.description, t.buttonLabel ?? null,
           t.dateLabel ?? null, t.cycleUnit ?? null, t.cycleInterval ?? null, t.cycleCount ?? null,
           t.cycleTitle ?? null, t.cycleBody ?? null, t.listPerDay ?? null, t.listSendMode ?? null,
-          t.cycleWeekdays ?? null, workflow,
+          t.cycleWeekdays ?? null, workflow, t.skipHolidays ?? false,
         ],
       )
       const id = rows[0]!.id

@@ -101,4 +101,19 @@ describe('seedOfficial', () => {
     await expect(seedOfficial(pool, bad)).rejects.toThrow('invalid workflow in official template weather-umbrella')
     expect((await pool.query('select count(*)::int n from templates')).rows[0].n).toBe(0)
   })
+
+  it('fx-daily와 subway-commute만 공휴일에 쉬고, 나머지는 쉬지 않는다', async () => {
+    await seedOfficial(pool, dir)
+    const { rows } = await pool.query(`select slug, skip_holidays from templates order by slug`)
+    for (const r of rows) expect(r.skip_holidays, r.slug).toBe(r.slug === 'fx-daily' || r.slug === 'subway-commute')
+  })
+
+  it('date형 템플릿에 skipHolidays가 있으면 넣지 않고 멈춘다', async () => {
+    const bad = await mkdtemp(join(tmpdir(), 'seed-'))
+    const t = JSON.parse(await readFile(join(dir, 'travel-abroad.json'), 'utf8'))
+    t.skipHolidays = true
+    await writeFile(join(bad, 'bad.json'), JSON.stringify(t))
+    await expect(seedOfficial(pool, bad)).rejects.toThrow('invalid skipHolidays in official template travel-abroad')
+    expect((await pool.query('select count(*)::int n from templates')).rows[0].n).toBe(0)
+  })
 })

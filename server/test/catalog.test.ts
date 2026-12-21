@@ -118,7 +118,7 @@ describe('templates', () => {
     expect(d.list).toBeNull()
     const c = (await app.inject({ method: 'GET', url: `/v1/templates/${s.id}`, headers: auth })).json()
     expect(c.items).toEqual([])
-    expect(c.cycle).toEqual({ unit: 'month', interval: 1, count: 120, weekdays: null, workflow: null })
+    expect(c.cycle).toEqual({ unit: 'month', interval: 1, count: 120, weekdays: null, skipHolidays: false, workflow: null })
   })
 
   it('list 상세는 앞 5개만', async () => {

@@ -145,7 +145,7 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
     notifyTime: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`,
     timeZone: r.time_zone, buttonLabel: r.button_label,
     cycle: r.kind === 'cycle'
-      ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body, weekdays: r.cycle_weekdays } : null,
+      ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body, weekdays: r.cycle_weekdays, skipHolidays: r.skip_holidays } : null,
     list: r.kind === 'list' ? { perDay: r.list_per_day, sendMode: r.list_send_mode, spacingMinutes: r.list_spacing_minutes } : null,
     units: b.units.map(({ at: _a, ...u }): UnitView => u),
     // 수정 화면용 원본 항목(위치 순). units의 title은 알림 제목이라 단계 이름으로 쓸 수 없다.

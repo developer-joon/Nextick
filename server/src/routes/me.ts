@@ -197,7 +197,7 @@ export function registerMeRoutes(
       `select id, template_id as "templateId", name, kind, emoji, status, button_label as "buttonLabel",
               category_id as "categoryId", date_label as "dateLabel", base_date::text as "baseDate", start_date::text as "startDate",
               notify_minutes as "notifyMinutes", time_zone as "timeZone", cycle_unit as "cycleUnit", cycle_interval as "cycleInterval",
-              cycle_count as "cycleCount", cycle_title as "cycleTitle", cycle_body as "cycleBody", cycle_weekdays as "cycleWeekdays",
+              cycle_count as "cycleCount", cycle_title as "cycleTitle", cycle_body as "cycleBody", cycle_weekdays as "cycleWeekdays", skip_holidays as "cycleSkipHolidays",
               workflow, list_per_day as "listPerDay",
               list_send_mode as "listSendMode", list_format as "listFormat", list_columns as "listColumns",
               created_at as "createdAt", finished_at as "finishedAt", deleted_at as "deletedAt"
@@ -225,7 +225,7 @@ export function registerMeRoutes(
               source_note as "sourceNote", published, hidden_at is not null as hidden, downloads, likes,
               date_label as "dateLabel", cycle_unit as "cycleUnit", cycle_interval as "cycleInterval",
               cycle_count as "cycleCount", cycle_title as "cycleTitle", cycle_body as "cycleBody",
-              cycle_weekdays as "cycleWeekdays", workflow, list_per_day as "listPerDay", list_send_mode as "listSendMode", list_format as "listFormat",
+              cycle_weekdays as "cycleWeekdays", skip_holidays as "cycleSkipHolidays", workflow, list_per_day as "listPerDay", list_send_mode as "listSendMode", list_format as "listFormat",
               list_columns as "listColumns", created_at as "createdAt"
          from templates where author_id = $1 order by created_at, id`)
     const tItems = by(await q<{ routineId: string }>(

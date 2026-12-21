@@ -103,3 +103,68 @@ describe('주기형 weekdays 전체 경로', () => {
     expect((await det(re.json().routineId)).cycle.weekdays).toEqual([2, 4])
   })
 })
+
+describe('주기형 skipHolidays', () => {
+  const create = (a: ReturnType<typeof app>, u: { auth: Record<string, string> }, cycle: Record<string, unknown>) =>
+    a.inject({ method: 'POST', url: '/v1/templates', headers: u.auth, payload: cycleBody(cycle) })
+  const startBody = { startDate: '2099-03-04', notifyTime: '09:00', timeZone: 'Asia/Seoul' }
+
+  it('create cycle with skipHolidays', async () => {
+    const a = app()
+    const u = await createTestUser(pool)
+    const post = await create(a, u, { skipHolidays: true })
+    expect(post.statusCode).toBe(201)
+    const start = await a.inject({ method: 'POST', url: `/v1/templates/${post.json().templateId}/start`, headers: u.auth, payload: startBody })
+    const det = (await a.inject({ method: 'GET', url: `/v1/routines/${start.json().routineId}`, headers: u.auth })).json()
+    expect(det.cycle.skipHolidays).toBe(true)
+  })
+
+  it('skipHolidays defaults false', async () => {
+    const a = app()
+    const u = await createTestUser(pool)
+    const post = await create(a, u, {})
+    const t = (await a.inject({ method: 'GET', url: `/v1/templates/${post.json().templateId}`, headers: u.auth })).json()
+    expect(t.cycle.skipHolidays).toBe(false)
+  })
+
+  it('rejects non-boolean', async () => {
+    const a = app()
+    const u = await createTestUser(pool)
+    expect((await create(a, u, { skipHolidays: 'yes' })).statusCode).toBe(400)
+  })
+
+  it('edit toggles, rejects non-boolean', async () => {
+    const a = app()
+    const u = await createTestUser(pool)
+    const post = await create(a, u, {})
+    const start = await a.inject({ method: 'POST', url: `/v1/templates/${post.json().templateId}/start`, headers: u.auth, payload: startBody })
+    const rid = start.json().routineId as string
+    const patch = (cycle: unknown) => a.inject({ method: 'PATCH', url: `/v1/routines/${rid}`, headers: u.auth, payload: { cycle } })
+    expect((await patch({ skipHolidays: 'yes' })).statusCode).toBe(400)
+    expect((await patch({ skipHolidays: true })).statusCode).toBe(200)
+    const det = async () => (await a.inject({ method: 'GET', url: `/v1/routines/${rid}`, headers: u.auth })).json()
+    expect((await det()).cycle.skipHolidays).toBe(true)
+    expect((await patch({ skipHolidays: false })).statusCode).toBe(200)
+    expect((await det()).cycle.skipHolidays).toBe(false)
+  })
+
+  it('published template carries it, start, draft, restart and export copy it', async () => {
+    const a = app()
+    const u = await createTestUser(pool)
+    const post = await create(a, u, { skipHolidays: true })
+    const tid = post.json().templateId as string
+    expect((await a.inject({ method: 'GET', url: `/v1/templates/${tid}`, headers: u.auth })).json().cycle.skipHolidays).toBe(true)
+    const start = await a.inject({ method: 'POST', url: `/v1/templates/${tid}/start`, headers: u.auth, payload: startBody })
+    const rid = start.json().routineId as string
+    const det = async (id = rid) => (await a.inject({ method: 'GET', url: `/v1/routines/${id}`, headers: u.auth })).json()
+    expect((await det()).cycle.skipHolidays).toBe(true)
+
+    const share = await a.inject({ method: 'POST', url: `/v1/routines/${rid}/share`, headers: u.auth, payload: { name: '내 운동', categoryId: 'travel' } })
+    expect(share.statusCode).toBe(201)
+    expect((await pool.query('select skip_holidays from templates where id = $1', [share.json().templateId])).rows[0].skip_holidays).toBe(true)
+
+    await pool.query(`update routines set status = 'finished' where id = $1`, [rid])
+    const re = await a.inject({ method: 'POST', url: `/v1/routines/${rid}/restart`, headers: u.auth, payload: { ...startBody, startDate: '2099-06-01' } })
+    expect((await det(re.json().routineId)).cycle.skipHolidays).toBe(true)
+  })
+})

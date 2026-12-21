@@ -89,6 +89,7 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
       if (!Array.isArray(c.weekdays) || c.weekdays.length < 1 || c.weekdays.length > 7) return null
       if (!c.weekdays.every((x, i, a) => Number.isInteger(x) && x >= 1 && x <= 7 && (i === 0 || x > (a[i - 1] as number)))) return null
     }
+    if (c.skipHolidays !== undefined && typeof c.skipHolidays !== 'boolean') return null
     p.cycle = c as EditPatch['cycle']
   }
   if (b.list !== undefined) {

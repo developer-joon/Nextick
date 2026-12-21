@@ -47,7 +47,7 @@ export type RoutineRow = {
   user_id: string; name: string; button_label: string; kind: ScheduleInput['kind']
   base_date_text: string | null; start_date_text: string | null; notify_minutes: number; time_zone: string
   cycle_unit: 'day' | 'week' | 'month' | null; cycle_interval: number | null; cycle_count: number | null
-  cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null
+  cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null; skip_holidays: boolean
   list_per_day: number | null; list_send_mode: 'each' | 'bundle' | null; list_spacing_minutes: number
 }
 
@@ -66,12 +66,12 @@ export async function createRoutineFromTemplate(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, list_per_day, list_send_mode, list_format, list_columns, workflow, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'active') returning id`,
+       cycle_title, cycle_body, cycle_weekdays, skip_holidays, list_per_day, list_send_mode, list_format, list_columns, workflow, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,'active') returning id`,
     [userId, t.name, t.emoji, t.category_id, t.kind, t.button_label, t.date_label, t.id,
       t.kind === 'date' ? opts.baseDate : null, t.kind === 'date' ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, t.cycle_unit, t.cycle_interval, t.cycle_count,
-      t.cycle_title, t.cycle_body, t.cycle_weekdays,
+      t.cycle_title, t.cycle_body, t.cycle_weekdays, t.skip_holidays,
       t.kind === 'list' ? (opts.perDay ?? t.list_per_day) : t.list_per_day,
       t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode,
       t.list_format, t.list_columns, filled.cycle ?? null])
@@ -181,7 +181,7 @@ export type EditPatch = {
   name?: string; emoji?: string; buttonLabel?: string
   baseDate?: string; startDate?: string; notifyMinutes?: number; timeZone?: string
   items?: { id?: string; title: string; body?: string; offsetDays: number; buttonLabel?: string | null }[]
-  cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string; weekdays?: number[] | null }
+  cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string; weekdays?: number[] | null; skipHolidays?: boolean }
   list?: { perDay?: number; sendMode?: 'each' | 'bundle' }
   // target: 'cycle' 또는 routine_items.id. 받는 사람이 고르는 입력, 조건 기준값, 조건 켜기·끄기만 바꾼다.
   workflows?: { target: string; inputs?: Record<string, string>; threshold?: number; conditionEnabled?: boolean }[]
@@ -230,6 +230,7 @@ export async function editRoutine(
       if (p.cycle.weekdays !== null && unit !== 'week') throw new InvalidEdit()
       set('cycle_weekdays', p.cycle.weekdays)
     } else if (unit !== 'week') set('cycle_weekdays', null)
+    if (p.cycle.skipHolidays !== undefined) set('skip_holidays', p.cycle.skipHolidays)
   }
   if (p.list) {
     if (p.list.perDay !== undefined) set('list_per_day', p.list.perDay)
@@ -348,9 +349,9 @@ export async function restartRoutine(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, workflow, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
+       cycle_title, cycle_body, cycle_weekdays, skip_holidays, workflow, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, status)
      select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
-       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays, workflow,
+       $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays, skip_holidays, workflow,
        case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
        case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
        list_spacing_minutes, list_format, list_columns, 'active'

@@ -11,7 +11,7 @@ type Common = {
 }
 export type TemplateInput = Common & (
   | { kind: 'date'; dateLabel: string; items: DateItem[] }
-  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays: number[] | null; workflow: Workflow | null } }
+  | { kind: 'cycle'; cycle: { unit: 'day' | 'week' | 'month'; interval: number; count: number; title: string; body: string; weekdays: number[] | null; skipHolidays: boolean; workflow: Workflow | null } }
   | { kind: 'list'; list: { format: ListFormat; columns: string[]; perDay: number; sendMode: 'each' | 'bundle'; items: string[][] } }
 )
 
@@ -65,12 +65,14 @@ export function parseTemplateInput(body: unknown): TemplateInput | null {
       if (!c.weekdays.every((x, i, a) => int(x, 1, 7) && (i === 0 || x > (a[i - 1] as number)))) return null
       weekdays = c.weekdays as number[]
     }
+    if (c.skipHolidays !== undefined && typeof c.skipHolidays !== 'boolean') return null
+    const skipHolidays = c.skipHolidays === true
     const title = c.title.trim()
     const body = (c.body as string | undefined) ?? ''
     const workflow = c.workflow === undefined || c.workflow === null ? null : parseWorkflow(c.workflow, [title, body], true)
     if (workflow === null && c.workflow !== undefined && c.workflow !== null) return null
     if (workflow === null && !tokensAllowed([title, body], [], true)) return null
-    return { ...common, kind: 'cycle', cycle: { unit: c.unit, interval: c.interval, count: c.count, title, body, weekdays, workflow } }
+    return { ...common, kind: 'cycle', cycle: { unit: c.unit, interval: c.interval, count: c.count, title, body, weekdays, skipHolidays, workflow } }
   }
 
   if (b.kind === 'list') {
@@ -120,7 +122,7 @@ export type SaveResult = { templateId: string } | { error: 'invalid_template' } 
 
 // 템플릿 행의 입력 열. 새로 만들 때와 전체 수정할 때 같은 순서로 쓴다.
 const COLUMNS = ['category_id', 'kind', 'name', 'emoji', 'description', 'button_label', 'date_label',
-  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body', 'cycle_weekdays', 'workflow',
+  'cycle_unit', 'cycle_interval', 'cycle_count', 'cycle_title', 'cycle_body', 'cycle_weekdays', 'skip_holidays', 'workflow',
   'list_per_day', 'list_send_mode', 'list_format', 'list_columns', 'published', 'source_note']
 
 function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
@@ -128,7 +130,7 @@ function columnValues(t: TemplateInput, catEmoji: string): unknown[] {
   const ls = t.kind === 'list' ? t.list : null
   return [t.categoryId, t.kind, t.name, t.emoji || catEmoji, t.description, t.buttonLabel,
     t.kind === 'date' ? t.dateLabel : null,
-    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null, cy?.weekdays ?? null, cy?.workflow ?? null,
+    cy?.unit ?? null, cy?.interval ?? null, cy?.count ?? null, cy?.title ?? null, cy?.body ?? null, cy?.weekdays ?? null, cy?.skipHolidays ?? false, cy?.workflow ?? null,
     ls?.perDay ?? null, ls?.sendMode ?? null, ls?.format ?? null, ls?.columns ?? null, t.published, t.sourceNote]
 }
 
