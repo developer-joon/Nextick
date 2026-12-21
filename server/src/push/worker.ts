@@ -40,6 +40,7 @@ type DueRow = {
   routine_status: string
   completed: boolean
   notify_routine: boolean
+  holiday: boolean
 } & Quiet
 
 type Quiet = { time_zone: string | null; dnd_start: number | null; dnd_end: number | null }
@@ -111,6 +112,8 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
               coalesce(d.deferred_until, d.send_at) as base_at,
               r.name as routine_name, r.status as routine_status,
               u.notify_routine, u.time_zone, u.dnd_start, u.dnd_end,
+              r.skip_holidays and r.kind = 'cycle' and exists (select 1 from holidays h
+                where h.day = (d.send_at at time zone coalesce(r.time_zone, u.time_zone, 'Asia/Seoul'))::date) as holiday,
               exists (select 1 from completions k join deliveries x on x.id = k.delivery_id
                        where k.delivery_id = d.id
                           or (d.unit_key is not null and x.routine_id = d.routine_id and x.unit_key = d.unit_key)) as completed
@@ -127,6 +130,11 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     if (d.completed || d.routine_status !== 'active') {
       await c.query(`update deliveries set status = 'cancelled' where id = $1`, [d.id])
       return 'cancelled'
+    }
+    // 공휴일에 쉬는 주기형 루틴: 원래 send_at의 날짜로 판단하므로 방해 금지로 미뤄진 행도 같은 날로 본다.
+    if (d.holiday) {
+      await c.query(`update deliveries set status = 'skipped', last_error = 'holiday' where id = $1`, [d.id])
+      return 'skipped'
     }
     // 루틴 알림을 끈 사용자: 보내지 않고 보낸 것으로 닫아서 앱에서 체크하고 목록형 재계획이 쓴 것으로 본다.
     if (!d.notify_routine) {
