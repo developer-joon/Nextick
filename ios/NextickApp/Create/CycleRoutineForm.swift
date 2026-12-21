@@ -44,6 +44,11 @@ struct CycleRoutineForm: View {
             } footer: {
                 BannedNote(store: store, field: "cycle")
             }
+            Section {
+                Toggle("공휴일엔 쉬기", isOn: $store.cycle.skipHolidays)
+            } footer: {
+                Text("켜면 공휴일과 대체공휴일에는 알림을 보내지 않아요. 쉰 날도 한 회차로 세요.")
+            }
             Section("알림 제목") {
                 TextField("예: 이번 달 납입일이에요", text: $store.cycle.title)
                     .limit($store.cycle.title, CreateLimit.title)

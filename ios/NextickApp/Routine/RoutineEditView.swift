@@ -76,6 +76,7 @@ struct RoutineEditView: View {
     @State private var perDay: Int
     @State private var sendMode: SendMode
     @State private var weekdays: Set<Int>
+    @State private var skipHolidays: Bool
     @State private var dataDrafts: [DataDraft]
     @State private var sources: [DataSourceInfo] = []
     @State private var sourcesFailed = false
@@ -113,6 +114,7 @@ struct RoutineEditView: View {
         _perDay = State(initialValue: detail.list?.perDay ?? 1)
         _sendMode = State(initialValue: detail.list?.sendMode ?? .each)
         _weekdays = State(initialValue: Set(detail.cycle?.weekdays ?? []))
+        _skipHolidays = State(initialValue: detail.cycle?.skipHolidays ?? false)
         _dataDrafts = State(initialValue: (detail.workflows ?? []).map(DataDraft.init))
     }
 
@@ -197,12 +199,17 @@ struct RoutineEditView: View {
     }
 
     private var cycleSection: some View {
-        Section("주기") {
+        Section {
             Stepper(value: $interval, in: 1...365) { Text(intervalText) }
             Stepper(value: $count, in: 1...1200) { Text("\(count)회") }
             if detail.cycle?.unit == "week" { WeekdayChips(selection: $weekdays) }
             TextField("알림 제목", text: $cycleTitle)
             TextField("알림 내용", text: $cycleBody, axis: .vertical)
+            Toggle("공휴일엔 쉬기", isOn: $skipHolidays)
+        } header: {
+            Text("주기")
+        } footer: {
+            Text("켜면 공휴일과 대체공휴일에는 알림을 보내지 않아요. 쉰 날도 한 회차로 세요.")
         }
     }
 
@@ -408,6 +415,7 @@ struct RoutineEditView: View {
                 c.weekdays = weekdays.isEmpty ? .everyInterval : .days(weekdays.sorted())
                 cycleChanged = true
             }
+            if skipHolidays != (detail.cycle?.skipHolidays ?? false) { c.skipHolidays = skipHolidays; cycleChanged = true }
             if cycleChanged { change { e.cycle = c } }
         case .list:
             var l = RoutineEdit.List()

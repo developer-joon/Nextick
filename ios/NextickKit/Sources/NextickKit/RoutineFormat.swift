@@ -46,6 +46,7 @@ public enum RoutineFormat {
         switch reason {
         case "condition_unmet": "조건에 맞지 않아 건너뛰었어요"
         case "data_unavailable": "데이터를 받지 못해 건너뛰었어요"
+        case "holiday": "공휴일이라 쉬었어요"
         default: ""
         }
     }

@@ -50,6 +50,8 @@ struct CycleDraft: Equatable {
     var body = ""
     /// 1 (Mon) ~ 7 (Sun); only sent with `.week`. Empty means the start date's weekday.
     var weekdays: Set<Int> = []
+    /// 공휴일엔 쉬기.
+    var skipHolidays = false
     /// ⑳ 데이터 연결.
     var workflow: Workflow?
 }
@@ -148,7 +150,8 @@ final class CreateStore {
             let c = detail.cycle
             cycle = CycleDraft(unit: c?.unit.flatMap(CycleUnit.init(rawValue:)) ?? .month, interval: c?.interval ?? 1,
                                count: c?.count ?? 12, title: c?.title ?? "", body: c?.body ?? "",
-                               weekdays: Set(c?.weekdays ?? []), workflow: c?.workflow)
+                               weekdays: Set(c?.weekdays ?? []), skipHolidays: c?.skipHolidays ?? false,
+                               workflow: c?.workflow)
         case .list:
             let l = detail.list
             let format = l?.format ?? .custom
@@ -327,7 +330,8 @@ final class CreateStore {
         case .cycle:
             let weekdays = cycle.unit == .week && !cycle.weekdays.isEmpty ? cycle.weekdays.sorted() : nil
             content = .cycle(unit: cycle.unit.rawValue, interval: cycle.interval, count: cycle.count,
-                             title: t(cycle.title), body: cycle.body, weekdays: weekdays, workflow: cycle.workflow)
+                             title: t(cycle.title), body: cycle.body, weekdays: weekdays,
+                             skipHolidays: cycle.skipHolidays, workflow: cycle.workflow)
             label = buttonLabel
         case .list:
             let l = listDraft

@@ -48,7 +48,7 @@ public struct CreateTemplateRequest: Encodable, Sendable {
         case date(dateLabel: String, items: [DateItem])
         /// `weekdays` (1~7 ascending) only with unit `week`; `nil` omits the key.
         case cycle(unit: String, interval: Int, count: Int, title: String, body: String,
-                   weekdays: [Int]? = nil, workflow: Workflow? = nil)
+                   weekdays: [Int]? = nil, skipHolidays: Bool = false, workflow: Workflow? = nil)
         /// `columns` is only sent for `.custom`; presets are filled in by the server.
         case list(format: ListFormat, columns: [String]?, perDay: Int, sendMode: SendMode, items: [[String]])
     }
@@ -74,7 +74,7 @@ public struct CreateTemplateRequest: Encodable, Sendable {
         case kind, dateLabel, items, cycle, list
     }
     private struct CycleBody: Encodable {
-        let unit: String, interval: Int, count: Int, title: String, body: String, weekdays: [Int]?, workflow: Workflow?
+        let unit: String, interval: Int, count: Int, title: String, body: String, weekdays: [Int]?, skipHolidays: Bool, workflow: Workflow?
     }
     private struct ListItem: Encodable { let fields: [String] }
     private struct ListBody: Encodable {
@@ -95,10 +95,10 @@ public struct CreateTemplateRequest: Encodable, Sendable {
             try c.encode("date", forKey: .kind)
             try c.encode(dateLabel, forKey: .dateLabel)
             try c.encode(items, forKey: .items)
-        case let .cycle(unit, interval, count, title, body, weekdays, workflow):
+        case let .cycle(unit, interval, count, title, body, weekdays, skipHolidays, workflow):
             try c.encode("cycle", forKey: .kind)
             try c.encode(CycleBody(unit: unit, interval: interval, count: count, title: title, body: body,
-                                         weekdays: weekdays, workflow: workflow), forKey: .cycle)
+                                         weekdays: weekdays, skipHolidays: skipHolidays, workflow: workflow), forKey: .cycle)
         case let .list(format, columns, perDay, sendMode, items):
             try c.encode("list", forKey: .kind)
             try c.encode(ListBody(format: format, columns: columns, perDay: perDay, sendMode: sendMode,

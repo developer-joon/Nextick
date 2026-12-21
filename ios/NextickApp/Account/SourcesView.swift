@@ -12,6 +12,10 @@ struct SourcesView: View {
                 source(String(localized: "미세먼지"), "한국환경공단 에어코리아 · 실시간 측정 자료(미확인 자료일 수 있어요)")
                 source(String(localized: "지하철 도착"), "서울특별시 · 지하철 실시간 도착정보")
                 source(String(localized: "주가"), "금융위원회 · 주식시세정보")
+                source(String(localized: "버스 도착"), "서울특별시·경기도 · 버스 도착 정보")
+                source(String(localized: "자외선"), "기상청 · 생활기상지수")
+                source(String(localized: "꽃가루"), "기상청 · 보건기상지수")
+                source(String(localized: "유가"), "한국석유공사 오피넷 · 지역별 평균 가격")
             }
             Section("문의하기") {
                 Link(destination: URL(string: "mailto:nextick.support@gmail.com")!) {

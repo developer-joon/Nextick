@@ -41,6 +41,10 @@ enum DataSourceName {
         case "air": String(localized: "미세먼지")
         case "subway": String(localized: "지하철 도착")
         case "stock": String(localized: "주가")
+        case "bus": String(localized: "버스 도착")
+        case "uv": String(localized: "자외선")
+        case "pollen": String(localized: "꽃가루")
+        case "fuel": String(localized: "유가")
         default: id
         }
     }

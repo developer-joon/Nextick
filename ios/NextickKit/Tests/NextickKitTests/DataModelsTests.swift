@@ -197,6 +197,7 @@ final class DataModelsTests: XCTestCase {
         XCTAssertEqual(RoutineFormat.skipReasonText("data_unavailable"), "데이터를 받지 못해 건너뛰었어요")
         XCTAssertEqual(RoutineFormat.skipReasonText(nil), "")
         XCTAssertEqual(RoutineFormat.skipReasonText("other"), "")
+        XCTAssertEqual(RoutineFormat.skipReasonText("holiday"), "공휴일이라 쉬었어요")
     }
 }
 
@@ -228,5 +229,19 @@ final class CreateTemplateWorkflowTests: XCTestCase {
         let p = plain["cycle"] as! [String: Any]
         XCTAssertNil(p["weekdays"])
         XCTAssertNil(p["workflow"])
+    }
+
+    func testCycleSkipHolidays() throws {
+        let old = try JSONDecoder().decode(CycleInfo.self, from: Data(#"{"unit":"day","interval":1,"count":3,"title":"t","body":null}"#.utf8))
+        XCTAssertFalse(old.skipHolidays)
+        let on = try JSONDecoder().decode(CycleInfo.self, from: Data(#"{"unit":"day","interval":1,"count":3,"title":"t","body":null,"skipHolidays":true}"#.utf8))
+        XCTAssertTrue(on.skipHolidays)
+        let created = try encode(.cycle(unit: "day", interval: 1, count: 3, title: "t", body: "", skipHolidays: true))
+        XCTAssertEqual((created["cycle"] as! [String: Any])["skipHolidays"] as? Bool, true)
+        let plain = try encode(.cycle(unit: "day", interval: 1, count: 3, title: "t", body: ""))
+        XCTAssertEqual((plain["cycle"] as! [String: Any])["skipHolidays"] as? Bool, false)
+        let patch = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RoutineEdit.Cycle(skipHolidays: true))) as! [String: Any]
+        XCTAssertEqual(patch.count, 1)
+        XCTAssertEqual(patch["skipHolidays"] as? Bool, true)
     }
 }

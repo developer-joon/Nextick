@@ -30,7 +30,7 @@ kubectl --context k6s-cluster -n nextick exec deploy/nextick-api -- printenv DAT
 ```
 
 ### 3. TestFlight 새 빌드
-이번 확인용 빌드는 1.0 (6)이다(`ios/project.yml`의 `CURRENT_PROJECT_VERSION`). 같은 번호는 다시 올릴 수 없으므로 다음 업로드 때는 숫자만 올리고(`Info.plist`는 직접 고치지 않는다) 프로젝트를 다시 만든다. 아카이브와 업로드 절차, `build/ExportOptions.plist`는 `docs/runbooks/routines-device-check.md`의 "TestFlight 새 빌드"와 같다.
+이번 확인용 빌드는 1.0 (7)이다(`ios/project.yml`의 `CURRENT_PROJECT_VERSION`). 같은 번호는 다시 올릴 수 없으므로 다음 업로드 때는 숫자만 올리고(`Info.plist`는 직접 고치지 않는다) 프로젝트를 다시 만든다. 아카이브와 업로드 절차, `build/ExportOptions.plist`는 `docs/runbooks/routines-device-check.md`의 "TestFlight 새 빌드"와 같다.
 
 ```sh
 cd ios && xcodegen generate && cd ..
@@ -71,7 +71,11 @@ ndb "select source, input_key, fetched_at, failed_at, values from data_cache ord
 | 7 | 5·6으로 시작한 루틴 ④ 수정에서 역을 바꾸고, 조건 `기준값`을 바꾸고, `조건에 맞을 때만 알리기`를 끄기 | 저장 뒤 다음 알림부터 바뀐 역과 기준값이 쓰임. 조건을 끄면 건너뛰지 않음 |
 | 8 | 주기형, 주 단위, `요일`에서 `월 화 수 목 금` 선택 | 평일에만 알림. ㉖의 회차 날짜가 모두 평일이고, ④의 `요일`에 월~금이 선택돼 있음 |
 | 9 | ㉑ 열기: 값이 든 알림을 눌러 열기, ③·㉖에서 보낸 단위·건너뛴 단위 눌러 열기 | 알림을 누르면 루틴 상세 위에 ㉑이 바로 열림(뒤로 가면 루틴 상세). 상세에서 눌러도 같은 ㉑ |
-| 10 | 내 정보 → 자료 출처(㊵) | 첫 섹션에 출처 5줄(환율, 날씨, 미세먼지, 지하철 도착, 주가)이 모두 보임 |
+| 10 | 내 정보 → 자료 출처(㊵) | 첫 섹션에 출처 9줄(환율, 날씨, 미세먼지, 지하철 도착, 주가, 버스 도착, 자외선, 꽃가루, 유가)이 모두 보임 |
+| 11 | 출근길 버스: 서울 정류장 하나, 경기 정류장 하나로 각각 버스 도착 루틴을 만든다 | 노선 목록이 고른 정류장을 지나는 노선만 나옴. 알림에 그 노선의 도착 분이 들어감 |
+| 12 | 주기형 만들기에서 `공휴일엔 쉬기`를 켜고 저장. 공휴일이 낀 날짜로 확인한 뒤 ④에서 끄기 | 켠 채로는 공휴일·대체공휴일에 알림이 없고 ㉑에 `공휴일이라 쉬었어요`. 토글 상태가 저장되고, ④에서 끄면 다음부터 보냄 |
+| 13 | 자외선 선크림: 자외선 연결, 조건 `{{자외선 지수}}`가 높을 때만 | 겨울에는 조건 미달로 건너뜀이 정상(`condition_unmet`). 여름에 값이 들어가는지는 따로 본다 |
+| 14 | 꽃가루: 꽃가루 연결 | 제공 기간 밖이라 데이터 없음 건너뜀(`data_unavailable`)이 정상 |
 
 ### 항목별 메모
 - **1**: `deliveries.status='sent'`, `data_values.values`에 환율 값과 `fetchedAt`. 환율은 평일 오전 11시 전과 주말에 새 값이 없어, 그때는 전날 값이 쓰인다(최대 4일). 값이 아예 없으면 `값을 못 받으면 보낼 문구`로 나간다.
@@ -83,10 +87,14 @@ ndb "select source, input_key, fetched_at, failed_at, values from data_cache ord
 - **7**: `PATCH` 뒤 `routines.workflow`(또는 `routine_items.workflow`)의 입력값, `condition.threshold`, `condition.enabled`가 바뀐다. 입력값·기준값·켜기/끄기 말고는 ④에서 바꿀 수 없다.
 - **8**: `routines.cycle_weekdays = {1,2,3,4,5}`. 시작일이 평일이면 시작일이 1회차다. 주말에 만들면 다음 월요일이 1회차다.
 - **9**: 푸시 payload의 `hasData: true`일 때만 ㉑로 열린다(데이터 없는 루틴 알림은 기존처럼 루틴 상세). ㉑에 `보낸 시각`, `기준 시각`, `출처`(소스의 출처 표시)가 보이고, 값이 오래됐으면 `최근 값이에요 (M월 d일 HH:mm 기준)`. 완료 전이면 하단 `✓ {버튼 문구}`로 완료되고(오프라인이면 연결된 뒤 저장), 건너뛴 알림과 이미 완료한 알림에는 버튼이 없다. 히스토리 상세(㉝)에서 연 ㉑에도 버튼이 없다.
-- **10**: 서버에서 켜지 않은 주가도 출처는 보인다. 문의하기 섹션은 그대로다.
+- **10**: 서버에서 켜지 않은 주가·유가도 출처는 보인다. 문의하기 섹션은 그대로다.
+- **11**: 정류장 선택지와 노선 목록은 서버에 저장된 정류장 행(`data_options`)에서 나온다. 서울은 ARS 번호, 경기는 정류소 번호로 찾는다.
+- **12**: `routines.skip_holidays`가 켜졌다가 ④에서 끄면 꺼진다(토글을 바꾼 경우에만 PATCH에 들어감). 쉰 날도 한 회차로 센다.
+- **13**: 데이터 소스 `uv`는 3시간마다 받아 둔다. 값이 없는 겨울 밤에는 `data_unavailable`일 수도 있다.
+- **14**: `pollen`은 제공 기간 밖이면 값 없음이다. 오류 로그가 아니라 백오프 로그만 남는다.
 
 ## 결과 기록
-실행일: ______ / 기기: iPhone / 빌드: TestFlight 1.0 (6) / iOS: ______
+실행일: ______ / 기기: iPhone / 빌드: TestFlight 1.0 (7) / iOS: ______
 
 | # | 결과 (OK / 실패) | 메모 |
 |---|---|---|
@@ -100,5 +108,9 @@ ndb "select source, input_key, fetched_at, failed_at, values from data_cache ord
 | 8 | | |
 | 9 | | |
 | 10 | | |
+| 11 | | |
+| 12 | | |
+| 13 | | |
+| 14 | | |
 
 ### 발견 사항
