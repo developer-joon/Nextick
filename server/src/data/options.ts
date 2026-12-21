@@ -61,6 +61,32 @@ async function save(pool: pg.Pool, source: string, input: string, list: Row[], r
 
 // content/data의 날씨 지역(extra {nx, ny}), 지하철 역(extra {lines}), 버스 정류장, 자외선·꽃가루 지역을 넣는다.
 // 다시 넣어도 기존 extra의 다른 키(예: 정류장 노선 목록 routes)는 남는다.
+// refresh fromParent 입력: 부모 행의 목록이 24시간 안에 받은 것이 아니면 제공처에서 다시 받아 저장한다.
+// 결과가 비었거나 실패하면 기존 목록을 그대로 둔다. 예외를 던지지 않는다.
+const CHILD_TTL_MS = 24 * 3600_000
+export async function refreshChildren(pool: pg.Pool, env: DataEnv, source: Source, spec: InputSpec, parent: string, now: Date): Promise<void> {
+  if (!spec.parent || typeof spec.options !== 'object' || !spec.options.refresh || !source.listChildren) return
+  const field = spec.options.fromParent
+  try {
+    const { rows } = await pool.query<{ extra: Record<string, unknown> }>(
+      'select extra from data_options where source = $1 and input = $2 and code = $3',
+      [source.id, spec.parent, parent],
+    )
+    if (!rows[0]) return
+    const at = Date.parse(String(rows[0].extra[`${field}At`]))
+    if (Array.isArray(rows[0].extra[field]) && Number.isFinite(at) && now.getTime() - at < CHILD_TTL_MS) return
+    const children = await source.listChildren(env, spec.name, parent)
+    if (children.length === 0) return
+    await pool.query(
+      `update data_options set extra = extra || $4::jsonb where source = $1 and input = $2 and code = $3`,
+      [source.id, spec.parent, parent, JSON.stringify({ [field]: children, [`${field}At`]: now.toISOString() })],
+    )
+  } catch (err) {
+    // DataFetchError 메시지에는 URL·키가 없다. 그 밖의 오류는 메시지를 남기지 않는다.
+    console.error(`options: ${source.id} ${spec.name} refresh failed`, err instanceof DataFetchError ? err.message : 'unknown')
+  }
+}
+
 export async function seedOptions(pool: pg.Pool, dir = 'content/data'): Promise<{ regions: number; stations: number; busStops: number }> {
   const read = async (f: string) => JSON.parse(await readFile(join(dir, f), 'utf8'))
   const regions: { code: string; name: string; nx: number; ny: number }[] = await read('weather-regions.json')

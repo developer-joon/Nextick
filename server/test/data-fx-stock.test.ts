@@ -14,7 +14,7 @@ const NOW = new Date('2026-12-18T03:00:00Z')
 
 function env(url: string, timeoutMs = 3000): DataEnv {
   return {
-    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url },
+    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url },
     keys: { koreaexim: FX_KEY, dataGoKr: STOCK_KEY },
     enabled: ['fx', 'stock'],
     timeoutMs,
@@ -182,6 +182,7 @@ describe('config', () => {
       koreaexim: 'https://oapi.koreaexim.go.kr',
       dataGoKr: 'https://apis.data.go.kr',
       seoulSubway: 'http://swopenapi.seoul.go.kr',
+      seoulBus: 'http://ws.bus.go.kr',
     })
   })
 

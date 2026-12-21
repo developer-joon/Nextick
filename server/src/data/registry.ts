@@ -1,18 +1,19 @@
 import type { Config } from '../config.js'
 import { air } from './sources/air.js'
+import { bus } from './sources/bus.js'
 import { fx } from './sources/fx.js'
 import { stock } from './sources/stock.js'
 import { subway } from './sources/subway.js'
 import { weather } from './sources/weather.js'
 import type { DataEnv, Source, SourceId } from './types.js'
 
-const IDS: SourceId[] = ['fx', 'weather', 'air', 'subway', 'stock']
+const IDS: SourceId[] = ['fx', 'weather', 'air', 'subway', 'bus', 'stock']
 
-export const SOURCES: Record<SourceId, Source> = { fx, weather, air, subway, stock }
+export const SOURCES: Record<SourceId, Source> = { fx, weather, air, subway, bus, stock }
 
 // 소스마다 필요한 키. 키가 없으면 꺼진 것으로 본다.
 const KEY: Record<SourceId, keyof DataEnv['keys']> = {
-  fx: 'koreaexim', weather: 'dataGoKr', air: 'dataGoKr', subway: 'seoulSubway', stock: 'dataGoKr',
+  fx: 'koreaexim', weather: 'dataGoKr', air: 'dataGoKr', subway: 'seoulSubway', bus: 'dataGoKr', stock: 'dataGoKr',
 }
 
 export function enabledSources(env: DataEnv): Source[] {

@@ -41,7 +41,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     data: {
       sources: ['fx', 'weather', 'air', 'subway'],
       keys: { dataGoKr: 'test-datagokr-key', koreaexim: 'test-koreaexim-key', seoulSubway: 'test-subway-key' },
-      bases: { koreaexim: 'http://127.0.0.1:9', dataGoKr: 'http://127.0.0.1:9', seoulSubway: 'http://127.0.0.1:9' },
+      bases: { koreaexim: 'http://127.0.0.1:9', dataGoKr: 'http://127.0.0.1:9', seoulSubway: 'http://127.0.0.1:9', seoulBus: 'http://127.0.0.1:9' },
     },
     ...overrides,
   }

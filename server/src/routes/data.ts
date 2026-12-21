@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
-import { fromParentOptions, type Option } from '../data/options.js'
+import { fromParentOptions, refreshChildren, type Option } from '../data/options.js'
 import { enabledSources } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
 
@@ -42,6 +42,7 @@ export function registerDataRoutes(app: FastifyInstance, pool: pg.Pool, env: Dat
     }
     // fromParent: 부모 코드 행의 extra[필드] 배열({id, name})이 선택지다.
     if (!spec.parent || parent === null) return { options: [] }
+    await refreshChildren(pool, env, source, spec, parent, new Date())
     const options = await fromParentOptions(pool, source, spec, parent)
     return { options: options.filter(matches(q)).slice(0, LIMIT) }
   })

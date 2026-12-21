@@ -24,7 +24,7 @@ beforeEach(async () => {
 })
 
 function env(url: string, enabled: SourceId[] = ['air']): DataEnv {
-  return { bases: { koreaexim: url, dataGoKr: url, seoulSubway: url }, keys: { dataGoKr: DATA_KEY }, enabled, timeoutMs: 3000 }
+  return { bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url }, keys: { dataGoKr: DATA_KEY }, enabled, timeoutMs: 3000 }
 }
 
 async function withServer<T>(handler: (r: FakeHttpRequest) => FakeHttpResponse, fn: (url: string, requests: FakeHttpRequest[]) => Promise<T>) {
