@@ -184,7 +184,9 @@ describe('워커의 선택지 동기화', () => {
     const wait = async (until: () => boolean | Promise<boolean>) => {
       for (let i = 0; i < 100 && !(await until()); i++) await new Promise((r) => setTimeout(r, 20))
     }
-    await withServer(() => reply, async (url, requests) => {
+    await withServer(() => reply, async (url, all) => {
+      // 공휴일 동기화 요청은 세지 않는다.
+      const requests = { get length() { return all.filter((r) => !r.url.pathname.includes('SpcdeInfoService')).length } }
       const w = startWorker({ pool, apns, data: env(url) }, 10, () => now)
       try {
         await wait(() => requests.length >= 1)

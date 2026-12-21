@@ -4,6 +4,7 @@ import { withTx } from '../db.js'
 import { readCache } from '../data/cache.js'
 import { evaluate } from '../data/evaluate.js'
 import { syncOptions } from '../data/options.js'
+import { syncHolidays } from '../data/holidays.js'
 import { prefetchData, resolveDue, workflowForDelivery, workflowInputs } from '../data/prefetch.js'
 import { SOURCES } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
@@ -291,6 +292,10 @@ export function startWorker(
             const parts = Object.entries(r).map(([k, v]) => `${k}=${v}`)
             if (parts.length > 0) console.log(`worker: options ${parts.join(' ')}`)
             if (Object.values(r).includes('failed')) syncRetryAt = now.getTime() + SYNC_RETRY_MS
+            const h = await syncHolidays(deps.pool, deps.data, now)
+            const hParts = Object.entries(h).map(([k, v]) => `${k}=${v}`)
+            if (hParts.length > 0) console.log(`worker: holidays ${hParts.join(' ')}`)
+            if (Object.values(h).includes('failed')) syncRetryAt = now.getTime() + SYNC_RETRY_MS
           } catch (err) {
             console.error('worker: syncOptions failed', err instanceof Error ? err.message : 'unknown')
             syncRetryAt = now.getTime() + SYNC_RETRY_MS
