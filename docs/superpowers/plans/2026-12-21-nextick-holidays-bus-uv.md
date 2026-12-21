@@ -26,8 +26,8 @@
   - 외부 API는 테스트에서 부르지 않는다. `test/helpers.ts`의 `startFakeHttp`와 `test/fixtures/data/*.json`을 쓴다.
 - **응답 자료:** 실제 응답을 `test/fixtures/data/`에 저장해 두었다.
   - 실제 응답: `holiday-2026.json`, `uv.json`(2026-12-21 06시 발표), `bus-gg.json`(정류소 200000078).
-  - 문서 형식대로 만든 것: `bus-seoul.json`, `pollen-oak.json`, `pollen-offseason.json`, `fuel-*.json`.
-  - 서울 정류소 조회는 아직 활용신청 전이고, 꽃가루는 제공 기간이 아니다.
+  - 실제 응답: `bus-seoul.json`(서울 정류소 조회, ARS 01001, 필드 일부만 남김).
+  - 문서 형식대로 만든 것: `pollen-oak.json`, `pollen-offseason.json`, `fuel-*.json`(유가는 실제 응답에서 줄임). 꽃가루는 제공 기간이 아니다.
 - **마이그레이션:** 새 파일 `server/migrations/008_holidays.sql` 하나. 001~007은 고치지 않는다.
 - **비밀값:** 키는 환경변수로만 받는다. 로그, 오류 메시지, `last_error`에 키나 키가 든 URL을 남기지 않는다(`DataFetchError` 메시지 규칙 유지).
   - `DATA_GO_KR_KEY`는 버스(서울 `ws.bus.go.kr` 포함), 자외선, 꽃가루, 특일 정보에 같이 쓴다.
@@ -221,11 +221,11 @@
 - 서울(`S…`): `/api/rest/stationinfo/getStationByUid?serviceKey=&arsId=&resultType=json`
   - 성공은 `msgHeader.headerCd === '0'`이다. `'4'`(결과 없음)는 null이다. 그 밖은 `DataFetchError('headerCd X')`다.
   - 노선은 `{ id: busRouteId, name: adirection ? `${rtNm} (${adirection} 방향)` : rtNm }`이다.
-  - 도착 시간은 `arrmsg1`/`arrmsg2`를 읽는다.
-    - `곧 도착`은 0초다.
-    - `/(\d+)분\s*(?:(\d+)초)?\s*후/`에 맞으면 그 초다.
-    - 그 밖(운행종료, 출발대기 등)은 값이 없다.
-  - 남은 초에서 `now − mkTm`(`yyyy-MM-dd HH:mm:ss.S`, 서울)을 뺀다(0 아래는 0). `Math.floor(초/60)`분이다.
+  - 도착 시간은 `arrmsg1`/`arrmsg2`를 읽는다(서울 앱이 보여 주는 분과 같게 하려고 `traTime`은 쓰지 않는다). 이 응답에는 생성 시각(`mkTm`)이 없다.
+    - `곧 도착`은 0분이다.
+    - `/(\d+)분/`이 있고 `후`로 끝나는 문구면 그 분이다(`4분후[1번째 전]` → 4, `3분20초후` → 3).
+    - `/^\d+초\s*후/`면 0분이다.
+    - 그 밖(운행종료, 출발대기, 회차대기 등)은 값이 없다.
 - 경기(`G…`): `${dataGoKr}/6410000/busarrivalservice/v2/getBusArrivalListv2?serviceKey=&stationId=&format=json`
   - 성공은 `response.msgHeader.resultCode === 0`이다. 4(결과 없음)는 null이다.
   - 노선은 `{ id: String(routeId), name: `${routeName} (${routeDestName} 방향)` }`이다.
@@ -233,24 +233,25 @@
 - 도착 결과: 고른 노선의 값이 하나도 없으면 null이다. 두 번째가 없으면 `next`만 넣는다. 코드가 `S`·`G`로 시작하지 않으면 null이다.
 
 - [ ] **Step 1: 테스트 작성** (`data-bus.test.ts`, NOW = `2026-12-18T03:00:00Z`)
-  - `seoul arrival`: `bus-seoul.json`. 노선 `100100073`이면 `{ next: 6, second: 16 }`이다(392−30초, 996−30초). 요청 경로가 `/api/rest/stationinfo/getStationByUid`이고 `arsId=02661`이다.
-  - `seoul arriving soon`: 노선 `100100118`이면 `{ next: 0, second: 8 }`이다.
-  - `seoul ended route`: 노선 `123000010`이면 null이다.
+  - `seoul arrival`: `bus-seoul.json`(실제 응답, 정류장 01001). 노선 `100100073`이면 `{ next: 4, second: 12 }`다. 요청 경로가 `/api/rest/stationinfo/getStationByUid`이고 `arsId=01001`이다.
+  - `seoul second missing`: 노선 `204000046`(arrmsg2 `출발대기`)이면 `{ next: 19 }`다.
+  - `seoul ended route`: 노선 `228000449`(운행종료)이면 null이다.
+  - `seoul message forms`: 문구 해석 함수가 `곧 도착`→0, `3분20초후[2번째 전]`→3, `40초후`→0, `회차대기`→null이다.
   - `gyeonggi arrival`: `bus-gg.json`, 정류장 `G200000078`이다.
     - 노선 `200000337`이면 `{ next: 12, second: 33 }`이다.
     - 노선 `200000120`이면 `{ next: 8 }`이다.
     - 노선 `200000074`이면 null이다.
     - 요청 경로는 `/6410000/busarrivalservice/v2/getBusArrivalListv2`이다.
   - `routes listed per region`:
-    - `listChildren(env, 'route', 'S02661')` 첫 항목이 `{ id: '100100073', name: '470 (상암차고지 방향)' }`이다.
+    - `listChildren(env, 'route', 'S01001')`은 13개이고 첫 항목이 `{ id: '100100073', name: '470 (상암차고지 방향)' }`이다.
     - `G200000078`이면 15개이고 `{ id: '200000337', name: '9100 (국가기록원성남분원.코이카 방향)' }`가 들어 있다.
   - `key never in error`: 가짜 서버가 500을 주면 `DataFetchError`가 난다. 메시지에 키 문자열이 없다.
   - `options route refresh` (라우트 테스트):
-    - `GET /v1/data/options?source=bus&input=route&parent=S02661` → 4개를 돌려주고 `data_options` extra에 `routes`와 `routesAt`이 저장된다.
+    - `GET /v1/data/options?source=bus&input=route&parent=S01001` → 13개를 돌려주고 `data_options` extra에 `routes`와 `routesAt`이 저장된다.
     - 23시간 뒤 같은 요청은 가짜 서버를 다시 부르지 않는다.
     - 25시간 뒤 요청은 다시 부른다.
     - 가짜 서버가 실패하면 저장된 목록을 그대로 돌려준다.
-  - `start validates picked route`: 위 요청 뒤 버스 워크플로우 템플릿을 `dataInputs { cycle: { stop: 'S02661', route: '100100073' } }`로 시작하면 201이다. 없는 노선이면 기존 입력 오류 응답이다.
+  - `start validates picked route`: 위 요청 뒤 버스 워크플로우 템플릿을 `dataInputs { cycle: { stop: 'S01001', route: '100100073' } }`로 시작하면 201이다. 없는 노선이면 기존 입력 오류 응답이다.
 - [ ] **Step 2: 실패 확인.** 실행: `npx vitest run test/data-bus.test.ts`. 기대: FAIL.
 - [ ] **Step 3: 구현.** 위 Interfaces대로 한다.
   - `registry.ts`의 `KEY`에서 bus는 `dataGoKr`이다.
@@ -401,7 +402,7 @@
 - [ ] **Step 1: 테스트 고치기**
   - `seed.test.ts`의 개수는 12 템플릿이다(공식 루틴 9 + 3). 항목 수는 그대로다.
   - 데이터 루틴 시작 테스트에 3개를 더한다.
-    - `bus`: `S02661` 행을 extra `routes`와 함께 넣고 `{ stop: 'S02661', route: '100100073' }`
+    - `bus`: `S01001` 행을 extra `routes`와 함께 넣고 `{ stop: 'S01001', route: '100100073' }`
     - `uv`: `{ region: '1111000000' }`(uv/region 행을 넣는다)
     - `pollen`: `{ region: '1111000000', kind: 'oak' }`
   - 셋 다 201이어야 한다.
