@@ -1,0 +1,40 @@
+{
+  "slug": "air-walk",
+  "categoryId": "health",
+  "name": "공기 좋은 날 산책",
+  "emoji": "🏃",
+  "description": "초미세먼지가 보통 이하로 공기가 괜찮은 날 산책을 권해 드려요",
+  "buttonLabel": "걸었어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "🏃 공기 괜찮아요, 잠깐 걸어볼까요?",
+  "cycleBody": "지금 초미세먼지가 {{초미세먼지 등급}}이에요.",
+  "workflow": {
+    "source": "air",
+    "inputs": {
+      "station": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "pm25_grade",
+        "label": "초미세먼지 등급"
+      }
+    ],
+    "condition": {
+      "key": "pm25_grade",
+      "op": "lte",
+      "threshold": 2,
+      "enabled": true
+    },
+    "fallback": {
+      "title": "🏃 잠깐 걸어볼까요?",
+      "body": "미세먼지 정보를 받지 못했어요. 바깥 공기를 확인하고 나가세요."
+    },
+    "detail": "에어코리아 실시간 측정값이에요. 확정 전 자료라 바뀔 수 있어요."
+  }
+}

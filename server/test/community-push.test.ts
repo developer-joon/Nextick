@@ -8,7 +8,7 @@ import { announceTemplate, enqueuePush } from '../src/push/messages.js'
 import { runOnce, startWorker } from '../src/push/worker.js'
 import { createTestUser, resetDb, startFakeApns, testConfig, testPool, noDataEnv } from './helpers.js'
 
-const NOW = new Date('2026-12-21T03:00:00Z') // 12:00 KST
+const NOW = new Date(Date.now() + 60_000) // 방금 넣은 메시지가 보낼 때가 되도록 실제 시각보다 조금 뒤
 const HOUR = 3600_000
 
 type Fake = Awaited<ReturnType<typeof startFakeApns>>

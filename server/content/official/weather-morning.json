@@ -1,0 +1,47 @@
+{
+  "slug": "weather-morning",
+  "categoryId": "living",
+  "name": "아침 날씨 브리핑",
+  "emoji": "🌤",
+  "description": "매일 아침 지금 기온과 오늘 날씨를 알려드려요",
+  "buttonLabel": "확인했어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "🌤 지금 {{기온}}°C, {{하늘}}",
+  "cycleBody": "오늘 최고 {{최고 기온}}°C, 비 올 확률 {{강수확률}}%예요.",
+  "workflow": {
+    "source": "weather",
+    "inputs": {
+      "region": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "temp",
+        "label": "기온"
+      },
+      {
+        "key": "sky",
+        "label": "하늘"
+      },
+      {
+        "key": "today_max",
+        "label": "최고 기온"
+      },
+      {
+        "key": "today_pop",
+        "label": "강수확률"
+      }
+    ],
+    "condition": null,
+    "fallback": {
+      "title": "🌤 오늘 날씨를 확인해 보세요",
+      "body": "날씨 정보를 받지 못했어요."
+    },
+    "detail": ""
+  }
+}

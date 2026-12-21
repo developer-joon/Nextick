@@ -1,0 +1,46 @@
+{
+  "slug": "fx-daily",
+  "categoryId": "invest",
+  "name": "오늘의 환율",
+  "emoji": "💵",
+  "description": "평일마다 고른 통화의 환율을 알려드려요. 환율은 오전 11시쯤 고시돼요",
+  "buttonLabel": "확인했어요",
+  "kind": "cycle",
+  "cycleUnit": "week",
+  "cycleInterval": 1,
+  "cycleCount": 260,
+  "cycleWeekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "cycleTitle": "💵 오늘 환율 {{환율}}원",
+  "cycleBody": "전날보다 {{전날 대비}}원 움직였어요.",
+  "workflow": {
+    "source": "fx",
+    "inputs": {
+      "currency": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "rate",
+        "label": "환율"
+      },
+      {
+        "key": "change",
+        "label": "전날 대비"
+      }
+    ],
+    "condition": null,
+    "fallback": {
+      "title": "💵 오늘 환율을 확인해 보세요",
+      "body": "환율 정보를 받지 못했어요."
+    },
+    "detail": "한국수출입은행 매매기준율이에요."
+  }
+}

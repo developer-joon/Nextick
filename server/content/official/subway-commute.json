@@ -1,0 +1,54 @@
+{
+  "slug": "subway-commute",
+  "categoryId": "career",
+  "name": "출근길 지하철 도착",
+  "emoji": "🚇",
+  "description": "평일 출근 시각에 내 역의 다음 열차가 몇 분 뒤 오는지 알려드려요",
+  "buttonLabel": "탔어요",
+  "kind": "cycle",
+  "cycleUnit": "week",
+  "cycleInterval": 1,
+  "cycleCount": 260,
+  "cycleWeekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "cycleTitle": "🚇 다음 열차 {{다음 열차}}분 뒤",
+  "cycleBody": "그다음 열차는 {{그다음 열차}}분 뒤에 와요.",
+  "workflow": {
+    "source": "subway",
+    "inputs": {
+      "station": {
+        "mode": "pick",
+        "value": null
+      },
+      "line": {
+        "mode": "pick",
+        "value": null
+      },
+      "direction": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "next",
+        "label": "다음 열차"
+      },
+      {
+        "key": "second",
+        "label": "그다음 열차"
+      }
+    ],
+    "condition": null,
+    "fallback": {
+      "title": "🚇 열차 도착 정보를 확인하세요",
+      "body": "지금은 도착 정보를 받지 못했어요."
+    },
+    "detail": "서울 열린데이터광장 실시간 도착 정보예요."
+  }
+}

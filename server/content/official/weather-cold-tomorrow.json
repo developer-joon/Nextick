@@ -1,0 +1,40 @@
+{
+  "slug": "weather-cold-tomorrow",
+  "categoryId": "living",
+  "name": "내일 한파 대비",
+  "emoji": "🧥",
+  "description": "내일 아침 기온이 영하로 떨어지는 날 전날 밤에 알려드려요",
+  "buttonLabel": "확인했어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "🧥 내일 아침 추워요",
+  "cycleBody": "내일 최저 기온이 {{최저 기온}}°C예요. 따뜻하게 입으세요.",
+  "workflow": {
+    "source": "weather",
+    "inputs": {
+      "region": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "tomorrow_min",
+        "label": "최저 기온"
+      }
+    ],
+    "condition": {
+      "key": "tomorrow_min",
+      "op": "lte",
+      "threshold": 0,
+      "enabled": true
+    },
+    "fallback": {
+      "title": "🧥 내일 아침 기온을 확인하세요",
+      "body": "날씨 정보를 받지 못했어요."
+    },
+    "detail": ""
+  }
+}

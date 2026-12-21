@@ -1,0 +1,40 @@
+{
+  "slug": "air-mask",
+  "categoryId": "health",
+  "name": "미세먼지 나쁜 날 마스크",
+  "emoji": "😷",
+  "description": "미세먼지가 나쁨 이상인 날 아침에만 알려드려요. 측정소는 시작할 때 골라요",
+  "buttonLabel": "챙겼어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "😷 오늘은 마스크 챙기세요",
+  "cycleBody": "지금 미세먼지가 {{미세먼지 등급}}이에요.",
+  "workflow": {
+    "source": "air",
+    "inputs": {
+      "station": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "pm10_grade",
+        "label": "미세먼지 등급"
+      }
+    ],
+    "condition": {
+      "key": "pm10_grade",
+      "op": "gte",
+      "threshold": 3,
+      "enabled": true
+    },
+    "fallback": {
+      "title": "😷 나가기 전에 미세먼지를 확인하세요",
+      "body": "미세먼지 정보를 받지 못했어요."
+    },
+    "detail": "에어코리아 실시간 측정값이에요. 확정 전 자료라 바뀔 수 있어요."
+  }
+}
