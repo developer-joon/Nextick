@@ -1,0 +1,6 @@
+{"comMsgHeader":{"errMsg":null,"responseMsgID":null,"returnCode":null,"successYN":null,"responseTime":null,"requestMsgID":null},"msgHeader":{"headerMsg":"정상적으로 처리되었습니다.","headerCd":"0","itemCount":0},"msgBody":{"itemList":[
+{"stId":"101000226","stNm":"광화문","arsId":"02661","busRouteId":"100100073","rtNm":"470","adirection":"상암차고지","staOrd":"62","arrmsg1":"6분32초후[1번째 전]","arrmsg2":"16분36초후[5번째 전]","traTime1":"392","traTime2":"996","mkTm":"2026-12-18 11:59:30.0"},
+{"stId":"101000226","stNm":"광화문","arsId":"02661","busRouteId":"100100118","rtNm":"753","adirection":"구산동","staOrd":"30","arrmsg1":"곧 도착","arrmsg2":"9분0초후[4번째 전]","traTime1":"40","traTime2":"540","mkTm":"2026-12-18 11:59:30.0"},
+{"stId":"101000226","stNm":"광화문","arsId":"02661","busRouteId":"123000010","rtNm":"741","adirection":"헌인릉","staOrd":"73","arrmsg1":"운행종료","arrmsg2":"운행종료","traTime1":"0","traTime2":"0","mkTm":"2026-12-18 11:59:30.0"},
+{"stId":"101000226","stNm":"광화문","arsId":"02661","busRouteId":"100900010","rtNm":"종로09","adirection":"혜화역","staOrd":"5","arrmsg1":"출발대기","arrmsg2":"출발대기","traTime1":"0","traTime2":"0","mkTm":"2026-12-18 11:59:30.0"}
+]}}
