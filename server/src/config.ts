@@ -23,8 +23,8 @@ export type Config = {
   // 공식 데이터. 키는 로그·오류 메시지에 남기지 않는다.
   data: {
     sources: string[]
-    keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string }
-    bases: { koreaexim: string; dataGoKr: string; seoulSubway: string; seoulBus: string }
+    keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string; opinet?: string }
+    bases: { koreaexim: string; dataGoKr: string; seoulSubway: string; seoulBus: string; opinet: string }
   }
 }
 
@@ -78,12 +78,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         dataGoKr: optional(env.DATA_GO_KR_KEY),
         koreaexim: optional(env.KOREAEXIM_KEY),
         seoulSubway: optional(env.SEOUL_SUBWAY_KEY),
+        opinet: optional(env.OPINET_KEY),
       },
       bases: {
         koreaexim: env.KOREAEXIM_BASE_URL || 'https://oapi.koreaexim.go.kr',
         dataGoKr: env.DATA_GO_KR_BASE_URL || 'https://apis.data.go.kr',
         seoulSubway: env.SEOUL_SUBWAY_BASE_URL || 'http://swopenapi.seoul.go.kr',
         seoulBus: env.SEOUL_BUS_BASE_URL || 'http://ws.bus.go.kr',
+        opinet: env.OPINET_BASE_URL || 'https://www.opinet.co.kr',
       },
     },
   }

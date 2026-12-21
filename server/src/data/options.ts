@@ -5,6 +5,7 @@ import { withTx } from '../db.js'
 import { DataFetchError } from './http.js'
 import { enabledSources } from './registry.js'
 import { airStations } from './sources/air.js'
+import { fuelRegions } from './sources/fuel.js'
 import { stockList } from './sources/stock.js'
 import type { DataEnv, InputSpec, Source, SourceId } from './types.js'
 
@@ -103,6 +104,7 @@ export async function seedOptions(pool: pg.Pool, dir = 'content/data'): Promise<
 const SYNC: Partial<Record<SourceId, { input: string; list: (env: DataEnv, now: Date) => Promise<{ code: string; name: string }[]> }>> = {
   air: { input: 'station', list: (env) => airStations(env) },
   stock: { input: 'stock', list: stockList },
+  fuel: { input: 'region', list: fuelRegions },
 }
 
 // 켜진 소스의 선택지를 제공처 목록으로 바꾼다. 실패하거나 빈 목록이면 기존 목록을 그대로 둔다. 예외를 던지지 않는다.

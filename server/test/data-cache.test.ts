@@ -28,7 +28,7 @@ describe('refresh', () => {
   beforeAll(async () => {
     pool = testPool()
     fake = await startFakeHttp(() => response)
-    env = { bases: { koreaexim: fake.url, dataGoKr: fake.url, seoulSubway: fake.url, seoulBus: fake.url }, keys: { koreaexim: 'k' }, enabled: ['fx'], timeoutMs: 1000 }
+    env = { bases: { koreaexim: fake.url, dataGoKr: fake.url, seoulSubway: fake.url, seoulBus: fake.url, opinet: fake.url }, keys: { koreaexim: 'k' }, enabled: ['fx'], timeoutMs: 1000 }
   })
   afterAll(async () => {
     await fake.close()

@@ -51,7 +51,7 @@ afterEach(async () => {
 })
 
 const env = (): DataEnv => ({
-  bases: { koreaexim: data.url, dataGoKr: data.url, seoulSubway: data.url, seoulBus: data.url },
+  bases: { koreaexim: data.url, dataGoKr: data.url, seoulSubway: data.url, seoulBus: data.url, opinet: data.url },
   keys: { koreaexim: 'k1', dataGoKr: 'k2', seoulSubway: 'k3' },
   enabled: ['fx', 'weather', 'air', 'subway'],
   timeoutMs: 1000,

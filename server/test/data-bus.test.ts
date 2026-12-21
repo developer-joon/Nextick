@@ -18,7 +18,7 @@ const fixture = (name: string): any => JSON.parse(readFileSync(new URL(`./fixtur
 
 function env(url: string): DataEnv {
   return {
-    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url },
+    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url, opinet: url },
     keys: { dataGoKr: DATA_KEY },
     enabled: ['bus'],
     timeoutMs: 3000,
@@ -179,7 +179,7 @@ describe('options route', () => {
   async function setup(handler: (r: FakeHttpRequest) => FakeHttpResponse, fn: (a: ReturnType<typeof buildApp>, auth: Record<string, string>, requests: FakeHttpRequest[]) => Promise<void>) {
     await withServer(handler, async (url, requests) => {
       const base = testConfig()
-      const config = testConfig({ data: { ...base.data, sources: ['bus'], bases: { ...base.data.bases, dataGoKr: url, seoulBus: url } } })
+      const config = testConfig({ data: { ...base.data, sources: ['bus'], bases: { ...base.data.bases, dataGoKr: url, seoulBus: url, opinet: url } } })
       const a = buildApp({ config, pool })
       const { auth } = await createTestUser(pool)
       await fn(a, auth, requests)
@@ -233,7 +233,7 @@ describe('start', () => {
     await pool.query(`insert into data_options (source, input, code, name) values ('bus', 'stop', 'S01001', '종로2가사거리')`)
     await withServer(byRegion, async (url) => {
       const base = testConfig()
-      const config = testConfig({ data: { ...base.data, sources: ['bus'], bases: { ...base.data.bases, dataGoKr: url, seoulBus: url } } })
+      const config = testConfig({ data: { ...base.data, sources: ['bus'], bases: { ...base.data.bases, dataGoKr: url, seoulBus: url, opinet: url } } })
       const a = buildApp({ config, pool })
       const { auth } = await createTestUser(pool)
       await a.inject({ method: 'GET', url: '/v1/data/options?source=bus&input=route&parent=S01001', headers: auth })

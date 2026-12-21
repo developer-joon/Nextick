@@ -15,7 +15,7 @@ const wrap = (items: unknown) => ({ response: { header: { resultCode: '00', resu
 
 function env(url: string, key: string | null = KEY): DataEnv {
   return {
-    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url },
+    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url, opinet: url },
     keys: { dataGoKr: key ?? undefined },
     enabled: [],
     timeoutMs: 3000,

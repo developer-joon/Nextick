@@ -1,4 +1,4 @@
-export type SourceId = 'fx' | 'weather' | 'air' | 'subway' | 'bus' | 'uv' | 'pollen' | 'stock'
+export type SourceId = 'fx' | 'weather' | 'air' | 'subway' | 'bus' | 'uv' | 'pollen' | 'stock' | 'fuel'
 export type Inputs = Record<string, string> // 입력 이름 → 코드
 export type Value = number | string
 export type Fetched = Record<string, Value> // 값 key → 원값(숫자 또는 등급 숫자·하늘 상태 문자열)
@@ -6,8 +6,8 @@ export type Fetched = Record<string, Value> // 값 key → 원값(숫자 또는 
 export type InputSpec = { name: string; label: string; parent?: string; options: 'static' | 'table' | { fromParent: string; refresh?: true } }
 export type ValueSpec = { key: string; label: string; numeric: boolean; unit: string; sample: string; grade?: boolean }
 export type DataEnv = {
-  bases: { koreaexim: string; dataGoKr: string; seoulSubway: string; seoulBus: string }
-  keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string }
+  bases: { koreaexim: string; dataGoKr: string; seoulSubway: string; seoulBus: string; opinet: string }
+  keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string; opinet?: string }
   enabled: SourceId[]
   timeoutMs: number
 }

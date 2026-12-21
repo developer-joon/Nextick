@@ -16,7 +16,7 @@ const fixture = (name: string): any => JSON.parse(readFileSync(new URL(`./fixtur
 
 function env(url: string): DataEnv {
   return {
-    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url },
+    bases: { koreaexim: url, dataGoKr: url, seoulSubway: url, seoulBus: url, opinet: url },
     keys: { dataGoKr: DATA_KEY, seoulSubway: SUBWAY_KEY },
     enabled: ['weather', 'air', 'subway'],
     timeoutMs: 3000,
