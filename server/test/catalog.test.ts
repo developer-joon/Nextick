@@ -74,7 +74,7 @@ describe('templates', () => {
   it('목록, 카테고리 필터, 요약 문구', async () => {
     const { app, auth } = await setup()
     const all = (await list(app, auth)).json()
-    expect(all.templates).toHaveLength(9)
+    expect(all.templates).toHaveLength(12)
     expect(all.nextCursor).toBeNull()
     const travel = (await list(app, auth, '?category=travel')).json().templates
     expect(travel).toHaveLength(1)
@@ -99,7 +99,7 @@ describe('templates', () => {
     expect(p1.templates).toHaveLength(8)
     expect(p1.nextCursor).toEqual(expect.any(String))
     const p2 = (await list(app, auth, `?limit=8&cursor=${encodeURIComponent(p1.nextCursor)}`)).json()
-    expect(p2.templates).toHaveLength(1)
+    expect(p2.templates).toHaveLength(4)
     expect(p2.templates[0].id).not.toBe(p1.templates[0].id)
     expect(p2.nextCursor).toBeNull()
   })
@@ -138,7 +138,7 @@ describe('templates', () => {
     const { app, auth } = await setup()
     const t = (await list(app, auth, '?category=travel')).json().templates[0]
     await pool.query('update templates set hidden_at = now() where id = $1', [t.id])
-    expect((await list(app, auth)).json().templates).toHaveLength(8)
+    expect((await list(app, auth)).json().templates).toHaveLength(11)
     expect((await app.inject({ method: 'GET', url: `/v1/templates/${t.id}`, headers: auth })).statusCode).toBe(404)
     expect((await app.inject({ method: 'GET', url: '/v1/templates/not-a-uuid', headers: auth })).statusCode).toBe(404)
   })

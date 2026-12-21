@@ -73,7 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       kakaoAppId: optional(env.KAKAO_APP_ID),
     },
     data: {
-      sources: (env.DATA_SOURCES || 'fx,weather,air,subway').split(',').map((s) => s.trim()).filter(Boolean),
+      sources: (env.DATA_SOURCES || 'fx,weather,air,subway,bus,uv,pollen').split(',').map((s) => s.trim()).filter(Boolean),
       keys: {
         dataGoKr: optional(env.DATA_GO_KR_KEY),
         koreaexim: optional(env.KOREAEXIM_KEY),

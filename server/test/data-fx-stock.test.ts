@@ -176,7 +176,7 @@ describe('config', () => {
 
   it('DATA_SOURCES 기본값에는 stock이 없다', () => {
     const c = loadConfig(base)
-    expect(c.data.sources).toEqual(['fx', 'weather', 'air', 'subway'])
+    expect(c.data.sources).toEqual(['fx', 'weather', 'air', 'subway', 'bus', 'uv', 'pollen'])
     expect(c.data.keys).toEqual({ dataGoKr: undefined, koreaexim: undefined, seoulSubway: undefined })
     expect(c.data.bases).toEqual({
       koreaexim: 'https://oapi.koreaexim.go.kr',

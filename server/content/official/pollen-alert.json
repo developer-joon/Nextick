@@ -1,0 +1,44 @@
+{
+  "slug": "pollen-alert",
+  "categoryId": "health",
+  "name": "꽃가루 많은 날 알림",
+  "emoji": "🤧",
+  "description": "꽃가루 위험이 높음 이상인 날 아침에만 알려드려요. 지역과 꽃가루 종류는 시작할 때 골라요",
+  "buttonLabel": "챙겼어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "🤧 오늘은 꽃가루가 많아요",
+  "cycleBody": "오늘 꽃가루 위험이 {{오늘 꽃가루}}이에요. 마스크를 챙기세요.",
+  "workflow": {
+    "source": "pollen",
+    "inputs": {
+      "region": {
+        "mode": "pick",
+        "value": null
+      },
+      "kind": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "today",
+        "label": "오늘 꽃가루"
+      }
+    ],
+    "condition": {
+      "key": "today",
+      "op": "gte",
+      "threshold": 3,
+      "enabled": true
+    },
+    "fallback": {
+      "title": "🤧 나가기 전에 꽃가루를 확인하세요",
+      "body": "꽃가루 정보를 받지 못했어요."
+    },
+    "detail": "기상청 보건기상지수 예보예요. 참나무·소나무는 3~6월, 잡초는 8~10월에만 알려요."
+  }
+}

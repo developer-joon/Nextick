@@ -1,0 +1,44 @@
+{
+  "slug": "uv-sunscreen",
+  "categoryId": "health",
+  "name": "자외선 높은 날 선크림",
+  "emoji": "☀️",
+  "description": "자외선 지수가 높음(6) 이상인 날 아침에만 알려드려요. 지역은 시작할 때 골라요",
+  "buttonLabel": "발랐어요",
+  "kind": "cycle",
+  "cycleUnit": "day",
+  "cycleInterval": 1,
+  "cycleCount": 365,
+  "cycleTitle": "☀️ 오늘은 선크림 바르세요",
+  "cycleBody": "오늘 자외선 지수가 {{자외선 지수}}({{자외선 단계}})까지 올라가요.",
+  "workflow": {
+    "source": "uv",
+    "inputs": {
+      "region": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "uv_max",
+        "label": "자외선 지수"
+      },
+      {
+        "key": "uv_level",
+        "label": "자외선 단계"
+      }
+    ],
+    "condition": {
+      "key": "uv_max",
+      "op": "gte",
+      "threshold": 6,
+      "enabled": true
+    },
+    "fallback": {
+      "title": "☀️ 나가기 전에 자외선을 확인하세요",
+      "body": "자외선 정보를 받지 못했어요."
+    },
+    "detail": "기상청 생활기상지수 예보예요."
+  }
+}

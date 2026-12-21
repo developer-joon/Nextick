@@ -1,0 +1,51 @@
+{
+  "slug": "bus-commute",
+  "categoryId": "career",
+  "name": "출근길 버스 도착",
+  "emoji": "🚌",
+  "description": "평일 출근 시각에 내 정류장의 버스가 몇 분 뒤 오는지 알려드려요. 공휴일엔 쉬어요",
+  "buttonLabel": "탔어요",
+  "kind": "cycle",
+  "skipHolidays": true,
+  "cycleUnit": "week",
+  "cycleInterval": 1,
+  "cycleCount": 260,
+  "cycleWeekdays": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "cycleTitle": "🚌 다음 버스 {{다음 버스}}분 뒤",
+  "cycleBody": "그다음 버스는 {{그다음 버스}}분 뒤에 와요.",
+  "workflow": {
+    "source": "bus",
+    "inputs": {
+      "stop": {
+        "mode": "pick",
+        "value": null
+      },
+      "route": {
+        "mode": "pick",
+        "value": null
+      }
+    },
+    "values": [
+      {
+        "key": "next",
+        "label": "다음 버스"
+      },
+      {
+        "key": "second",
+        "label": "그다음 버스"
+      }
+    ],
+    "condition": null,
+    "fallback": {
+      "title": "🚌 버스 도착 정보를 확인하세요",
+      "body": "지금은 도착 정보를 받지 못했어요."
+    },
+    "detail": "서울특별시·경기도 실시간 버스 도착 정보예요."
+  }
+}

@@ -8,12 +8,12 @@ image:
 # 필요한 키: POSTGRES_PASSWORD, JWT_SECRET, APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID
 # 선택 키(Apple 로그인): SIWA_KEY_ID, SIWA_KEY_P8
 # 선택 키(관리자 API, 없으면 /admin/* 가 404): ADMIN_API_KEY
-# 선택 키(공식 데이터, 없으면 그 소스는 꺼짐): DATA_GO_KR_KEY, KOREAEXIM_KEY, SEOUL_SUBWAY_KEY
+# 선택 키(공식 데이터, 없으면 그 소스는 꺼짐): DATA_GO_KR_KEY, KOREAEXIM_KEY, SEOUL_SUBWAY_KEY, OPINET_KEY
 existingSecret: nextick-secrets
 
 # 켤 공식 데이터 소스(쉼표 구분). 주가(stock)는 상업적 이용이 확인될 때까지 넣지 않는다.
 data:
-  sources: fx,weather,air,subway
+  sources: fx,weather,air,subway,bus,uv,pollen
 
 # 개발용 로그인(/v1/dev/*). 공개 서버이므로 실기기 확인 때만 잠깐 켠다.
 devAuth:

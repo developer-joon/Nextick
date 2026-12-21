@@ -27,10 +27,10 @@ async function snapshot() {
 }
 
 describe('seedOfficial', () => {
-  it('두 번 돌려도 템플릿 9개, 항목 수가 같다', async () => {
-    expect(await seedOfficial(pool, dir)).toEqual({ upserted: 9 })
+  it('두 번 돌려도 템플릿 12개, 항목 수가 같다', async () => {
+    expect(await seedOfficial(pool, dir)).toEqual({ upserted: 12 })
     const first = await snapshot()
-    expect(first.templates).toHaveLength(9)
+    expect(first.templates).toHaveLength(12)
     expect(first.templates.every((t) => t.is_official && t.author_id === null)).toBe(true)
     expect(first.items).toBe(8)
     await seedOfficial(pool, dir)
@@ -65,7 +65,8 @@ describe('seedOfficial', () => {
       `select slug, cycle_weekdays, workflow from templates where workflow is not null order by slug`,
     )
     expect(rows.map((r) => r.slug)).toEqual([
-      'air-mask', 'air-walk', 'fx-daily', 'subway-commute', 'weather-cold-tomorrow', 'weather-morning', 'weather-umbrella',
+      'air-mask', 'air-walk', 'bus-commute', 'fx-daily', 'pollen-alert', 'subway-commute', 'uv-sunscreen',
+      'weather-cold-tomorrow', 'weather-morning', 'weather-umbrella',
     ])
     const by = Object.fromEntries(rows.map((r) => [r.slug, r]))
     expect(by['fx-daily'].cycle_weekdays).toEqual([1, 2, 3, 4, 5])
@@ -76,14 +77,23 @@ describe('seedOfficial', () => {
       `insert into data_options (source, input, code, name, extra) values
          ('weather', 'region', '1111000000', '서울특별시 종로구', '{"nx":60,"ny":127}'),
          ('air', 'station', '종로구', '종로구', '{}'),
-         ('subway', 'station', '서울', '서울', '{"lines":[{"id":"1001","name":"1호선"}]}')`,
+         ('subway', 'station', '서울', '서울', '{"lines":[{"id":"1001","name":"1호선"}]}'),
+         ('uv', 'region', '1111000000', '서울특별시 종로구', '{}'),
+         ('pollen', 'region', '1111000000', '서울특별시 종로구', '{}')`,
     )
-    const a = buildApp({ config: testConfig(), pool })
+    await pool.query(
+      `insert into data_options (source, input, code, name, extra) values ('bus', 'stop', 'S01001', '광화문', $1)`,
+      [JSON.stringify({ routes: [{ id: '100100073', name: '470 (상암차고지 방향)' }], routesAt: new Date().toISOString() })],
+    )
+    const base = testConfig()
+    const a = buildApp({ config: testConfig({ data: { ...base.data, sources: [...base.data.sources, 'bus', 'uv', 'pollen'] } }), pool })
     const u = await createTestUser(pool)
     const inputs: Record<string, Record<string, string>> = {
       'weather-umbrella': { region: '1111000000' }, 'weather-cold-tomorrow': { region: '1111000000' },
       'weather-morning': { region: '1111000000' }, 'air-mask': { station: '종로구' }, 'air-walk': { station: '종로구' },
       'fx-daily': { currency: 'USD' }, 'subway-commute': { station: '서울', line: '1001', direction: '상행' },
+      'bus-commute': { stop: 'S01001', route: '100100073' }, 'uv-sunscreen': { region: '1111000000' },
+      'pollen-alert': { region: '1111000000', kind: 'oak' },
     }
     const ids = await pool.query(`select slug, id from templates where workflow is not null`)
     for (const { slug, id } of ids.rows) {
@@ -102,10 +112,10 @@ describe('seedOfficial', () => {
     expect((await pool.query('select count(*)::int n from templates')).rows[0].n).toBe(0)
   })
 
-  it('fx-daily와 subway-commute만 공휴일에 쉬고, 나머지는 쉬지 않는다', async () => {
+  it('fx-daily, subway-commute, bus-commute만 공휴일에 쉬고, 나머지는 쉬지 않는다', async () => {
     await seedOfficial(pool, dir)
     const { rows } = await pool.query(`select slug, skip_holidays from templates order by slug`)
-    for (const r of rows) expect(r.skip_holidays, r.slug).toBe(r.slug === 'fx-daily' || r.slug === 'subway-commute')
+    for (const r of rows) expect(r.skip_holidays, r.slug).toBe(['fx-daily', 'subway-commute', 'bus-commute'].includes(r.slug))
   })
 
   it('date형 템플릿에 skipHolidays가 있으면 넣지 않고 멈춘다', async () => {
