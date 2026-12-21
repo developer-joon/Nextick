@@ -2,6 +2,7 @@ import { SOURCES } from './registry.js'
 import type { SourceId, Value } from './types.js'
 
 const GRADES = ['좋음', '보통', '나쁨', '매우나쁨']
+const POLLEN_GRADES = ['낮음', '보통', '높음', '매우높음']
 
 const fixed = (v: number, digits: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
@@ -17,6 +18,6 @@ export function display(source: SourceId, key: string, v: Value): string {
   if (source === 'fx' && key === 'change') return signed(v, 1)
   if (source === 'stock' && key === 'close') return fixed(v, 0)
   if (source === 'stock' && key === 'rate') return signed(v, 2)
-  if (SOURCES[source].values.find((s) => s.key === key)?.grade) return GRADES[v - 1] ?? String(v)
+  if (SOURCES[source].values.find((s) => s.key === key)?.grade) return (source === 'pollen' ? POLLEN_GRADES : GRADES)[v - 1] ?? String(v)
   return Number.isInteger(v) ? String(v) : v.toFixed(1)
 }

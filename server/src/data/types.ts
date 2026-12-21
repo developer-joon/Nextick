@@ -1,4 +1,4 @@
-export type SourceId = 'fx' | 'weather' | 'air' | 'subway' | 'bus' | 'stock'
+export type SourceId = 'fx' | 'weather' | 'air' | 'subway' | 'bus' | 'uv' | 'pollen' | 'stock'
 export type Inputs = Record<string, string> // 입력 이름 → 코드
 export type Value = number | string
 export type Fetched = Record<string, Value> // 값 key → 원값(숫자 또는 등급 숫자·하늘 상태 문자열)
