@@ -1,0 +1,1213 @@
+{
+  "slug": "english-words-300",
+  "categoryId": "study",
+  "kind": "list",
+  "name": "영어 단어 300",
+  "emoji": "📖",
+  "description": "하루 3개씩 100일, 꼭 알아야 할 영어 단어를 알림으로 받아요",
+  "buttonLabel": "외웠어요",
+  "listPerDay": 3,
+  "listSendMode": "each",
+  "items": [
+    {
+      "title": "access · 접근, 이용 권한",
+      "body": "You need a password to get access to the files.\n파일에 접근하려면 비밀번호가 필요해요."
+    },
+    {
+      "title": "movement · 움직임, 운동(사회적)",
+      "body": "I felt a slight movement behind me.\n뒤에서 작은 움직임이 느껴졌어요."
+    },
+    {
+      "title": "treat · 대하다, 치료하다",
+      "body": "Please treat everyone with respect.\n모두를 존중하며 대해 주세요."
+    },
+    {
+      "title": "identify · 확인하다, 식별하다",
+      "body": "Can you identify the person in this photo?\n이 사진 속 사람이 누군지 알아볼 수 있나요?"
+    },
+    {
+      "title": "loss · 손실, 상실",
+      "body": "The company reported a big loss this year.\n그 회사는 올해 큰 손실을 냈다고 발표했어요."
+    },
+    {
+      "title": "modern · 현대의, 최신의",
+      "body": "She lives in a modern apartment downtown.\n그녀는 시내의 현대식 아파트에 살아요."
+    },
+    {
+      "title": "pressure · 압력, 부담",
+      "body": "He felt a lot of pressure before the exam.\n그는 시험 전에 부담을 많이 느꼈어요."
+    },
+    {
+      "title": "treatment · 치료, 대우",
+      "body": "The doctor explained the treatment to me.\n의사가 치료 방법을 설명해 줬어요."
+    },
+    {
+      "title": "conference · 회의, 학회",
+      "body": "She will speak at a conference in May.\n그녀는 5월에 열리는 학회에서 발표할 거예요."
+    },
+    {
+      "title": "supply · 공급, 공급하다",
+      "body": "The store ran out of supply of fresh milk.\n그 가게는 신선한 우유 공급이 떨어졌어요."
+    },
+    {
+      "title": "village · 마을",
+      "body": "My grandparents live in a quiet village.\n조부모님은 조용한 마을에 사세요."
+    },
+    {
+      "title": "worth · ~할 가치가 있는",
+      "body": "This book is worth reading twice.\n이 책은 두 번 읽을 가치가 있어요."
+    },
+    {
+      "title": "natural · 자연의, 자연스러운",
+      "body": "Her smile looked very natural.\n그녀의 미소는 아주 자연스러워 보였어요."
+    },
+    {
+      "title": "express · 표현하다",
+      "body": "It is hard to express my thanks in words.\n내 고마움을 말로 표현하기는 어려워요."
+    },
+    {
+      "title": "indicate · 나타내다, 가리키다",
+      "body": "The red light indicates that the machine is on.\n빨간 불은 기계가 켜져 있다는 뜻이에요."
+    },
+    {
+      "title": "attend · 참석하다",
+      "body": "Did you attend the meeting yesterday?\n어제 회의에 참석했어요?"
+    },
+    {
+      "title": "investment · 투자",
+      "body": "Buying a house is a big investment.\n집을 사는 것은 큰 투자예요."
+    },
+    {
+      "title": "score · 점수, 득점하다",
+      "body": "He got a high score on the test.\n그는 시험에서 높은 점수를 받았어요."
+    },
+    {
+      "title": "organize · 정리하다, 조직하다",
+      "body": "I need to organize my desk this weekend.\n이번 주말에 책상을 정리해야 해요."
+    },
+    {
+      "title": "trip · 여행, 짧은 여행",
+      "body": "We took a short trip to the coast.\n우리는 바닷가로 짧은 여행을 갔어요."
+    },
+    {
+      "title": "beyond · ~너머, ~을 넘어서",
+      "body": "The road goes on beyond the hill.\n길은 언덕 너머로 계속 이어져요."
+    },
+    {
+      "title": "promise · 약속, 약속하다",
+      "body": "I promise I will call you tomorrow.\n내일 전화하겠다고 약속할게요."
+    },
+    {
+      "title": "potential · 잠재력, 가능성 있는",
+      "body": "She has great potential as a singer.\n그녀는 가수로서 잠재력이 커요."
+    },
+    {
+      "title": "energy · 에너지, 활력",
+      "body": "I have no energy after a long day.\n긴 하루를 보내면 기운이 하나도 없어요."
+    },
+    {
+      "title": "trouble · 문제, 곤란",
+      "body": "I had trouble finding the right bus stop.\n맞는 버스 정류장을 찾느라 애를 먹었어요."
+    },
+    {
+      "title": "relation · 관계",
+      "body": "The two countries have a close relation.\n두 나라는 가까운 관계예요."
+    },
+    {
+      "title": "touch · 만지다, 접촉",
+      "body": "Please do not touch the paintings.\n그림을 만지지 마세요."
+    },
+    {
+      "title": "file · 파일, 서류철",
+      "body": "I saved the file on my computer.\n그 파일을 컴퓨터에 저장했어요."
+    },
+    {
+      "title": "middle · 가운데, 중간",
+      "body": "There is a table in the middle of the room.\n방 한가운데에 탁자가 있어요."
+    },
+    {
+      "title": "suffer · 고통받다, 시달리다",
+      "body": "Many people suffer from headaches.\n많은 사람이 두통에 시달려요."
+    },
+    {
+      "title": "strategy · 전략",
+      "body": "We need a new strategy to win customers.\n고객을 얻으려면 새 전략이 필요해요."
+    },
+    {
+      "title": "except · ~을 제외하고",
+      "body": "Everyone came except Tom.\n톰만 빼고 모두 왔어요."
+    },
+    {
+      "title": "tend · ~하는 경향이 있다",
+      "body": "I tend to forget names.\n저는 이름을 잘 잊는 편이에요."
+    },
+    {
+      "title": "advance · 발전, 앞으로 나아가다",
+      "body": "There was a big advance in medicine.\n의학에 큰 발전이 있었어요."
+    },
+    {
+      "title": "fill · 채우다",
+      "body": "Please fill the glass with water.\n컵에 물을 채워 주세요."
+    },
+    {
+      "title": "network · 네트워크, 인맥",
+      "body": "The Wi-Fi network is down again.\n와이파이 네트워크가 또 끊겼어요."
+    },
+    {
+      "title": "generally · 일반적으로",
+      "body": "Generally, shops here close at nine.\n일반적으로 여기 가게들은 9시에 문을 닫아요."
+    },
+    {
+      "title": "operation · 수술, 운영",
+      "body": "He had an operation on his knee.\n그는 무릎 수술을 받았어요."
+    },
+    {
+      "title": "match · 경기, 어울리다",
+      "body": "These shoes match your bag well.\n이 신발은 네 가방과 잘 어울려요."
+    },
+    {
+      "title": "avoid · 피하다",
+      "body": "Try to avoid eating late at night.\n밤늦게 먹는 것은 피하도록 해요."
+    },
+    {
+      "title": "seat · 자리, 좌석",
+      "body": "Is this seat taken?\n이 자리 주인 있나요?"
+    },
+    {
+      "title": "throw · 던지다",
+      "body": "Can you throw the ball to me?\n공을 나한테 던져 줄래요?"
+    },
+    {
+      "title": "task · 과제, 업무",
+      "body": "The first task is to read the report.\n첫 번째 업무는 보고서를 읽는 거예요."
+    },
+    {
+      "title": "normal · 보통의, 정상의",
+      "body": "My temperature is normal today.\n오늘 내 체온은 정상이에요."
+    },
+    {
+      "title": "goal · 목표, 골",
+      "body": "My goal is to run a marathon.\n내 목표는 마라톤을 완주하는 거예요."
+    },
+    {
+      "title": "associate · 연관 짓다, 동료",
+      "body": "Many people associate this song with summer.\n많은 사람이 이 노래를 여름과 연관 지어요."
+    },
+    {
+      "title": "positive · 긍정적인",
+      "body": "She always has a positive attitude.\n그녀는 늘 긍정적인 태도를 가지고 있어요."
+    },
+    {
+      "title": "option · 선택지",
+      "body": "You have two options for lunch.\n점심 메뉴로 선택지가 두 가지 있어요."
+    },
+    {
+      "title": "message · 메시지, 전갈",
+      "body": "I left a message on your phone.\n네 휴대폰에 메시지를 남겼어요."
+    },
+    {
+      "title": "instance · 사례, 경우",
+      "body": "Here is one instance of good teamwork.\n이것은 좋은 팀워크의 한 사례예요."
+    },
+    {
+      "title": "style · 스타일, 방식",
+      "body": "I like your style of writing.\n네 글 쓰는 스타일이 마음에 들어요."
+    },
+    {
+      "title": "refer · 언급하다, 참고하다",
+      "body": "Please refer to page ten for details.\n자세한 내용은 10쪽을 참고하세요."
+    },
+    {
+      "title": "push · 밀다",
+      "body": "Push the door to open it.\n문을 밀어서 여세요."
+    },
+    {
+      "title": "quarter · 4분의 1, 분기",
+      "body": "I waited for a quarter of an hour.\n15분 동안 기다렸어요."
+    },
+    {
+      "title": "assume · 가정하다, 추정하다",
+      "body": "I assume you have already eaten.\n이미 먹었을 거라고 생각해요."
+    },
+    {
+      "title": "successful · 성공한",
+      "body": "He is a successful business owner.\n그는 성공한 사업가예요."
+    },
+    {
+      "title": "doubt · 의심, 의심하다",
+      "body": "I doubt that he will come today.\n그가 오늘 올지 의심스러워요."
+    },
+    {
+      "title": "competition · 경쟁, 대회",
+      "body": "She won first place in the competition.\n그녀는 대회에서 1등을 했어요."
+    },
+    {
+      "title": "theory · 이론",
+      "body": "This theory explains why the sky is blue.\n이 이론은 하늘이 왜 파란지 설명해요."
+    },
+    {
+      "title": "propose · 제안하다",
+      "body": "I propose that we meet at noon.\n정오에 만나자고 제안해요."
+    },
+    {
+      "title": "reference · 참고, 추천서",
+      "body": "Please use this book as a reference.\n이 책을 참고 자료로 쓰세요."
+    },
+    {
+      "title": "argument · 논쟁, 주장",
+      "body": "They had an argument about money.\n그들은 돈 문제로 말다툼을 했어요."
+    },
+    {
+      "title": "document · 문서",
+      "body": "Please sign this document here.\n이 문서에 여기 서명해 주세요."
+    },
+    {
+      "title": "pattern · 무늬, 패턴",
+      "body": "The dress has a flower pattern.\n그 원피스에는 꽃무늬가 있어요."
+    },
+    {
+      "title": "application · 지원서, 응용 프로그램",
+      "body": "I sent my job application yesterday.\n어제 입사 지원서를 보냈어요."
+    },
+    {
+      "title": "obviously · 분명히, 당연히",
+      "body": "He was obviously tired after the trip.\n그는 여행 뒤라 분명히 피곤해 보였어요."
+    },
+    {
+      "title": "unclear · 불분명한",
+      "body": "The instructions are unclear to me.\n그 설명서는 나한테 불분명해요."
+    },
+    {
+      "title": "bill · 계산서, 청구서",
+      "body": "Can I have the bill, please?\n계산서 좀 주시겠어요?"
+    },
+    {
+      "title": "search · 찾다, 검색",
+      "body": "I will search for the answer online.\n인터넷에서 답을 검색해 볼게요."
+    },
+    {
+      "title": "separate · 분리하다, 별개의",
+      "body": "Please separate the paper from the plastic.\n종이와 플라스틱을 분리해 주세요."
+    },
+    {
+      "title": "central · 중심의, 중앙의",
+      "body": "The hotel is in a central location.\n그 호텔은 중심가에 있어요."
+    },
+    {
+      "title": "career · 직업, 경력",
+      "body": "She began her career as a nurse.\n그녀는 간호사로 경력을 시작했어요."
+    },
+    {
+      "title": "speech · 연설, 말",
+      "body": "He gave a short speech at the party.\n그는 파티에서 짧게 연설했어요."
+    },
+    {
+      "title": "officer · 공무원, 경찰관",
+      "body": "The officer asked to see my ticket.\n그 경찰관이 내 표를 보여 달라고 했어요."
+    },
+    {
+      "title": "throughout · ~내내, 도처에",
+      "body": "It rained throughout the whole week.\n한 주 내내 비가 왔어요."
+    },
+    {
+      "title": "oil · 기름, 석유",
+      "body": "Heat a little oil in the pan.\n팬에 기름을 조금 데우세요."
+    },
+    {
+      "title": "profit · 이익, 수익",
+      "body": "The shop made a small profit last month.\n그 가게는 지난달에 작은 이익을 냈어요."
+    },
+    {
+      "title": "guess · 추측하다",
+      "body": "Can you guess how old he is?\n그가 몇 살인지 맞혀 볼래요?"
+    },
+    {
+      "title": "protect · 보호하다",
+      "body": "Sunscreen protects your skin from the sun.\n선크림은 햇빛으로부터 피부를 보호해 줘요."
+    },
+    {
+      "title": "resource · 자원, 자료",
+      "body": "Water is an important natural resource.\n물은 중요한 천연자원이에요."
+    },
+    {
+      "title": "science · 과학",
+      "body": "My favorite subject at school was science.\n학교에서 내가 좋아한 과목은 과학이었어요."
+    },
+    {
+      "title": "disease · 질병",
+      "body": "Washing hands can stop the spread of disease.\n손 씻기는 질병의 확산을 막을 수 있어요."
+    },
+    {
+      "title": "balance · 균형, 잔액",
+      "body": "It is hard to keep my balance on ice.\n얼음 위에서는 균형 잡기가 어려워요."
+    },
+    {
+      "title": "damage · 손상, 피해",
+      "body": "The storm caused damage to many houses.\n폭풍으로 많은 집이 피해를 입었어요."
+    },
+    {
+      "title": "basis · 기초, 근거",
+      "body": "We meet on a weekly basis.\n우리는 매주 정기적으로 만나요."
+    },
+    {
+      "title": "author · 저자, 작가",
+      "body": "The author wrote ten books for children.\n그 작가는 어린이를 위한 책을 열 권 썼어요."
+    },
+    {
+      "title": "basic · 기본적인",
+      "body": "You need to learn the basic rules first.\n먼저 기본 규칙부터 배워야 해요."
+    },
+    {
+      "title": "encourage · 격려하다, 장려하다",
+      "body": "My teacher always encourages me to try.\n선생님은 늘 나에게 도전해 보라고 격려해 주세요."
+    },
+    {
+      "title": "operate · 작동하다, 운영하다",
+      "body": "Do you know how to operate this machine?\n이 기계 작동하는 법 알아요?"
+    },
+    {
+      "title": "reflect · 반영하다, 곰곰이 생각하다",
+      "body": "Take some time to reflect on your day.\n잠시 시간을 내서 하루를 돌아보세요."
+    },
+    {
+      "title": "exercise · 운동, 연습",
+      "body": "I do some exercise every morning.\n저는 매일 아침 운동을 해요."
+    },
+    {
+      "title": "useful · 유용한",
+      "body": "This app is very useful for travel.\n이 앱은 여행할 때 아주 유용해요."
+    },
+    {
+      "title": "income · 소득, 수입",
+      "body": "Her income is enough to live on.\n그녀의 수입은 생활하기에 충분해요."
+    },
+    {
+      "title": "property · 재산, 부동산",
+      "body": "The family owns a lot of property here.\n그 가족은 이곳에 부동산이 많아요."
+    },
+    {
+      "title": "previous · 이전의",
+      "body": "Please read the previous chapter first.\n이전 장을 먼저 읽어 주세요."
+    },
+    {
+      "title": "imagine · 상상하다",
+      "body": "Imagine you are on a quiet beach.\n조용한 해변에 있다고 상상해 보세요."
+    },
+    {
+      "title": "earn · 벌다, 얻다",
+      "body": "He earns money by teaching English.\n그는 영어를 가르쳐서 돈을 벌어요."
+    },
+    {
+      "title": "post · 게시하다, 우편",
+      "body": "I will post the photos online tonight.\n오늘 밤에 사진을 온라인에 올릴게요."
+    },
+    {
+      "title": "define · 정의하다",
+      "body": "How do you define success?\n성공을 어떻게 정의하나요?"
+    },
+    {
+      "title": "conclusion · 결론",
+      "body": "What is your conclusion after the test?\n테스트 후 당신의 결론은 뭔가요?"
+    },
+    {
+      "title": "perform · 공연하다, 수행하다",
+      "body": "The band will perform on Friday night.\n그 밴드는 금요일 밤에 공연해요."
+    },
+    {
+      "title": "professional · 전문적인, 전문가",
+      "body": "She gave me professional advice.\n그녀는 나에게 전문적인 조언을 해 줬어요."
+    },
+    {
+      "title": "debate · 토론, 논의하다",
+      "body": "The class had a debate about school uniforms.\n반에서 교복에 대해 토론을 했어요."
+    },
+    {
+      "title": "memory · 기억, 메모리",
+      "body": "I have good memories of that summer.\n그해 여름의 좋은 추억이 있어요."
+    },
+    {
+      "title": "object · 물건, 반대하다",
+      "body": "There was a strange object on the table.\n탁자 위에 이상한 물건이 있었어요."
+    },
+    {
+      "title": "maintain · 유지하다, 관리하다",
+      "body": "It takes effort to maintain a healthy life.\n건강한 생활을 유지하려면 노력이 필요해요."
+    },
+    {
+      "title": "credit · 신용, 공로",
+      "body": "You should take credit for your work.\n당신은 자신의 일에 대한 공을 인정받아야 해요."
+    },
+    {
+      "title": "ring · 반지, 울리다",
+      "body": "The phone began to ring.\n전화가 울리기 시작했어요."
+    },
+    {
+      "title": "discover · 발견하다",
+      "body": "She discovered a small cafe near her home.\n그녀는 집 근처에서 작은 카페를 발견했어요."
+    },
+    {
+      "title": "prefer · 더 좋아하다",
+      "body": "I prefer tea to coffee.\n저는 커피보다 차를 더 좋아해요."
+    },
+    {
+      "title": "extend · 연장하다, 확장하다",
+      "body": "Can I extend my stay by one day?\n하루 더 머물 수 있을까요?"
+    },
+    {
+      "title": "possibility · 가능성",
+      "body": "There is a possibility of rain tomorrow.\n내일 비가 올 가능성이 있어요."
+    },
+    {
+      "title": "direction · 방향, 지시",
+      "body": "Which direction is the station?\n역은 어느 방향이에요?"
+    },
+    {
+      "title": "facility · 시설",
+      "body": "The hotel has a nice sports facility.\n그 호텔에는 좋은 운동 시설이 있어요."
+    },
+    {
+      "title": "variety · 다양성, 종류",
+      "body": "The market sells a variety of fruits.\n그 시장은 다양한 과일을 팔아요."
+    },
+    {
+      "title": "daily · 매일의",
+      "body": "Reading is part of my daily life.\n독서는 내 일상의 일부예요."
+    },
+    {
+      "title": "screen · 화면",
+      "body": "The screen on my phone is cracked.\n내 휴대폰 화면이 깨졌어요."
+    },
+    {
+      "title": "track · 추적하다, 길",
+      "body": "You can track your package online.\n온라인으로 택배를 추적할 수 있어요."
+    },
+    {
+      "title": "completely · 완전히",
+      "body": "I completely forgot about the meeting.\n회의가 있다는 걸 완전히 잊었어요."
+    },
+    {
+      "title": "responsibility · 책임",
+      "body": "Taking care of a pet is a big responsibility.\n반려동물을 돌보는 것은 큰 책임이에요."
+    },
+    {
+      "title": "original · 원래의, 독창적인",
+      "body": "This is the original version of the song.\n이것이 그 노래의 원곡이에요."
+    },
+    {
+      "title": "dream · 꿈, 꿈꾸다",
+      "body": "I had a strange dream last night.\n어젯밤에 이상한 꿈을 꿨어요."
+    },
+    {
+      "title": "easily · 쉽게",
+      "body": "She easily solved the puzzle.\n그녀는 퍼즐을 쉽게 풀었어요."
+    },
+    {
+      "title": "agency · 대행사, 기관",
+      "body": "He works for a travel agency.\n그는 여행사에서 일해요."
+    },
+    {
+      "title": "fix · 고치다",
+      "body": "Can you fix my bike?\n내 자전거 좀 고쳐 줄래요?"
+    },
+    {
+      "title": "ahead · 앞에, 앞서",
+      "body": "Go straight ahead for two blocks.\n두 블록 앞으로 곧장 가세요."
+    },
+    {
+      "title": "cross · 건너다, 가로지르다",
+      "body": "Look both ways before you cross the street.\n길을 건너기 전에 양쪽을 살피세요."
+    },
+    {
+      "title": "candidate · 후보자",
+      "body": "The company interviewed five candidates.\n회사는 후보자 다섯 명을 면접했어요."
+    },
+    {
+      "title": "weight · 무게, 체중",
+      "body": "What is the weight of this box?\n이 상자 무게가 얼마예요?"
+    },
+    {
+      "title": "legal · 합법적인, 법률의",
+      "body": "Is it legal to park here?\n여기에 주차하는 게 합법인가요?"
+    },
+    {
+      "title": "proposal · 제안, 제안서",
+      "body": "The team liked my proposal.\n팀은 내 제안을 마음에 들어 했어요."
+    },
+    {
+      "title": "version · 버전, 판",
+      "body": "Please install the latest version of the app.\n앱의 최신 버전을 설치해 주세요."
+    },
+    {
+      "title": "conversation · 대화",
+      "body": "We had a long conversation over dinner.\n우리는 저녁을 먹으며 긴 대화를 나눴어요."
+    },
+    {
+      "title": "shape · 모양, 형태",
+      "body": "The cake was in the shape of a heart.\n그 케이크는 하트 모양이었어요."
+    },
+    {
+      "title": "immediately · 즉시",
+      "body": "Please call me immediately.\n바로 전화해 주세요."
+    },
+    {
+      "title": "welcome · 환영하다",
+      "body": "We welcome new members every year.\n저희는 해마다 새 회원을 환영해요."
+    },
+    {
+      "title": "communication · 의사소통",
+      "body": "Good communication helps a team a lot.\n좋은 의사소통은 팀에 큰 도움이 돼요."
+    },
+    {
+      "title": "agent · 대리인, 요원",
+      "body": "The travel agent found us a cheap hotel.\n여행사 직원이 우리에게 저렴한 호텔을 찾아 줬어요."
+    },
+    {
+      "title": "traditional · 전통적인",
+      "body": "We ate traditional food at the festival.\n우리는 축제에서 전통 음식을 먹었어요."
+    },
+    {
+      "title": "replace · 교체하다, 대신하다",
+      "body": "I need to replace the old battery.\n오래된 배터리를 교체해야 해요."
+    },
+    {
+      "title": "judge · 판단하다, 판사",
+      "body": "Do not judge a book by its cover.\n겉모습만 보고 판단하지 마세요."
+    },
+    {
+      "title": "suddenly · 갑자기",
+      "body": "Suddenly, all the lights went out.\n갑자기 모든 불이 꺼졌어요."
+    },
+    {
+      "title": "generation · 세대",
+      "body": "Three generations live in this house.\n이 집에는 3대가 함께 살아요."
+    },
+    {
+      "title": "estimate · 추정하다, 견적",
+      "body": "They estimate the trip will take two hours.\n그들은 여행이 두 시간쯤 걸릴 거라고 추정해요."
+    },
+    {
+      "title": "favorite · 가장 좋아하는, 좋아하는 것",
+      "body": "Blue is my favorite color.\n파란색은 내가 가장 좋아하는 색이에요."
+    },
+    {
+      "title": "difficulty · 어려움",
+      "body": "She had difficulty hearing the speaker.\n그녀는 발표자의 말을 듣는 데 어려움이 있었어요."
+    },
+    {
+      "title": "purchase · 구매, 구매하다",
+      "body": "I made an online purchase yesterday.\n어제 온라인으로 물건을 구매했어요."
+    },
+    {
+      "title": "shoot · 쏘다, 촬영하다",
+      "body": "They will shoot the movie in Busan.\n그들은 부산에서 영화를 촬영할 거예요."
+    },
+    {
+      "title": "announce · 발표하다, 알리다",
+      "body": "The school will announce the results on Monday.\n학교는 월요일에 결과를 발표할 거예요."
+    },
+    {
+      "title": "unless · ~하지 않는 한",
+      "body": "I will go unless it rains.\n비가 오지 않는 한 갈 거예요."
+    },
+    {
+      "title": "independent · 독립적인",
+      "body": "She wants to be independent from her parents.\n그녀는 부모님에게서 독립하고 싶어 해요."
+    },
+    {
+      "title": "recommend · 추천하다",
+      "body": "Can you recommend a good restaurant?\n좋은 식당 하나 추천해 줄래요?"
+    },
+    {
+      "title": "survey · 설문 조사",
+      "body": "We did a short survey in class.\n우리는 반에서 간단한 설문 조사를 했어요."
+    },
+    {
+      "title": "majority · 대다수",
+      "body": "The majority of students walk to school.\n대다수 학생은 걸어서 등교해요."
+    },
+    {
+      "title": "stick · 붙이다, 막대기",
+      "body": "Stick the note on the door.\n그 메모를 문에 붙이세요."
+    },
+    {
+      "title": "request · 요청, 요청하다",
+      "body": "I made a request for a day off.\n하루 휴가를 요청했어요."
+    },
+    {
+      "title": "exchange · 교환하다, 환전",
+      "body": "Can I exchange this shirt for a bigger one?\n이 셔츠를 더 큰 걸로 교환할 수 있나요?"
+    },
+    {
+      "title": "budget · 예산",
+      "body": "We have a small budget for the party.\n파티 예산이 적어요."
+    },
+    {
+      "title": "appropriate · 적절한",
+      "body": "Is this dress appropriate for the interview?\n이 옷이 면접에 적절할까요?"
+    },
+    {
+      "title": "block · 막다, 블록",
+      "body": "A truck is blocking the road.\n트럭이 길을 막고 있어요."
+    },
+    {
+      "title": "count · 세다, 중요하다",
+      "body": "Please count the people in the room.\n방에 있는 사람 수를 세어 주세요."
+    },
+    {
+      "title": "scene · 장면, 현장",
+      "body": "My favorite scene is at the end of the movie.\n내가 좋아하는 장면은 영화 끝부분이에요."
+    },
+    {
+      "title": "writer · 작가",
+      "body": "He is a writer of travel books.\n그는 여행 책을 쓰는 작가예요."
+    },
+    {
+      "title": "content · 내용, 콘텐츠",
+      "body": "I enjoy the content of this video channel.\n저는 이 영상 채널의 콘텐츠가 마음에 들어요."
+    },
+    {
+      "title": "prevent · 막다, 예방하다",
+      "body": "Wearing a helmet can prevent injuries.\n헬멧을 쓰면 부상을 막을 수 있어요."
+    },
+    {
+      "title": "invite · 초대하다",
+      "body": "I want to invite you to my party.\n당신을 내 파티에 초대하고 싶어요."
+    },
+    {
+      "title": "mix · 섞다",
+      "body": "Mix the eggs and milk in a bowl.\n그릇에 달걀과 우유를 섞으세요."
+    },
+    {
+      "title": "element · 요소",
+      "body": "Trust is a key element of friendship.\n신뢰는 우정의 핵심 요소예요."
+    },
+    {
+      "title": "effective · 효과적인",
+      "body": "This medicine is very effective for colds.\n이 약은 감기에 아주 효과적이에요."
+    },
+    {
+      "title": "correct · 올바른, 고치다",
+      "body": "Please correct the mistakes in your essay.\n에세이의 실수를 고쳐 주세요."
+    },
+    {
+      "title": "medical · 의료의",
+      "body": "She is studying medical science.\n그녀는 의학을 공부하고 있어요."
+    },
+    {
+      "title": "admit · 인정하다, 입장시키다",
+      "body": "I admit that I made a mistake.\n내가 실수했다는 걸 인정해요."
+    },
+    {
+      "title": "beat · 이기다, 두드리다",
+      "body": "Our team beat them by two points.\n우리 팀이 두 점 차로 그들을 이겼어요."
+    },
+    {
+      "title": "copy · 복사, 복사하다",
+      "body": "Please make a copy of this paper.\n이 서류를 복사해 주세요."
+    },
+    {
+      "title": "committee · 위원회",
+      "body": "The committee will meet next Tuesday.\n위원회는 다음 주 화요일에 모일 거예요."
+    },
+    {
+      "title": "aware · 알고 있는",
+      "body": "Are you aware of the new rule?\n새 규칙을 알고 있나요?"
+    },
+    {
+      "title": "advice · 조언",
+      "body": "Can I ask you for some advice?\n조언 좀 구해도 될까요?"
+    },
+    {
+      "title": "handle · 다루다, 처리하다",
+      "body": "She can handle difficult customers well.\n그녀는 까다로운 손님도 잘 다뤄요."
+    },
+    {
+      "title": "trial · 재판, 시험 사용",
+      "body": "You can get a free trial for a week.\n일주일 동안 무료로 체험해 볼 수 있어요."
+    },
+    {
+      "title": "stress · 스트레스, 강조",
+      "body": "Exercise helps me reduce stress.\n운동은 스트레스를 줄이는 데 도움이 돼요."
+    },
+    {
+      "title": "administration · 행정, 관리",
+      "body": "She works in school administration.\n그녀는 학교 행정 일을 해요."
+    },
+    {
+      "title": "complex · 복잡한",
+      "body": "The rules of this game are quite complex.\n이 게임의 규칙은 꽤 복잡해요."
+    },
+    {
+      "title": "text · 글, 문자 메시지",
+      "body": "Please read the text below.\n아래 글을 읽어 보세요."
+    },
+    {
+      "title": "context · 맥락, 문맥",
+      "body": "You can guess the meaning from the context.\n문맥으로 뜻을 짐작할 수 있어요."
+    },
+    {
+      "title": "ride · 타다, 탈것",
+      "body": "Let us ride our bikes to the park.\n자전거 타고 공원에 가요."
+    },
+    {
+      "title": "directly · 직접, 곧바로",
+      "body": "Please send it directly to me.\n그걸 나한테 바로 보내 주세요."
+    },
+    {
+      "title": "remove · 제거하다, 치우다",
+      "body": "Please remove your shoes at the door.\n문 앞에서 신발을 벗어 주세요."
+    },
+    {
+      "title": "conduct · 수행하다, 지휘하다",
+      "body": "The team will conduct a short survey.\n팀이 짧은 조사를 진행할 거예요."
+    },
+    {
+      "title": "equipment · 장비",
+      "body": "The gym has new exercise equipment.\n그 체육관에는 새 운동 장비가 있어요."
+    },
+    {
+      "title": "otherwise · 그렇지 않으면",
+      "body": "Hurry up, otherwise we will be late.\n서두르세요, 그렇지 않으면 늦어요."
+    },
+    {
+      "title": "title · 제목, 직함",
+      "body": "What is the title of that movie?\n그 영화 제목이 뭐예요?"
+    },
+    {
+      "title": "extra · 추가의, 여분의",
+      "body": "Do you have an extra pen?\n여분의 펜 있어요?"
+    },
+    {
+      "title": "executive · 임원, 경영진의",
+      "body": "She became an executive at a large firm.\n그녀는 큰 회사의 임원이 됐어요."
+    },
+    {
+      "title": "sample · 견본, 샘플",
+      "body": "They gave me a free sample of the soap.\n그들은 비누 무료 샘플을 줬어요."
+    },
+    {
+      "title": "deliver · 배달하다, 전달하다",
+      "body": "The shop will deliver the food to your door.\n가게에서 음식을 집 앞까지 배달해 줄 거예요."
+    },
+    {
+      "title": "connection · 연결, 관계",
+      "body": "The internet connection is very slow today.\n오늘 인터넷 연결이 아주 느려요."
+    },
+    {
+      "title": "primary · 주요한, 초등의",
+      "body": "Her primary goal is to save money.\n그녀의 주된 목표는 돈을 모으는 거예요."
+    },
+    {
+      "title": "collect · 모으다, 수집하다",
+      "body": "He likes to collect old coins.\n그는 오래된 동전을 모으는 걸 좋아해요."
+    },
+    {
+      "title": "inform · 알리다",
+      "body": "Please inform me if the plan changes.\n계획이 바뀌면 알려 주세요."
+    },
+    {
+      "title": "principle · 원칙, 원리",
+      "body": "I have a principle of never lying.\n저는 거짓말하지 않는다는 원칙이 있어요."
+    },
+    {
+      "title": "straight · 곧은, 똑바로",
+      "body": "Draw a straight line with a ruler.\n자로 직선을 그어 보세요."
+    },
+    {
+      "title": "appeal · 호소, 매력",
+      "body": "The movie has wide appeal for young people.\n그 영화는 젊은 층에게 폭넓은 매력이 있어요."
+    },
+    {
+      "title": "highly · 매우, 높이",
+      "body": "This book is highly recommended.\n이 책은 강력히 추천돼요."
+    },
+    {
+      "title": "trust · 신뢰, 믿다",
+      "body": "I trust my friends completely.\n저는 친구들을 전적으로 믿어요."
+    },
+    {
+      "title": "flat · 평평한, 납작한",
+      "body": "The road here is long and flat.\n이곳의 길은 길고 평평해요."
+    },
+    {
+      "title": "absolutely · 전적으로, 물론",
+      "body": "You are absolutely right.\n당신 말이 전적으로 맞아요."
+    },
+    {
+      "title": "flow · 흐름, 흐르다",
+      "body": "The river flows to the sea.\n그 강은 바다로 흘러가요."
+    },
+    {
+      "title": "fair · 공정한, 박람회",
+      "body": "It is not fair to change the rules now.\n지금 규칙을 바꾸는 건 공정하지 않아요."
+    },
+    {
+      "title": "additional · 추가의",
+      "body": "Additional fees may apply.\n추가 요금이 붙을 수 있어요."
+    },
+    {
+      "title": "responsible · 책임이 있는",
+      "body": "Who is responsible for this project?\n이 프로젝트는 누가 책임지고 있나요?"
+    },
+    {
+      "title": "collection · 수집품, 모음",
+      "body": "She has a large collection of stamps.\n그녀는 우표 수집품이 많아요."
+    },
+    {
+      "title": "negative · 부정적인",
+      "body": "Try not to think so negatively.\n너무 부정적으로 생각하지 않도록 해요."
+    },
+    {
+      "title": "band · 밴드, 띠",
+      "body": "My friend plays guitar in a band.\n내 친구는 밴드에서 기타를 쳐요."
+    },
+    {
+      "title": "relative · 친척, 상대적인",
+      "body": "All my relatives came to the wedding.\n친척들이 모두 결혼식에 왔어요."
+    },
+    {
+      "title": "tour · 관광, 순회 공연",
+      "body": "We took a tour of the old city.\n우리는 구시가지를 관광했어요."
+    },
+    {
+      "title": "alternative · 대안, 대체의",
+      "body": "Is there an alternative to this plan?\n이 계획의 대안이 있나요?"
+    },
+    {
+      "title": "software · 소프트웨어",
+      "body": "You need to update the software.\n소프트웨어를 업데이트해야 해요."
+    },
+    {
+      "title": "pair · 한 쌍, 짝",
+      "body": "I bought a new pair of shoes.\n새 신발 한 켤레를 샀어요."
+    },
+    {
+      "title": "ship · 배, 배로 보내다",
+      "body": "The ship left the port at noon.\n배는 정오에 항구를 떠났어요."
+    },
+    {
+      "title": "attitude · 태도",
+      "body": "A good attitude can change your day.\n좋은 태도는 하루를 바꿀 수 있어요."
+    },
+    {
+      "title": "double · 두 배의, 두 배로 하다",
+      "body": "Please make it a double portion.\n2인분 양으로 해 주세요."
+    },
+    {
+      "title": "observe · 관찰하다, 지키다",
+      "body": "The kids observe birds in the garden.\n아이들이 정원에서 새를 관찰해요."
+    },
+    {
+      "title": "sentence · 문장, 형벌",
+      "body": "Please write a sentence using this word.\n이 단어를 써서 문장을 하나 써 보세요."
+    },
+    {
+      "title": "print · 인쇄하다",
+      "body": "Can you print this page for me?\n이 페이지를 인쇄해 줄래요?"
+    },
+    {
+      "title": "progress · 진전, 진행하다",
+      "body": "You are making good progress in English.\n영어 실력이 잘 늘고 있어요."
+    },
+    {
+      "title": "truth · 진실",
+      "body": "Please tell me the truth.\n사실대로 말해 주세요."
+    },
+    {
+      "title": "examine · 검사하다, 살펴보다",
+      "body": "The doctor will examine your eyes.\n의사가 눈을 검사할 거예요."
+    },
+    {
+      "title": "lay · 놓다, 눕히다",
+      "body": "Lay the baby gently on the bed.\n아기를 침대에 살며시 눕히세요."
+    },
+    {
+      "title": "speed · 속도",
+      "body": "The car was moving at high speed.\n차는 빠른 속도로 달리고 있었어요."
+    },
+    {
+      "title": "politics · 정치",
+      "body": "They never talk about politics at dinner.\n그들은 저녁 식사 때 정치 이야기를 하지 않아요."
+    },
+    {
+      "title": "reply · 답장, 대답하다",
+      "body": "I will reply to your email tonight.\n오늘 밤 메일에 답장할게요."
+    },
+    {
+      "title": "display · 전시하다, 화면",
+      "body": "The shop displays new shoes in the window.\n가게는 진열창에 새 신발을 전시해요."
+    },
+    {
+      "title": "transfer · 옮기다, 환승하다",
+      "body": "You need to transfer at the next station.\n다음 역에서 갈아타야 해요."
+    },
+    {
+      "title": "perfect · 완벽한",
+      "body": "The weather was perfect for a picnic.\n날씨가 소풍 가기에 완벽했어요."
+    },
+    {
+      "title": "slightly · 약간, 조금",
+      "body": "The room is slightly too warm.\n방이 조금 더워요."
+    },
+    {
+      "title": "overall · 전반적으로, 전체의",
+      "body": "Overall, I enjoyed the trip.\n전반적으로 여행이 즐거웠어요."
+    },
+    {
+      "title": "intend · 의도하다, ~할 작정이다",
+      "body": "I intend to finish this by Friday.\n금요일까지 이걸 끝낼 생각이에요."
+    },
+    {
+      "title": "user · 사용자",
+      "body": "The app has over a million users.\n그 앱은 사용자가 백만 명이 넘어요."
+    },
+    {
+      "title": "respond · 응답하다, 반응하다",
+      "body": "Please respond to my message soon.\n내 메시지에 곧 답해 주세요."
+    },
+    {
+      "title": "regular · 규칙적인, 정기적인",
+      "body": "I have regular check-ups every year.\n저는 해마다 정기 검진을 받아요."
+    },
+    {
+      "title": "physical · 신체의, 물리적인",
+      "body": "Physical exercise is good for the mind.\n신체 운동은 정신에도 좋아요."
+    },
+    {
+      "title": "apart · 떨어져, 따로",
+      "body": "The two towns are ten miles apart.\n두 마을은 10마일 떨어져 있어요."
+    },
+    {
+      "title": "suit · 양복, 어울리다",
+      "body": "That color really suits you.\n그 색이 정말 잘 어울려요."
+    },
+    {
+      "title": "federal · 연방의",
+      "body": "The federal government passed a new law.\n연방 정부가 새 법을 통과시켰어요."
+    },
+    {
+      "title": "reveal · 드러내다, 밝히다",
+      "body": "Please do not reveal the secret.\n그 비밀을 밝히지 마세요."
+    },
+    {
+      "title": "percentage · 백분율, 비율",
+      "body": "A high percentage of people agreed.\n높은 비율의 사람들이 동의했어요."
+    },
+    {
+      "title": "peace · 평화",
+      "body": "The two sides signed a peace deal.\n양측은 평화 협정에 서명했어요."
+    },
+    {
+      "title": "status · 상태, 지위",
+      "body": "Please check the status of your order.\n주문 상태를 확인해 보세요."
+    },
+    {
+      "title": "crime · 범죄",
+      "body": "Crime has dropped in this area.\n이 지역은 범죄가 줄었어요."
+    },
+    {
+      "title": "decline · 감소하다, 거절하다",
+      "body": "Sales began to decline last year.\n매출이 작년에 줄기 시작했어요."
+    },
+    {
+      "title": "decade · 10년",
+      "body": "She has lived here for a decade.\n그녀는 이곳에서 10년 동안 살았어요."
+    },
+    {
+      "title": "launch · 출시하다, 발사하다",
+      "body": "The company will launch a new phone.\n그 회사는 새 휴대폰을 출시할 거예요."
+    },
+    {
+      "title": "warn · 경고하다",
+      "body": "The sign warns people about the deep water.\n표지판은 깊은 물을 조심하라고 경고해요."
+    },
+    {
+      "title": "consumer · 소비자",
+      "body": "Consumers want lower prices.\n소비자들은 더 낮은 가격을 원해요."
+    },
+    {
+      "title": "favor · 부탁, 호의",
+      "body": "Can I ask you a favor?\n부탁 하나 해도 될까요?"
+    },
+    {
+      "title": "partner · 동반자, 파트너",
+      "body": "She is my business partner.\n그녀는 내 사업 파트너예요."
+    },
+    {
+      "title": "institution · 기관, 제도",
+      "body": "The bank is a large financial institution.\n은행은 규모가 큰 금융 기관이에요."
+    },
+    {
+      "title": "spot · 장소, 발견하다",
+      "body": "This is a nice spot for a picnic.\n여기는 소풍하기 좋은 장소예요."
+    },
+    {
+      "title": "eventually · 결국, 마침내",
+      "body": "He eventually found a job.\n그는 결국 일자리를 구했어요."
+    },
+    {
+      "title": "heat · 열, 더위",
+      "body": "I cannot stand the heat in summer.\n여름 더위를 못 참겠어요."
+    },
+    {
+      "title": "excite · 신나게 하다",
+      "body": "The big game excites the whole town.\n그 큰 경기는 온 동네를 들뜨게 해요."
+    },
+    {
+      "title": "reader · 독자",
+      "body": "The book has many readers around the world.\n그 책은 전 세계에 독자가 많아요."
+    },
+    {
+      "title": "importance · 중요성",
+      "body": "Teachers know the importance of sleep.\n교사들은 수면의 중요성을 알아요."
+    },
+    {
+      "title": "distance · 거리",
+      "body": "The distance to the airport is 30 minutes.\n공항까지 거리는 30분이에요."
+    },
+    {
+      "title": "guide · 안내하다, 안내인",
+      "body": "A guide showed us around the museum.\n안내인이 우리에게 박물관을 구경시켜 줬어요."
+    },
+    {
+      "title": "grant · 허가하다, 보조금",
+      "body": "The city granted him a building permit.\n시는 그에게 건축 허가를 내줬어요."
+    },
+    {
+      "title": "feed · 먹이를 주다",
+      "body": "I feed my cat twice a day.\n저는 고양이에게 하루에 두 번 밥을 줘요."
+    },
+    {
+      "title": "pain · 통증, 고통",
+      "body": "I have a pain in my back.\n등에 통증이 있어요."
+    },
+    {
+      "title": "sector · 분야, 부문",
+      "body": "He works in the technology sector.\n그는 기술 분야에서 일해요."
+    },
+    {
+      "title": "mistake · 실수",
+      "body": "I made a small mistake in the report.\n보고서에 작은 실수를 했어요."
+    },
+    {
+      "title": "ensure · 보장하다, 확실히 하다",
+      "body": "Please ensure that the door is locked.\n문이 잠겼는지 꼭 확인하세요."
+    },
+    {
+      "title": "satisfy · 만족시키다",
+      "body": "The service did not satisfy the customers.\n그 서비스는 고객을 만족시키지 못했어요."
+    },
+    {
+      "title": "chief · 우두머리, 주된",
+      "body": "The chief of the team made the final call.\n팀장이 최종 결정을 내렸어요."
+    },
+    {
+      "title": "expert · 전문가",
+      "body": "She is an expert on old music.\n그녀는 옛날 음악 전문가예요."
+    },
+    {
+      "title": "wave · 파도, 손을 흔들다",
+      "body": "He waved goodbye from the train.\n그는 기차에서 손을 흔들며 작별 인사를 했어요."
+    },
+    {
+      "title": "labor · 노동",
+      "body": "Hard labor is part of farm life.\n힘든 노동은 농장 생활의 일부예요."
+    },
+    {
+      "title": "surface · 표면",
+      "body": "The surface of the lake was calm.\n호수 표면은 잔잔했어요."
+    },
+    {
+      "title": "excellent · 훌륭한",
+      "body": "She did an excellent job.\n그녀는 훌륭하게 해냈어요."
+    },
+    {
+      "title": "edge · 가장자리",
+      "body": "Do not stand near the edge of the cliff.\n절벽 가장자리에 서 있지 마세요."
+    },
+    {
+      "title": "camp · 야영, 캠프",
+      "body": "We set up camp near the lake.\n우리는 호숫가에 야영지를 차렸어요."
+    },
+    {
+      "title": "audience · 관객, 청중",
+      "body": "The audience clapped for a long time.\n관객들이 오랫동안 박수를 쳤어요."
+    },
+    {
+      "title": "lift · 들어 올리다",
+      "body": "Can you help me lift this box?\n이 상자 드는 것 좀 도와줄래요?"
+    },
+    {
+      "title": "procedure · 절차",
+      "body": "Please follow the safety procedure.\n안전 절차를 따라 주세요."
+    },
+    {
+      "title": "global · 세계적인",
+      "body": "Climate change is a global problem.\n기후 변화는 세계적인 문제예요."
+    },
+    {
+      "title": "struggle · 애쓰다, 투쟁",
+      "body": "He struggled to open the heavy door.\n그는 무거운 문을 열려고 애썼어요."
+    },
+    {
+      "title": "advertise · 광고하다",
+      "body": "They advertise the new shop on TV.\n그들은 TV로 새 가게를 광고해요."
+    },
+    {
+      "title": "select · 고르다, 선택하다",
+      "body": "Please select one answer from the list.\n목록에서 답을 하나 고르세요."
+    },
+    {
+      "title": "surround · 둘러싸다",
+      "body": "Tall trees surround the small house.\n키 큰 나무들이 작은 집을 둘러싸고 있어요."
+    },
+    {
+      "title": "extent · 정도, 범위",
+      "body": "I agree with you to some extent.\n어느 정도는 당신 말에 동의해요."
+    },
+    {
+      "title": "annual · 연간의, 해마다의",
+      "body": "We hold an annual party in June.\n우리는 6월에 해마다 파티를 열어요."
+    },
+    {
+      "title": "fully · 완전히, 충분히",
+      "body": "The hotel is fully booked this week.\n그 호텔은 이번 주에 예약이 꽉 찼어요."
+    },
+    {
+      "title": "contrast · 대조, 대비하다",
+      "body": "There is a big contrast between the two cities.\n두 도시는 큰 차이가 있어요."
+    },
+    {
+      "title": "roll · 구르다, 말다",
+      "body": "The ball rolled under the sofa.\n공이 소파 밑으로 굴러갔어요."
+    },
+    {
+      "title": "reality · 현실",
+      "body": "Sometimes reality is harder than a dream.\n때로는 현실이 꿈보다 힘들어요."
+    },
+    {
+      "title": "photograph · 사진",
+      "body": "She hung a photograph on the wall.\n그녀는 벽에 사진 한 장을 걸었어요."
+    },
+    {
+      "title": "artist · 예술가, 화가",
+      "body": "The artist painted a portrait of her mother.\n그 화가는 어머니의 초상화를 그렸어요."
+    },
+    {
+      "title": "conflict · 갈등, 충돌",
+      "body": "They tried to solve the conflict calmly.\n그들은 갈등을 차분히 풀려고 했어요."
+    },
+    {
+      "title": "entire · 전체의",
+      "body": "I read the entire book in one day.\n나는 하루 만에 책 전체를 읽었어요."
+    },
+    {
+      "title": "presence · 존재, 참석",
+      "body": "Your presence at the meeting is needed.\n회의에 당신의 참석이 필요해요."
+    },
+    {
+      "title": "crowd · 군중, 붐비다",
+      "body": "A big crowd waited outside the stadium.\n많은 군중이 경기장 밖에서 기다렸어요."
+    }
+  ]
+}
