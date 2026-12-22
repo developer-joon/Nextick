@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import { resolve } from 'node:path'
 import { seedOfficial } from '../src/seed.js'
-import { templateSummary } from '../src/routes/catalog.js'
+import { templateSummary, UUID } from '../src/routes/catalog.js'
 import { createTestUser, testConfig, testPool, resetDb } from './helpers.js'
 
 let pool: pg.Pool
@@ -119,6 +119,24 @@ describe('templates', () => {
     const c = (await app.inject({ method: 'GET', url: `/v1/templates/${s.id}`, headers: auth })).json()
     expect(c.items).toEqual([])
     expect(c.cycle).toEqual({ unit: 'month', interval: 1, count: 120, weekdays: null, skipHolidays: false, workflow: null })
+  })
+
+  it('상세: 공식 템플릿은 slug로도 열린다(id는 UUID)', async () => {
+    const { app, auth } = await setup()
+    const r = await app.inject({ method: 'GET', url: '/v1/templates/travel-abroad', headers: auth })
+    expect(r.statusCode).toBe(200)
+    expect(r.json().id).toMatch(UUID)
+    expect(r.json().name).toBe('해외여행 준비 체크리스트')
+    expect((await app.inject({ method: 'GET', url: '/v1/templates/no-such-slug', headers: auth })).statusCode).toBe(404)
+  })
+
+  it('상세: 사용자가 만든 공개 템플릿은 slug로 열리지 않는다', async () => {
+    const { app, auth } = await setup()
+    const { userId: authorId } = await createTestUser(pool)
+    await pool.query(
+      `insert into templates (slug, author_id, kind, name, category_id, list_per_day, list_send_mode, published)
+       values ('user-made', $1, 'list', '내 단어', 'study', 3, 'each', true)`, [authorId])
+    expect((await app.inject({ method: 'GET', url: '/v1/templates/user-made', headers: auth })).statusCode).toBe(404)
   })
 
   it('list 상세는 앞 5개만', async () => {

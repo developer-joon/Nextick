@@ -15,6 +15,7 @@ struct HubView: View {
     @State private var path: [HubRoute] = []
     @State private var showsCategories = false
     @State private var showsCreate = false
+    @State private var showsGuide = false
     @State private var ads = NativeAdSlotStore(placement: .hub)
 
     init(session: SessionStore, routines: RoutineStore, hub: HubStore? = nil) {
@@ -38,6 +39,10 @@ struct HubView: View {
             .background(Theme.background)
             .navigationTitle("루틴 허브")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("루틴 만드는 법") { showsGuide = true }
+                        .foregroundStyle(Theme.link)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("✎ 만들기") { showsCreate = true }
                         .foregroundStyle(Theme.link)
@@ -57,6 +62,12 @@ struct HubView: View {
                                 onOpenTemplate: { path.append(.template($0)) },
                                 onHidden: { path = []; Task { await hub.reload() } })
                 }
+            }
+            .navigationDestination(isPresented: $showsGuide) {
+                AuthoringGuideView(session: session, onOpenTemplate: { id in
+                    showsGuide = false
+                    path.append(.template(id))
+                })
             }
             .navigationDestination(isPresented: $showsCategories) {
                 CategoryListView(categories: hub.categories) { category in

@@ -133,28 +133,31 @@ export function registerCatalogRoutes(app: FastifyInstance, pool: pg.Pool, auth:
 
   app.get('/v1/templates/:id', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
-    if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
-    const { rows } = await pool.query<Row>(`${SELECT} and t.id = $1 and (t.published or t.author_id = $2)${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')}`,
+    // UUID가 아니면 slug: 공식·공개 템플릿만 열린다(사용자 템플릿의 slug는 열지 않는다).
+    const bySlug = !UUID.test(id)
+    const { rows } = await pool.query<Row>(
+      `${SELECT} and ${bySlug ? 't.slug = $1 and t.is_official and t.published' : 't.id = $1 and (t.published or t.author_id = $2)'}${viewerFilter({ template: 't.id', author: 't.author_id' }, '$2')}`,
       [id, req.userId])
     const r = rows[0]
     if (!r) return reply.code(404).send({ error: 'not_found' })
+    const tid = r.id
     // 작성자가 ?edit=1로 부르면 수정 화면을 채울 수 있게 전부 준다: 항목 전체와 본문·버튼, 주기 제목·본문, 공개 여부.
     const own = r.author_id === req.userId && (req.query as { edit?: unknown }).edit === '1'
     let items: { position: number; title: string; offsetDays: number | null; fields: string[]; workflow: Workflow | null }[] = []
     if (r.kind !== 'cycle') {
       const res = await pool.query(
         `select position, title, offset_days as "offsetDays", fields, workflow${own ? ', body, button_label as "buttonLabel"' : ''}
-         from template_items where template_id = $1 order by position ${r.kind === 'list' && !own ? 'limit 5' : ''}`, [id])
+         from template_items where template_id = $1 order by position ${r.kind === 'list' && !own ? 'limit 5' : ''}`, [tid])
       items = res.rows
     }
     const edit = own
       ? (await pool.query<{ published: boolean; cycle_title: string | null; cycle_body: string | null }>(
-        'select published, cycle_title, cycle_body from templates where id = $1', [id])).rows[0]!
+        'select published, cycle_title, cycle_body from templates where id = $1', [tid])).rows[0]!
       : null
-    const liked = (await pool.query('select 1 from template_likes where user_id = $1 and template_id = $2', [req.userId, id])).rowCount! > 0
+    const liked = (await pool.query('select 1 from template_likes where user_id = $1 and template_id = $2', [req.userId, tid])).rowCount! > 0
     const comments = (await pool.query<{ n: number }>(
       `select count(*)::int as n from comments c where c.template_id = $1 and c.hidden_at is null
-       ${viewerFilter({ comment: 'c.id', author: 'c.user_id' }, '$2')}`, [id, req.userId])).rows[0]!.n
+       ${viewerFilter({ comment: 'c.id', author: 'c.user_id' }, '$2')}`, [tid, req.userId])).rows[0]!.n
     return {
       ...toSummary(r),
       sourceNote: r.source_note, originAuthorNickname: r.origin_author_nickname, likes: r.likes, liked, comments,
