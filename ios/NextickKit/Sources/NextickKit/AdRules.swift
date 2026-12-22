@@ -13,14 +13,13 @@ public enum AdUnits {
 }
 
 public enum AdSlots {
-    private static let slots: [Int: Int] = [2: 0, 12: 1, 22: 2]
-
     public static func isAdAfter(index: Int, count: Int) -> Bool {
         index < count && slotNumber(afterIndex: index) != nil
     }
 
     public static func slotNumber(afterIndex: Int) -> Int? {
-        slots[afterIndex]
+        guard afterIndex >= 2, (afterIndex - 2) % 10 == 0 else { return nil }
+        return (afterIndex - 2) / 10
     }
 }
 

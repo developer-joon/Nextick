@@ -15,6 +15,11 @@ final class AdRulesTests: XCTestCase {
         XCTAssertEqual((0..<3).filter { AdSlots.isAdAfter(index: $0, count: 3) }, [2])
         XCTAssertEqual(AdSlots.slotNumber(afterIndex: 12), 1)
         XCTAssertNil(AdSlots.slotNumber(afterIndex: 5))
+        XCTAssertEqual(AdSlots.slotNumber(afterIndex: 32), 3)
+        XCTAssertEqual(AdSlots.slotNumber(afterIndex: 102), 10)
+        XCTAssertTrue(AdSlots.isAdAfter(index: 32, count: 40))
+        XCTAssertFalse(AdSlots.isAdAfter(index: 32, count: 32))
+        XCTAssertNil(AdSlots.slotNumber(afterIndex: 0))
     }
 
     func testTrackingPrimer() {
