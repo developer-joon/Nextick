@@ -188,6 +188,8 @@ enum ProviderSignIn {
             .first(where: \.isKeyWindow)
     }
 
+    static var rootHasNoPresentedViewController: Bool { keyWindow?.rootViewController?.presentedViewController == nil }
+
     static func topViewController() -> UIViewController? {
         var top = keyWindow?.rootViewController
         while let presented = top?.presentedViewController { top = presented }

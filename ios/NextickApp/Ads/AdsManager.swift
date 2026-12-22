@@ -21,6 +21,8 @@ final class AdsManager {
     private var sdkStarted = false
     private var inflight: Task<Void, Never>?
     private var pendingTrackingPrimer = false
+    private var primerWaiter: Task<Void, Never>?
+    private var isClosingPrimer = false
     private static let trackingPrimerShownKey = "trackingPrimerShown"
 
     private init() {}
@@ -48,6 +50,9 @@ final class AdsManager {
     }
 
     func closeTrackingPrimer() async {
+        guard !isClosingPrimer else { return }
+        isClosingPrimer = true
+        defer { isClosingPrimer = false }
         UserDefaults.standard.set(true, forKey: Self.trackingPrimerShownKey)
         showsTrackingPrimer = false
         // The system prompt does not appear while the cover is still animating out or the app is inactive.
@@ -61,17 +66,25 @@ final class AdsManager {
             trackingUndetermined: ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
             alreadyShown: UserDefaults.standard.bool(forKey: Self.trackingPrimerShownKey),
             otherPrimerShowing: SessionStore.shared.showsNotificationPrimer || isConsentFormShowing)
-        guard allowed, !showsTrackingPrimer else { return }
-        pendingTrackingPrimer = false
-        // Let the start sheet finish dismissing; a cover cannot present over a sheet.
-        Task {
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !SessionStore.shared.showsNotificationPrimer, !isConsentFormShowing else {
-                pendingTrackingPrimer = true
-                return
+        guard allowed, !showsTrackingPrimer, primerWaiter == nil else { return }
+        // Wait (bounded) until nothing else is presented; a cover cannot present over a sheet/cover.
+        primerWaiter = Task {
+            defer { primerWaiter = nil }
+            for _ in 0..<50 {
+                if Task.isCancelled { return }
+                if isNothingPresented { break }
+                try? await Task.sleep(for: .milliseconds(200))
             }
+            guard isNothingPresented else { return } // stays pending; next trigger retries
+            pendingTrackingPrimer = false
             showsTrackingPrimer = true
         }
+    }
+
+    private var isNothingPresented: Bool {
+        !SessionStore.shared.showsNotificationPrimer && !isConsentFormShowing
+            && UIApplication.shared.applicationState == .active
+            && ProviderSignIn.rootHasNoPresentedViewController
     }
 
     func unitID(_ placement: AdPlacement) -> String {
@@ -86,6 +99,7 @@ final class AdsManager {
         }
         isConsentFormShowing = false
         await updateState()
+        retryTrackingPrimer()
     }
 
     private func performRefresh() async {
@@ -109,6 +123,7 @@ final class AdsManager {
             isConsentFormShowing = false
         }
         await updateState()
+        retryTrackingPrimer()
     }
 
     private func updateState() async {
