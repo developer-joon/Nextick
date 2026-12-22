@@ -57,7 +57,6 @@ targets:
           - CFBundleURLSchemes: ["kakao$(KAKAO_NATIVE_APP_KEY)"]
         LSApplicationQueriesSchemes: [kakaokompassauth, kakaolink]
         GADApplicationIdentifier: ca-app-pub-2281035356217685~4498098800
-        GADDelayAppMeasurementInit: true
         NSUserTrackingUsageDescription: 허용하면 관심사에 맞는 광고가 나와요. 거절해도 모든 기능을 그대로 쓸 수 있어요.
         SKAdNetworkItems:
           - SKAdNetworkIdentifier: cstr6suwn9.skadnetwork

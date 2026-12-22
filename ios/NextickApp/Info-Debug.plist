@@ -37,8 +37,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>GADDelayAppMeasurementInit</key>
-	<true/>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-2281035356217685~4498098800</string>
 	<key>NSUserTrackingUsageDescription</key>
