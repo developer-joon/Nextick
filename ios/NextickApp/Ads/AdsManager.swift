@@ -1,5 +1,6 @@
 import GoogleMobileAds
 import NextickKit
+import AppTrackingTransparency
 import Observation
 import StoreKit
 import UIKit
@@ -14,10 +15,13 @@ final class AdsManager {
     private(set) var canRequestAds = false
     private(set) var showsPrivacyOptions = false
     private(set) var isConsentFormShowing = false
+    private(set) var showsTrackingPrimer = false
 
     private var isProduction: Bool?
     private var sdkStarted = false
     private var inflight: Task<Void, Never>?
+    private var pendingTrackingPrimer = false
+    private static let trackingPrimerShownKey = "trackingPrimerShown"
 
     private init() {}
 
@@ -27,6 +31,47 @@ final class AdsManager {
         inflight = task
         await task.value
         inflight = nil
+    }
+
+    /// Called after a routine start succeeds. Shows ㊻ once, or remembers to when ㉓/UMP closes.
+    func routineStarted() {
+        guard !UserDefaults.standard.bool(forKey: Self.trackingPrimerShownKey),
+              ATTrackingManager.trackingAuthorizationStatus == .notDetermined else { return }
+        pendingTrackingPrimer = true
+        presentTrackingPrimerIfAllowed()
+    }
+
+    /// Called when ㉓ closes: shows ㊻ if a routine start asked for it earlier.
+    func retryTrackingPrimer() {
+        guard pendingTrackingPrimer else { return }
+        presentTrackingPrimerIfAllowed()
+    }
+
+    func closeTrackingPrimer() async {
+        UserDefaults.standard.set(true, forKey: Self.trackingPrimerShownKey)
+        showsTrackingPrimer = false
+        // The system prompt does not appear while the cover is still animating out or the app is inactive.
+        try? await Task.sleep(for: .milliseconds(700))
+        while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(300)) }
+        _ = await ATTrackingManager.requestTrackingAuthorization()
+    }
+
+    private func presentTrackingPrimerIfAllowed() {
+        let allowed = TrackingPrimerRule.shouldShow(
+            trackingUndetermined: ATTrackingManager.trackingAuthorizationStatus == .notDetermined,
+            alreadyShown: UserDefaults.standard.bool(forKey: Self.trackingPrimerShownKey),
+            otherPrimerShowing: SessionStore.shared.showsNotificationPrimer || isConsentFormShowing)
+        guard allowed, !showsTrackingPrimer else { return }
+        pendingTrackingPrimer = false
+        // Let the start sheet finish dismissing; a cover cannot present over a sheet.
+        Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !SessionStore.shared.showsNotificationPrimer, !isConsentFormShowing else {
+                pendingTrackingPrimer = true
+                return
+            }
+            showsTrackingPrimer = true
+        }
     }
 
     func unitID(_ placement: AdPlacement) -> String {

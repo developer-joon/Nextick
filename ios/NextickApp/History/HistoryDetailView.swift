@@ -207,6 +207,7 @@ struct HistoryDetailView: View {
         showsRestart = false
         routines.selectedTab = .home
         routines.selectedRoutineID = id
+        AdsManager.shared.routineStarted()
         dismiss()
         return id
     }

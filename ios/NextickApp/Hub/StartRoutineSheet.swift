@@ -308,6 +308,7 @@ struct StartRoutineSheet: View {
         await routines.reload()
         routines.selectedTab = .home
         routines.selectedRoutineID = id
+        AdsManager.shared.routineStarted()
         return id
     }
 

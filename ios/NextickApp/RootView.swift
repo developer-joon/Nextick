@@ -47,6 +47,12 @@ struct RootView: View {
                 }
                 store.openedLink = nil
             }
+            .onChange(of: store.showsNotificationPrimer) { _, shows in
+                if !shows { AdsManager.shared.retryTrackingPrimer() }
+            }
+            .fullScreenCover(isPresented: Binding(get: { AdsManager.shared.showsTrackingPrimer }, set: { _ in })) {
+                TrackingPrimerView { Task { await AdsManager.shared.closeTrackingPrimer() } }
+            }
             .fullScreenCover(isPresented: Binding(get: { store.showsNotificationPrimer }, set: { _ in })) {
                 NotificationPrimerView(
                     enable: { Task { await store.closeNotificationPrimer(enable: true) } },
