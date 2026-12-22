@@ -6,6 +6,7 @@ struct HistoryView: View {
     let session: SessionStore
     let routines: RoutineStore
     @State private var store: HistoryStore
+    @State private var ads = NativeAdSlotStore(placement: .history)
 
     init(session: SessionStore, routines: RoutineStore, store: HistoryStore? = nil) {
         self.session = session
@@ -51,21 +52,34 @@ struct HistoryView: View {
                     stat("끝낸 루틴", value: "\(store.items?.count ?? 0)")
                     stat("평균 달성률", value: store.averageRate.map { "\($0)%" } ?? "-")
                 }
-                ForEach(store.groups, id: \.year) { group in
+                let groups = store.groups
+                let total = groups.reduce(0) { $0 + $1.items.count }
+                ForEach(Array(groups.enumerated()), id: \.element.year) { groupIndex, group in
                     Text(verbatim: String(group.year))
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.tertiaryText)
                         .padding(.top, 8)
-                    ForEach(group.items) { item in
+                    // Cards are counted across year groups.
+                    let offset = groups[..<groupIndex].reduce(0) { $0 + $1.items.count }
+                    ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
                         NavigationLink(value: item) { HistoryCard(item: item) }
                             .buttonStyle(.plain)
+                            .loadsAd(ads, afterIndex: offset + index, count: total)
+                        if let slot = AdSlots.slotNumber(afterIndex: offset + index),
+                           AdSlots.isAdAfter(index: offset + index, count: total),
+                           let ad = ads.ad(slot: slot) {
+                            NativeAdCard(ad: ad)
+                        }
                     }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
-        .refreshable { await store.reload() }
+        .refreshable {
+            await store.reload()
+            ads.reset()
+        }
     }
 
     private func stat(_ label: LocalizedStringKey, value: String) -> some View {

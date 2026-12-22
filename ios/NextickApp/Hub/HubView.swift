@@ -15,6 +15,7 @@ struct HubView: View {
     @State private var path: [HubRoute] = []
     @State private var showsCategories = false
     @State private var showsCreate = false
+    @State private var ads = NativeAdSlotStore(placement: .hub)
 
     init(session: SessionStore, routines: RoutineStore, hub: HubStore? = nil) {
         self.session = session
@@ -71,6 +72,10 @@ struct HubView: View {
         .task(id: hub.query) { await hub.search() }
         .onChange(of: hub.sort) { Task { await hub.reload() } }
         .onChange(of: hub.categoryID) { Task { await hub.reload() } }
+        // A reload (search, sort, category, refresh) replaces the list: drop its ads. Paging only appends.
+        .onChange(of: hub.templates.map(\.id)) { old, new in
+            if !new.starts(with: old) { ads.reset() }
+        }
         .onChange(of: routines.openTemplateID, initial: true) { _, id in
             guard let id else { return }
             path = [.template(id)]
@@ -130,10 +135,16 @@ struct HubView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .padding(.top, 40)
         } else {
-            ForEach(hub.templates) { template in
+            ForEach(Array(hub.templates.enumerated()), id: \.element.id) { index, template in
                 Button { path.append(.template(template.id)) } label: { HubCard(template: template, likes: hub.likes(for: template)) }
                     .buttonStyle(.plain)
                     .task { await hub.loadMoreIfNeeded(current: template) }
+                    .loadsAd(ads, afterIndex: index, count: hub.templates.count)
+                if let slot = AdSlots.slotNumber(afterIndex: index),
+                   AdSlots.isAdAfter(index: index, count: hub.templates.count),
+                   let ad = ads.ad(slot: slot) {
+                    NativeAdCard(ad: ad)
+                }
             }
             if hub.isLoading { ProgressView().padding() }
         }
