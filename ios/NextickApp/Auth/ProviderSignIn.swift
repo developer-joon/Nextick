@@ -188,7 +188,7 @@ enum ProviderSignIn {
             .first(where: \.isKeyWindow)
     }
 
-    private static func topViewController() -> UIViewController? {
+    static func topViewController() -> UIViewController? {
         var top = keyWindow?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top

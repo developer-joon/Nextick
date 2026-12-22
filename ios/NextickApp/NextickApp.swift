@@ -20,6 +20,7 @@ struct NextickApp: App {
             if phase == .active {
                 Task { await store.appBecameActive() }
                 Task { await refresh() }
+                Task { await AdsManager.shared.refreshConsent() }
             }
         }
         .onChange(of: store.isSignedIn) { _, signedIn in

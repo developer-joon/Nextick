@@ -25,6 +25,7 @@ struct MyInfoView: View {
     @State private var reloadToken = 0
     @State private var showsProfileEdit = false
     @State private var watchReady = false
+    private let ads = AdsManager.shared
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -42,6 +43,9 @@ struct MyInfoView: View {
                     LabeledContent("Watch 연결 상태", value: watchReady ? String(localized: "연결됨") : String(localized: "연결 안 됨"))
                     row("약관 · 개인정보") { path.append(.privacy) }
                     row("자료 출처 · 문의하기") { path.append(.sources) }
+                    if ads.showsPrivacyOptions {
+                        Button("광고 설정") { Task { await ads.presentPrivacyOptions() } }
+                    }
                 }
                 Section {
                     Button("로그아웃") { Task { await store.logout() } }
