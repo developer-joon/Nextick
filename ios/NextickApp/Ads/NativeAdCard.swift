@@ -121,9 +121,10 @@ private final class NativeAdCardView: NativeAdView {
 }
 
 extension View {
-    /// Requests the ad that follows this list row, if one belongs there. Re-runs after `reset()`.
+    /// Requests the ad that follows this list row, if one belongs there.
+    /// Re-runs after `reset()` and when ads become allowed (consent/environment finish after the list appears).
     func loadsAd(_ store: NativeAdSlotStore, afterIndex index: Int, count: Int) -> some View {
-        task(id: store.generation) {
+        task(id: [store.generation, AdsManager.shared.canRequestAds ? 1 : 0]) {
             if let slot = AdSlots.slotNumber(afterIndex: index), AdSlots.isAdAfter(index: index, count: count) {
                 store.load(slot: slot)
             }
