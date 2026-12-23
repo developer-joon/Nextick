@@ -10,6 +10,7 @@ import { SOURCES } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
 import type { ApnsClient } from './apns.js'
 import { purgeResolved } from '../community/moderation.js'
+import { notifyMissed } from '../connections/responses.js'
 import { viewerFilter } from '../community/viewer.js'
 import { finishRoutines } from '../routines/finish.js'
 import { quietUntil } from './dnd.js'
@@ -239,6 +240,8 @@ export async function runOnce(
   // 제공처 호출은 이 두 단계에서만 한다(발송 루프는 캐시만 읽는다).
   await prefetchData(deps, now)
   await resolveDue(deps, now)
+  // 미응답 푸시를 대기열에 넣어 아래 메시지 루프가 같은 회차에 보낸다.
+  await notifyMissed(deps.pool, now)
   for (let i = 0; i < batchSize && !shouldStop(); i++) {
     const outcome = await processOne(deps, now)
     if (!outcome) break

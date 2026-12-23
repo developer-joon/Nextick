@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { notifyDone } from '../connections/responses.js'
+import { withTx } from '../db.js'
 
 type CompletionBody = {
   deliveryId: string
@@ -48,7 +50,11 @@ export function registerCompletionRoutes(
          returning id, delivery_id, completed_at`,
         [deliveryId, req.userId, source, completedAt],
       )
-      if (inserted.rows[0]) return reply.code(201).send(toBody(inserted.rows[0]))
+      if (inserted.rows[0]) {
+        // 보낸 알림이면 보낸 사람에게 응답 푸시를 넣는다(한 번만).
+        await withTx(pool, (c) => notifyDone(c, deliveryId, new Date()))
+        return reply.code(201).send(toBody(inserted.rows[0]))
+      }
       const existing = await pool.query<Row>(
         `select id, delivery_id, completed_at from completions where delivery_id = $1 and user_id = $2`,
         [deliveryId, req.userId],
