@@ -27,6 +27,8 @@ final class SessionStore {
     var openedRoutine: RoutineLink?
     /// Set by a community notification tap (`link` in the payload); RootView routes it and clears it.
     var openedLink: PushLink?
+    /// An active connection whose consent notice this device has not shown yet; RootView presents it once.
+    private(set) var pendingConsent: Connection?
 
     private let authSession: AuthSession
     /// Completions not yet accepted by the server; survives relaunch.
@@ -194,6 +196,7 @@ final class SessionStore {
         lastPushedAccessToken = nil
         openedRoutine = nil
         openedLink = nil
+        pendingConsent = nil
         await completions.clear()
         UNUserNotificationCenter.current().setNotificationCategories([])
         WatchBridge.shared.signOut()
@@ -205,6 +208,25 @@ final class SessionStore {
         await refreshMe()
         await syncCategories()
         await syncTimeZone()
+        await checkConnectionConsent()
+    }
+
+    /// The code creator sees the consent notice the next time the app opens after a connection forms.
+    func checkConnectionConsent() async {
+        guard isSignedIn, pendingConsent == nil,
+              let active = try? await call({ try await $0.connections() }).active else { return }
+        noteUnseenConnection(in: active)
+    }
+
+    func noteUnseenConnection(in active: [Connection]) {
+        guard pendingConsent == nil else { return }
+        pendingConsent = active.first { !ConnectionConsent.isSeen($0.id) }
+    }
+
+    /// Called when the notice is dismissed.
+    func consentShown() {
+        if let id = pendingConsent?.id { ConnectionConsent.markSeen(id) }
+        pendingConsent = nil
     }
 
     /// Shows ㉓ once per install, and only while the system permission is still undecided.

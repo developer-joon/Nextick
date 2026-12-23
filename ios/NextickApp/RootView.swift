@@ -27,7 +27,10 @@ struct RootView: View {
             }
             .tint(Theme.link)
             .preferredColorScheme(.dark)
-            .task { await store.checkNotificationPrimer() }
+            .task {
+                await store.checkNotificationPrimer()
+                await store.checkConnectionConsent()
+            }
             .onChange(of: store.openedRoutine, initial: true) { _, link in
                 guard let link else { return }
                 routines.selectedTab = .home
@@ -51,6 +54,14 @@ struct RootView: View {
             }
             .onChange(of: store.showsNotificationPrimer) { _, shows in
                 if !shows { AdsManager.shared.retryTrackingPrimer() }
+            }
+            // Waits until the primers are closed so it never collides with those covers.
+            .alert("\(ConnectionConsent.name(store.pendingConsent?.partner.nickname)) 님과 연결됐어요.", isPresented: Binding(
+                get: { store.pendingConsent != nil && !store.showsNotificationPrimer && !AdsManager.shared.showsTrackingPrimer },
+                set: { if !$0 { store.consentShown() } })) {
+                Button("확인", role: .cancel) {}
+            } message: {
+                Text("서로 알림을 보낼 수 있고, 상대가 내 응답 시각을 볼 수 있어요.")
             }
             .fullScreenCover(isPresented: Binding(get: { AdsManager.shared.showsTrackingPrimer }, set: { _ in })) {
                 TrackingPrimerView { Task { await AdsManager.shared.closeTrackingPrimer() } }

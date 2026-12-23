@@ -13,8 +13,6 @@ struct ConnectionsView: View {
     @State private var loaded = false
     @State private var loadFailed = false
     @State private var reloadToken = 0
-    /// The connection the code creator has not been told about yet.
-    @State private var consent: Connection?
 
     var body: some View {
         Group {
@@ -32,12 +30,6 @@ struct ConnectionsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { reloadToken += 1 }
         .task(id: reloadToken) { await load() }
-        .alert("\(ConnectionConsent.name(consent?.partner.nickname)) 님과 연결됐어요.", isPresented: Binding(
-            get: { consent != nil }, set: { if !$0 { consent = nil } })) {
-            Button("확인", role: .cancel) {}
-        } message: {
-            Text("서로 알림을 보낼 수 있고, 상대가 내 응답 시각을 볼 수 있어요.")
-        }
     }
 
     private var content: some View {
@@ -97,10 +89,7 @@ struct ConnectionsView: View {
             active = result.active
             ended = result.ended
             loaded = true
-            if consent == nil, let unseen = active.first(where: { !ConnectionConsent.isSeen($0.id) }) {
-                ConnectionConsent.markSeen(unseen.id)
-                consent = unseen
-            }
+            session.noteUnseenConnection(in: active)
         } catch {
             if !(error is CancellationError) { loadFailed = true }
         }
@@ -108,7 +97,7 @@ struct ConnectionsView: View {
 }
 
 /// Which connections this device has already shown the "상대가 내 응답 시각을 볼 수 있어요" notice for.
-/// The person who entered the code saw it on the confirm screen; the code creator sees it once on 연결.
+/// The person who entered the code saw it on the confirm screen; the code creator sees it once, from RootView.
 enum ConnectionConsent {
     private static let key = "connections.consentSeen"
 
