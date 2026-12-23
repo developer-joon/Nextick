@@ -62,11 +62,21 @@ function scheduleText(s: ReminderSchedule): string {
   return `${days} ${hhmm(s.minutes)}`
 }
 
+// 활성 연결을 잠그고 돌려준다. 끊기(endConnection)와 같은 순서(연결 → 루틴)로 잠가서
+// 끊는 중에 알림이 생기거나 교착이 나지 않게 한다. 끊기가 먼저 커밋되면 다시 확인해서 null이 된다.
+async function lockConnection(c: PoolClient, connectionId: string, userId: string) {
+  const { rows } = await c.query<{ id: string; kind: string; partnerId: string }>(
+    `select id, kind, case when user_a = $2 then user_b else user_a end as "partnerId"
+     from connections where id = $1 and ended_at is null and user_a is not null and user_b is not null
+       and $2 in (user_a, user_b) for update`, [connectionId, userId])
+  return rows[0] ?? null
+}
+
 // 받는 사람의 루틴으로 보낸 알림을 만든다. 시각은 받는 사람 시간대로 해석한다.
 export async function createReminder(
   c: PoolClient, senderId: string, connectionId: string, input: ReminderInput, now: Date,
 ): Promise<ReminderResult> {
-  const conn = await activeConnectionFor(c, connectionId, senderId)
+  const conn = await lockConnection(c, connectionId, senderId)
   if (!conn) return 'not_found'
   const banned = findBannedWord({ title: input.title, body: input.body, buttonLabel: input.buttonLabel })
   if (banned) return { bannedField: banned.field }
@@ -76,8 +86,7 @@ export async function createReminder(
   const zone = users.find((u) => u.id === conn.partnerId)!.time_zone ?? 'Asia/Seoul'
   const s = input.schedule
   if (s.type === 'once' && DateTime.fromISO(s.date, { zone }).plus({ minutes: s.minutes }).toJSDate() <= now) return 'in_past'
-  // 동시에 만들어도 10개를 넘지 않게 연결 단위로 줄 세운다.
-  await c.query('select 1 from connections where id = $1 for update', [connectionId])
+  // 연결을 잠갔으므로 동시에 만들어도 10개를 넘지 않는다.
   const active = await c.query<{ n: number }>(
     `select count(*)::int as n from routines where connection_id = $1 and sender_id = $2 and status = 'active'`,
     [connectionId, senderId])
@@ -111,7 +120,7 @@ async function stop(c: PoolClient, routineId: string, by: 'sender' | 'recipient'
 export async function replaceReminder(
   c: PoolClient, senderId: string, connectionId: string, routineId: string, input: ReminderInput, now: Date,
 ): Promise<ReminderResult> {
-  if (!(await activeConnectionFor(c, connectionId, senderId))) return 'not_found'
+  if (!(await lockConnection(c, connectionId, senderId))) return 'not_found'
   const old = await c.query(
     `select 1 from routines where id = $1 and connection_id = $2 and sender_id = $3 and status = 'active' for update`,
     [routineId, connectionId, senderId])
@@ -127,7 +136,7 @@ export async function replaceReminder(
 export async function stopReminder(
   c: PoolClient, senderId: string, connectionId: string, routineId: string, now: Date,
 ): Promise<boolean> {
-  if (!(await activeConnectionFor(c, connectionId, senderId))) return false
+  if (!(await lockConnection(c, connectionId, senderId))) return false
   const r = await c.query(
     `select 1 from routines where id = $1 and connection_id = $2 and sender_id = $3
        and (status = 'active' or stopped_by = 'recipient') for update`, [routineId, connectionId, senderId])

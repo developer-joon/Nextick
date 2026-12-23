@@ -10,6 +10,7 @@ export type DeliveryRow = {
   unitKey?: string | null
   routineName?: string
   hasData?: boolean // 워크플로우 알림이면 true(앱이 알림 상세를 연다)
+  snooze?: boolean // false면 미루기 버튼이 없는 카테고리(연결로 받은 알림)
 }
 
 const MAX_PAYLOAD_BYTES = 4096
@@ -33,7 +34,7 @@ function build(d: DeliveryRow, title: string, body: string): object {
     aps: {
       alert: { title, body },
       sound: 'default',
-      category: categoryIdFor(d.buttonLabel),
+      category: categoryIdFor(d.buttonLabel, { snooze: d.snooze }),
       'thread-id': d.routineId,
     },
     deliveryId: d.id,

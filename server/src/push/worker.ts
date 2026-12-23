@@ -167,6 +167,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     const row: DeliveryRow = {
       id: d.id, routineId: d.routine_id, title: outcome?.title ?? d.title, body: outcome?.body ?? d.body,
       buttonLabel: d.button_label, sendAt: d.send_at, unitKey: d.unit_key, routineName: d.routine_name, hasData: w !== null,
+      snooze: d.sender_id === null,
     }
     const expiration = new Date(d.base_at.getTime() + MAX_AGE_MS)
     const r = await sendToDevices(c, deps, d.user_id, d.attempts, now, buildPayload(row), { collapseId: d.id, expiration })

@@ -60,8 +60,8 @@ describe('dev flow', () => {
     const labels = (await a.inject({ url: '/v1/me/button-labels', headers: auth })).json().labels
     expect(labels).toEqual(
       expect.arrayContaining([
-        { label: '완료', categoryId: 'nt.727333ab0740' },
-        { label: '외웠어요', categoryId: 'nt.544f59751e2d' },
+        { label: '완료', categoryId: 'nt.727333ab0740', snooze: true },
+        { label: '외웠어요', categoryId: 'nt.544f59751e2d', snooze: true },
       ]),
     )
     expect(labels).toHaveLength(2)
@@ -83,7 +83,7 @@ describe('dev flow', () => {
     await add(' 읽었어요 ', 'pending', null)
     await add('완료 ', 'pending', null)
     const labels = (await a.inject({ url: '/v1/me/button-labels', headers: auth })).json().labels
-    expect(labels[0]).toEqual({ label: '완료', categoryId: 'nt.727333ab0740' })
+    expect(labels[0]).toEqual({ label: '완료', categoryId: 'nt.727333ab0740', snooze: true })
     expect(labels).toHaveLength(3)
     expect(labels.map((l: { label: string }) => l.label.trim()).sort()).toEqual(['완료', '외웠어요', '읽었어요'].sort())
     expect(new Set(labels.map((l: { categoryId: string }) => l.categoryId)).size).toBe(3)

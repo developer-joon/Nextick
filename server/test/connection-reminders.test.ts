@@ -6,6 +6,9 @@ import { buildApp } from '../src/app.js'
 import { createApnsClient } from '../src/push/apns.js'
 import { runOnce } from '../src/push/worker.js'
 import { responseState } from '../src/connections/reminders.js'
+import { endConnection } from '../src/connections/store.js'
+import { withTx } from '../src/db.js'
+import { categoryIdFor } from '../src/push/category.js'
 import { createTestUser, noDataEnv, resetDb, startFakeApns, testConfig, testPool } from './helpers.js'
 
 let pool: pg.Pool
@@ -133,6 +136,35 @@ describe('보낸 알림 만들기', () => {
     expect(r.statusCode).toBe(404)
   })
 
+  it('끊긴 연결에는 만들기·바꾸기·멈추기가 404', async () => {
+    const a = app()
+    const { A, connectionId } = await pair(a)
+    const { routineId } = (await send(a, A, connectionId, input())).json()
+    expect((await a.inject({ method: 'DELETE', url: `/v1/connections/${connectionId}`, headers: A.auth })).statusCode).toBe(204)
+    expect((await send(a, A, connectionId, input())).statusCode).toBe(404)
+    const url = `/v1/connections/${connectionId}/reminders/${routineId}`
+    expect((await a.inject({ method: 'PUT', url, headers: A.auth, payload: input() })).statusCode).toBe(404)
+    expect((await a.inject({ method: 'DELETE', url, headers: A.auth })).statusCode).toBe(404)
+  })
+
+  it('만들기·바꾸기와 연결 끊기가 동시에 돌아도 끊긴 연결에 활성 알림이 남지 않는다', async () => {
+    const a = app()
+    for (let i = 0; i < 5; i++) {
+      const { A, connectionId } = await pair(a)
+      const { routineId } = (await send(a, A, connectionId, input())).json()
+      await Promise.all([
+        send(a, A, connectionId, input({ title: '동시' })),
+        a.inject({ method: 'PUT', url: `/v1/connections/${connectionId}/reminders/${routineId}`, headers: A.auth, payload: input({ title: '바꿈' }) }),
+        withTx(pool, (c) => endConnection(c, connectionId, new Date())),
+      ])
+      const left = await pool.query(
+        `select 1 from routines where connection_id = $1 and status = 'active'
+         union all select 1 from deliveries d join routines r on r.id = d.routine_id
+          where r.connection_id = $1 and d.status = 'pending'`, [connectionId])
+      expect(left.rowCount).toBe(0)
+    }
+  })
+
   it('B에게 connection_new push_messages 한 줄이 생긴다', async () => {
     const a = app()
     const { A, B, connectionId } = await pair(a)
@@ -175,11 +207,14 @@ describe('받은 알림', () => {
     const a = app()
     const { A, B, connectionId } = await pair(a)
     await send(a, A, connectionId, input({ buttonLabel: '출발했어요' }))
-    const r = (await a.inject({ method: 'GET', url: '/v1/me/button-labels', headers: B.auth })).json()
-    expect(JSON.stringify(r)).toContain('출발했어요')
+    const { labels } = (await a.inject({ method: 'GET', url: '/v1/me/button-labels', headers: B.auth })).json()
+    // 받은 알림은 미루기 없는 카테고리(.n)로 따로 등록한다.
+    expect(labels).toContainEqual({ label: '출발했어요', categoryId: `${categoryIdFor('출발했어요')}.n`, snooze: false })
+    expect(labels).toContainEqual({ label: '완료', categoryId: categoryIdFor('완료'), snooze: true })
+    expect(labels.some((l: { categoryId: string }) => l.categoryId === categoryIdFor('출발했어요'))).toBe(false)
   })
 
-  it('B가 PATCH/DELETE/restart/snooze 하면 400 sent_reminder', async () => {
+  it('B가 PATCH/DELETE/restart/snooze/share 하면 400 sent_reminder', async () => {
     const a = app()
     const { A, B, connectionId } = await pair(a)
     const { routineId } = (await send(a, A, connectionId, input())).json()
@@ -189,6 +224,7 @@ describe('받은 알림', () => {
       { method: 'DELETE' as const, url: `/v1/routines/${routineId}` },
       { method: 'POST' as const, url: `/v1/routines/${routineId}/restart`, payload: { notifyTime: '09:00', timeZone: 'Asia/Seoul', startDate: '2030-01-01' } },
       { method: 'POST' as const, url: `/v1/deliveries/${deliveryId}/snooze` },
+      { method: 'POST' as const, url: `/v1/routines/${routineId}/share`, payload: {} },
     ]
     for (const c of calls) {
       const r = await a.inject({ ...c, headers: B.auth })
@@ -313,6 +349,8 @@ describe('워커', () => {
     expect(r.sent).toBe(1)
     const req = fake.requests.find((x) => x.path.endsWith('/tok'))!
     expect(JSON.stringify(req.body)).toContain(`${await nickname(A)} · 약 먹기`)
+    // 받은 알림에는 미루기가 없는 카테고리를 쓴다.
+    expect(req.body.aps.category).toBe(`${categoryIdFor('먹었어요')}.n`)
     const row = (await pool.query('select status, last_error from deliveries where routine_id = $1', [routineId])).rows[0]
     expect(row).toEqual({ status: 'sent', last_error: null })
   })

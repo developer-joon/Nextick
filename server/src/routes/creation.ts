@@ -122,6 +122,8 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
         `select * from routines where id = $1 and user_id = $2 and kind <> 'test' and status <> 'deleted'`,
         [id, req.userId])).rows[0]
       if (!r) return 'not_found' as const
+      // 연결로 받은 알림은 다른 사람이 쓴 문구라 공유할 수 없다.
+      if (r.connection_id) return 'sent_reminder' as const
       const origin = r.template_id
         ? (await c.query<{ source_note: string; hidden: boolean }>(
           'select source_note, hidden_at is not null as hidden from templates where id = $1', [r.template_id])).rows[0]
@@ -135,6 +137,7 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
     })
     if (res === 'not_found') return reply.code(404).send({ error: 'not_found' })
     if (res === 'hidden') return reply.code(409).send({ error: 'hidden' })
+    if (res === 'sent_reminder') return reply.code(400).send({ error: res })
     if ('templateId' in res) return reply.code(201).send({ templateId: res.templateId })
     if (res.error === 'banned_word') return reply.code(422).send(res)
     return reply.code(400).send(res)
@@ -144,7 +147,7 @@ export function registerCreationRoutes(app: FastifyInstance, pool: pg.Pool, auth
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type RoutineRow = {
-  id: string; template_id: string | null; kind: 'date' | 'cycle' | 'list'; emoji: string; button_label: string
+  id: string; template_id: string | null; connection_id: string | null; kind: 'date' | 'cycle' | 'list'; emoji: string; button_label: string
   date_label: string | null; cycle_unit: string | null; cycle_interval: number | null; cycle_count: number | null
   cycle_title: string | null; cycle_body: string | null; cycle_weekdays: number[] | null; skip_holidays: boolean; list_per_day: number | null; list_send_mode: string | null
   list_format: string | null; list_columns: string[] | null; workflow: Workflow | null

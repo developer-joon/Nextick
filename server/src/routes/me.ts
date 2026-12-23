@@ -274,25 +274,29 @@ export function registerMeRoutes(
 
   app.get('/v1/me/button-labels', { preHandler: auth }, async (req) => {
     // 카테고리 등록은 전체 교체라서, 이미 도착한 알림(최근 24시간 발송분)의 버튼도 남겨야 한다.
-    const { rows } = await pool.query<{ button_label: string }>(
-      `select distinct button_label from deliveries
-        where user_id = $1
-          and (status = 'pending' or (status = 'sent' and sent_at > now() - interval '24 hours'))`,
+    // received: 연결로 받은 알림이면 미루기 없는 카테고리(snooze false)로 따로 등록한다.
+    const { rows } = await pool.query<{ button_label: string; received: boolean }>(
+      `select distinct d.button_label, r.connection_id is not null as received
+         from deliveries d join routines r on r.id = d.routine_id
+        where d.user_id = $1
+          and (d.status = 'pending' or (d.status = 'sent' and d.sent_at > now() - interval '24 hours'))`,
       [req.userId],
     )
     // 같은 카테고리 ID(공백·정규화 차이)는 하나만 남긴다. "완료"가 맨 앞.
-    const active = await pool.query<{ button_label: string }>(
-      `select r.button_label from routines r where r.user_id = $1 and r.status = 'active' and r.kind <> 'test' and r.button_label is not null
+    const active = await pool.query<{ button_label: string; received: boolean }>(
+      `select r.button_label, r.connection_id is not null as received from routines r
+        where r.user_id = $1 and r.status = 'active' and r.kind <> 'test' and r.button_label is not null
        union
-       select i.button_label from routine_items i join routines r on r.id = i.routine_id
+       select i.button_label, false from routine_items i join routines r on r.id = i.routine_id
         where r.user_id = $1 and r.status = 'active' and r.kind <> 'test' and i.button_label is not null`,
       [req.userId],
     )
-    const byCategory = new Map<string, string>()
-    for (const label of [DEFAULT_LABEL, ...rows.map((r) => r.button_label), ...active.rows.map((r) => r.button_label)]) {
-      const categoryId = categoryIdFor(label)
-      if (!byCategory.has(categoryId)) byCategory.set(categoryId, label)
+    const byCategory = new Map<string, { label: string; snooze: boolean }>()
+    for (const r of [{ button_label: DEFAULT_LABEL, received: false }, ...rows, ...active.rows]) {
+      const snooze = !r.received
+      const categoryId = categoryIdFor(r.button_label, { snooze })
+      if (!byCategory.has(categoryId)) byCategory.set(categoryId, { label: r.button_label, snooze })
     }
-    return { labels: [...byCategory].map(([categoryId, label]) => ({ label, categoryId })) }
+    return { labels: [...byCategory].map(([categoryId, { label, snooze }]) => ({ label, categoryId, snooze })) }
   })
 }
