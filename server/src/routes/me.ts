@@ -6,6 +6,7 @@ import { appleFailureLog, type AppleClient } from '../accounts/apple.js'
 import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { findBannedWord } from '../content/filter.js'
+import { exportReminders } from '../connections/reminders.js'
 import { normalizeNickname } from '../accounts/nickname.js'
 import { deleteUser } from '../accounts/deleteUser.js'
 import { withTx } from '../db.js'
@@ -252,6 +253,13 @@ export function registerMeRoutes(
         `select u.nickname from blocks b join users u on u.id = b.blocked_id where b.user_id = $1 order by b.created_at`)).map((r) => r.nickname),
       likes: (await q<{ template_id: string }>(
         'select template_id from template_likes where user_id = $1 order by created_at')).map((r) => r.template_id),
+      // 상대가 탈퇴했으면 닉네임은 null이다.
+      connections: await q(
+        `select c.kind, u.nickname as "partnerNickname", c.created_at as "createdAt", c.ended_at as "endedAt"
+           from connections c left join users u on u.id = case when c.user_a = $1 then c.user_b else c.user_a end
+          where c.user_a = $1 or c.user_b = $1 order by c.created_at, c.id`),
+      sentReminders: await exportReminders(pool, 'sent', uid),
+      receivedReminders: await exportReminders(pool, 'received', uid),
     }
   })
 

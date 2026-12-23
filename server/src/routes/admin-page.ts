@@ -29,7 +29,7 @@ h1{font-size:18px}nav button{margin-right:6px}nav button.on{font-weight:700;text
 const JS = `'use strict'
 const $ = (id) => document.getElementById(id)
 const KEY = 'nextickAdminKey'
-const LABEL = { template: '루틴', comment: '댓글', user: '사용자' }
+const LABEL = { template: '루틴', comment: '댓글', user: '사용자', sent_reminder: '보낸 알림' }
 const REASON = { abuse: '욕설·괴롭힘', spam: '스팸·광고', false_info: '잘못된 정보', copyright: '저작권', other: '기타' }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = String(text); if (cls) e.className = cls; return e }
 const when = (s) => s ? new Date(s).toLocaleString('ko-KR') : ''
@@ -61,7 +61,8 @@ async function loadReports() {
     const a = el('div', null, 'actions')
     if (r.open) {
       const path = r.targetType === 'template' ? 'templates' : r.targetType === 'comment' ? 'comments' : 'users'
-      a.append(btn(r.targetType === 'user' ? '이용 제한' : '숨기기', async () => {
+      // 보낸 알림은 숨기지 않는다. 작성자 이용 제한이나 닫기로 처리한다.
+      if (r.targetType !== 'sent_reminder') a.append(btn(r.targetType === 'user' ? '이용 제한' : '숨기기', async () => {
         const why = reason(); if (!why) return
         await api('POST', '/admin/' + path + '/' + r.targetId + (r.targetType === 'user' ? '/suspend' : '/hide'), { reason: why }); await loadReports()
       }))

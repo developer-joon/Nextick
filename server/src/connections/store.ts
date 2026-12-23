@@ -34,6 +34,10 @@ export async function createCode(
 
 type FoundCode = { userId: string; kind: string; nickname: string }
 
+// 코드를 만든 사람(cc.user_id)과 입력한 사람(me) 사이에 어느 방향이든 차단이 없을 때.
+const notBlocked = (me: string) => `not exists (select 1 from blocks b
+  where (b.user_id = cc.user_id and b.blocked_id = ${me}) or (b.user_id = ${me} and b.blocked_id = cc.user_id))`
+
 // 코드를 확인한다. 틀린 코드는 실패로 기록한다(호출한 트랜잭션이 커밋돼야 남는다).
 async function lookupCode(
   c: PoolClient, userId: string, code: string, now: Date,
@@ -46,7 +50,7 @@ async function lookupCode(
   if (failures.rows[0]!.n >= MAX_FAILURES) return 'too_many_attempts'
   const found = (await c.query<FoundCode>(
     `select cc.user_id as "userId", cc.kind, u.nickname from connection_codes cc join users u on u.id = cc.user_id
-     where cc.code = $1 and cc.expires_at > $2`, [code, now])).rows[0]
+     where cc.code = $1 and cc.expires_at > $2 and ${notBlocked('$3')}`, [code, now, userId])).rows[0]
   if (!found) {
     await c.query('insert into connection_code_failures (user_id, created_at) values ($1, $2)', [userId, now])
     return 'invalid_code'
@@ -69,8 +73,10 @@ export async function connect(
   if (typeof found === 'string') return found
   // 교착을 피하려고 id 순서로 잠근다.
   await c.query('select 1 from users where id = any($1::uuid[]) order by id for update', [[userId, found.userId]])
-  // 잠그는 사이에 다른 사람이 코드를 썼거나 새 코드가 만들어졌을 수 있다.
-  const still = await c.query('select 1 from connection_codes where code = $1 and user_id = $2', [code, found.userId])
+  // 잠그는 사이에 다른 사람이 코드를 썼거나, 새 코드가 만들어졌거나, 차단됐을 수 있다.
+  const still = await c.query(
+    `select 1 from connection_codes cc where cc.code = $1 and cc.user_id = $2 and ${notBlocked('$3')}`,
+    [code, found.userId, userId])
   if (still.rowCount === 0) return 'invalid_code'
   if (await hasCouple(c, [userId, found.userId])) return 'already_connected'
   const { rows } = await c.query<{ id: string }>(

@@ -57,6 +57,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
               case g."targetType"
                 when 'template' then (select t.author_id from templates t where t.id = g."targetId")
                 when 'comment' then (select c.user_id from comments c where c.id = g."targetId")
+                when 'sent_reminder' then (select rt.sender_id from routines rt where rt.id = g."targetId")
                 else g."targetId" end as "authorId"
        from (select r.target_type as "targetType", r.target_id as "targetId", count(*)::int as count,
                     jsonb_build_object(${['abuse', 'spam', 'false_info', 'copyright', 'other']
@@ -72,7 +73,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: pg.Pool, adminAp
   // 조치 없이 대상의 열린 신고를 닫는다(문제가 없다고 본 경우). 신고한 사람의 숨김은 그대로다.
   app.post('/admin/reports/resolve', opts, async (req, reply) => {
     const { targetType, targetId } = (req.body ?? {}) as Record<string, unknown>
-    if (typeof targetType !== 'string' || !['template', 'comment', 'user'].includes(targetType)
+    if (typeof targetType !== 'string' || !['template', 'comment', 'user', 'sent_reminder'].includes(targetType)
       || typeof targetId !== 'string' || !UUID.test(targetId)) return reply.code(400).send({ error: 'invalid_input' })
     const { rowCount } = await pool.query(
       'update reports set resolved_at = now() where target_type = $1 and target_id = $2 and resolved_at is null', [targetType, targetId])

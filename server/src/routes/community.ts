@@ -4,6 +4,7 @@ import type { AuthHook } from '../auth.js'
 import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { findBannedWord } from '../content/filter.js'
+import { endConnectionsBetween } from '../connections/store.js'
 import { withTx } from '../db.js'
 import { enqueuePush } from '../push/messages.js'
 import { SELECT, UUID, toSummary, type Row } from './catalog.js'
@@ -12,7 +13,7 @@ const TEMPLATE_VF = viewerFilter({ template: 't.id', author: 't.author_id' }, '$
 const COMMENT_VF = viewerFilter({ comment: 'c.id', author: 'c.user_id' }, '$2')
 // 보는 사람($2)에게 보이는 템플릿($1). 상세와 같은 조건이다.
 const VISIBLE_TEMPLATE = `from templates t where t.id = $1 and t.hidden_at is null and (t.published or t.author_id = $2)${TEMPLATE_VF}`
-const REPORT_TYPES = ['template', 'comment', 'user']
+const REPORT_TYPES = ['template', 'comment', 'user', 'sent_reminder']
 const REPORT_REASONS = ['abuse', 'spam', 'false_info', 'copyright', 'other']
 const PAGE = 30
 const chars = (s: string) => [...s].length
@@ -151,6 +152,7 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       await withTx(pool, async (c) => {
         await c.query('insert into blocks (user_id, blocked_id) values ($1, $2) on conflict do nothing', [req.userId, id])
         await c.query('delete from follows where user_id = $1 and target_id = $2', [req.userId, id])
+        await endConnectionsBetween(c, req.userId, id, new Date())
       })
     } else {
       await pool.query('delete from blocks where user_id = $1 and blocked_id = $2', [req.userId, id])
@@ -188,7 +190,10 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
       : targetType === 'comment'
         ? `select c.user_id as owner from comments c join templates t on t.id = c.template_id
            where c.id = $1 and c.hidden_at is null and t.hidden_at is null and (t.published or t.author_id = $2)${COMMENT_VF}${TEMPLATE_VF}`
-        : `select u.id as owner from users u where u.id = $1${viewerFilter({ author: 'u.id' }, '$2')}`
+        : targetType === 'sent_reminder'
+          // 받은 알림은 받는 사람만 신고한다. 보낸 사람이 탈퇴했으면 대상이 없다.
+          ? 'select sender_id as owner from routines where id = $1 and user_id = $2 and sender_id is not null'
+          : `select u.id as owner from users u where u.id = $1${viewerFilter({ author: 'u.id' }, '$2')}`
     const target = (await pool.query<{ owner: string | null }>(owner, params)).rows[0]
     if (!target) return reply.code(404).send({ error: 'not_found' })
     if (target.owner === req.userId) return reply.code(400).send({ error: 'self_report' })

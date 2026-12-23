@@ -178,6 +178,16 @@ const toReminder = (r: ReminderRow) => ({
   active: r.status === 'active', stoppedBy: r.stopped_by,
 })
 
+// 내 데이터 받기: 내가 보낸 알림(sender_id) 또는 받은 알림(user_id). 멈춘 것도 모두 넣는다.
+export async function exportReminders(q: Pool | PoolClient, side: 'sent' | 'received', userId: string) {
+  const where = side === 'sent' ? 'sender_id = $1' : 'user_id = $1 and connection_id is not null'
+  const { rows } = await q.query<ReminderRow & { created_at: Date }>(
+    `select id, name, cycle_body, button_label, response_minutes, cycle_unit, start_date::text as start_date,
+            notify_minutes, cycle_weekdays, status, stopped_by, created_at
+     from routines where ${where} order by created_at, id`, [userId])
+  return rows.map((r) => ({ ...toReminder(r), createdAt: r.created_at }))
+}
+
 // 연결 상세. 알림 목록은 활성인 것과 받는 사람이 끈 것만 보인다(보낸 사람이 멈추거나 바꾼 것은 빠진다).
 export async function connectionDetail(q: Pool | PoolClient, userId: string, connectionId: string, now: Date) {
   const conn = await activeConnectionFor(q, connectionId, userId)

@@ -293,7 +293,7 @@ describe('GET /v1/me/export', () => {
     expect(r.statusCode).toBe(200)
     expect(r.headers['content-disposition']).toBe('attachment; filename="nextick-export.json"')
     const j = r.json()
-    expect(Object.keys(j)).toEqual(['exportedAt', 'profile', 'settings', 'routines', 'templates', 'comments', 'following', 'blocks', 'likes'])
+    expect(Object.keys(j)).toEqual(['exportedAt', 'profile', 'settings', 'routines', 'templates', 'comments', 'following', 'blocks', 'likes', 'connections', 'sentReminders', 'receivedReminders'])
     expect(j.profile).toMatchObject({ bio: '소개' })
     expect(j.settings).toMatchObject({ notifyRoutine: true })
     expect(j.routines).toHaveLength(1)

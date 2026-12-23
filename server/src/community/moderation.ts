@@ -13,11 +13,12 @@ export async function assertActive(c: Db, userId: string): Promise<boolean> {
   return !rows[0]?.suspended
 }
 
-// 대상 요약 SQL 식: 루틴 이름, 댓글 앞부분, 사용자 닉네임. type·id는 SQL 식이다.
+// 대상 요약 SQL 식: 루틴 이름, 댓글 앞부분, 사용자 닉네임, 보낸 알림 제목. type·id는 SQL 식이다.
 export const targetNameSql = (type: string, id: string) => `case ${type}
   when 'template' then (select tn.name from templates tn where tn.id = ${id})
   when 'comment' then (select left(cn.body, 60) from comments cn where cn.id = ${id})
-  when 'user' then (select un.nickname from users un where un.id = ${id}) end`
+  when 'user' then (select un.nickname from users un where un.id = ${id})
+  when 'sent_reminder' then (select rn.name from routines rn where rn.id = ${id}) end`
 
 // 숨김·정지 한 건을 한 트랜잭션 안에서 처리한다: 대상 표시, 조치 기록, 신고 처리 완료, 작성자 푸시.
 // 대상이 없으면 'not_found', 이미 숨김·정지 상태면 'conflict'.
