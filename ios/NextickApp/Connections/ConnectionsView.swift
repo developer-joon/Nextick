@@ -91,7 +91,9 @@ struct ConnectionsView: View {
             loaded = true
             session.noteUnseenConnection(in: active)
         } catch {
-            if !(error is CancellationError) { loadFailed = true }
+            // 화면이 뜰 때 onAppear가 reloadToken을 올려 첫 요청이 취소된다(URLError.cancelled). 실패로 보지 않는다.
+            if Task.isCancelled || error is CancellationError { return }
+            loadFailed = true
         }
     }
 }
