@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './routes/auth.js'
 import { registerCatalogRoutes } from './routes/catalog.js'
 import { registerCommunityRoutes } from './routes/community.js'
 import { registerCompletionRoutes } from './routes/completions.js'
+import { registerConnectionRoutes } from './routes/connections.js'
 import { registerCreationRoutes } from './routes/creation.js'
 import { registerDataRoutes } from './routes/data.js'
 import { registerDeliveryRoutes } from './routes/deliveries.js'
@@ -43,6 +44,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerDeliveryRoutes(app, deps.pool, auth)
   registerCatalogRoutes(app, deps.pool, auth)
   registerCommunityRoutes(app, deps.pool, auth)
+  registerConnectionRoutes(app, deps.pool, auth)
   registerRoutineRoutes(app, deps.pool, auth, dataEnvFromConfig(deps.config))
   registerCreationRoutes(app, deps.pool, auth)
   registerDataRoutes(app, deps.pool, dataEnvFromConfig(deps.config), auth)
