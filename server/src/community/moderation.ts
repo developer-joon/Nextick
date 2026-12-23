@@ -53,7 +53,7 @@ export async function applyAction(
     push = { body: `내 댓글이 운영 정책에 따라 숨겨졌어요. 사유: ${reason}`, link: { type: 'my_actions' } }
   } else {
     const u = (await c.query<{ suspended: boolean }>(
-      'select suspended_at is not null as suspended from users where id = $1 for update', [id])).rows[0]
+      'select suspended_at is not null as suspended from users where id = $1 for no key update', [id])).rows[0]
     if (!u) return 'not_found'
     if (u.suspended) return 'conflict'
     await c.query('update users set suspended_at = $2 where id = $1', [id, now])

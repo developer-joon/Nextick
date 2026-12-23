@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
+import { applyAction } from '../src/community/moderation.js'
 import { createTestUser, resetDb, testConfig, testPool } from './helpers.js'
 
 let pool: pg.Pool
@@ -137,6 +138,30 @@ describe('정지', () => {
     }
     expect(await routine(routineId)).toEqual({ status: 'active', stopped_by: null })
     expect((await pool.query('select 1 from connection_code_failures')).rowCount).toBe(0)
+    await a.close()
+  })
+
+  it('알림 만들기의 외래키 잠금(KEY SHARE)이 걸린 동안에도 정지가 사용자 행에서 기다리지 않는다', async () => {
+    const a = app()
+    const { A } = await pair(a)
+    const other = await pool.connect()
+    try {
+      // 연결을 먼저 잠그고 routines를 넣는 트랜잭션이 users에 거는 잠금과 같다.
+      await other.query('begin')
+      await other.query('select 1 from users where id = $1 for key share', [A.userId])
+      const c = await pool.connect()
+      try {
+        await c.query('begin')
+        await c.query(`set local lock_timeout = '1s'`)
+        expect(await applyAction(c, 'user', A.userId, '욕설', new Date())).toBe('ok')
+        await c.query('commit')
+      } finally {
+        c.release()
+      }
+    } finally {
+      await other.query('rollback')
+      other.release()
+    }
     await a.close()
   })
 })
