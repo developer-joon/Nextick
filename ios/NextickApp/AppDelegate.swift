@@ -22,7 +22,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        // 새 보낸 알림 안내: its button label may be new to this device.
+        if case .routine = PushLink(userInfo: notification.request.content.userInfo) {
+            Task { @MainActor in await SessionStore.shared.syncCategories() }
+        }
+        return [.banner, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -39,6 +43,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let link = PushLink(userInfo: userInfo)
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier, link != .none {
             await MainActor.run { SessionStore.shared.openedLink = link }
+            if case .routine = link { Task { @MainActor in await SessionStore.shared.syncCategories() } }
             return
         }
         guard let deliveryId = userInfo["deliveryId"] as? String else { return }

@@ -32,6 +32,11 @@ struct RoutineDetailView: View {
     @State private var showsSharedBanner = false
     @State private var didFocus = false
     @State private var openDelivery: DeliveryLink?
+    @State private var confirmsMute = false
+    @State private var showsReport = false
+    @State private var reported = false
+    @State private var asksEndConnection = false
+    @State private var actionFailed = false
 
     var body: some View {
         Group {
@@ -49,7 +54,17 @@ struct RoutineDetailView: View {
         .background(Theme.background)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if detail?.status == "active" {
+            if let d = detail, d.sender != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if d.status == "active" { Button("이 알림 끄기") { confirmsMute = true } }
+                        Button("신고", role: .destructive) { showsReport = true }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                    .accessibilityLabel("더보기")
+                }
+            } else if detail?.status == "active" {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("수정") { showsEdit = true }
@@ -109,6 +124,24 @@ struct RoutineDetailView: View {
         .sheet(isPresented: $showsDelete, onDismiss: { if deleted { dismiss() } }) {
             DeleteRoutineSheet(upcomingCount: upcomingCount) { try await deleteRoutine() }
         }
+        .sheet(isPresented: $showsReport, onDismiss: {
+            if reported { reported = false; asksEndConnection = true }
+        }) {
+            ReportSheet(target: ReportTarget(type: .sentReminder, id: routineID), session: session) { reported = true }
+        }
+        .alert("이 알림을 끌까요?", isPresented: $confirmsMute) {
+            Button("끄기", role: .destructive) { Task { await mute() } }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("보낸 사람에게 꺼졌다고 보여요.")
+        }
+        .alert("연결도 끊을까요?", isPresented: $asksEndConnection) {
+            Button("연결 끊기", role: .destructive) { Task { await endConnection() } }
+            Button("아니요", role: .cancel) {}
+        }
+        .alert("잠시 후 다시 시도해 주세요.", isPresented: $actionFailed) {
+            Button("확인", role: .cancel) {}
+        }
     }
 
     // MARK: - Layout
@@ -117,9 +150,13 @@ struct RoutineDetailView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if d.status == "stopped" {
+                    if d.status == "stopped", d.sender == nil {
                         stopped(d)
                     } else {
+                        if let sender = d.sender {
+                            Text("\(ConnectionConsent.name(sender.nickname)) 님이 보낸 알림")
+                                .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).padding(.bottom, 8)
+                        }
                         header(d).padding(.bottom, 8)
                         switch d.kind {
                         case .date: dateUnits(d)
@@ -236,7 +273,7 @@ struct RoutineDetailView: View {
         let pastUnits = d.units.filter { !upcomingKeys.contains($0.unitKey) && ($0.state != .upcoming || isDone($0)) }
             .sorted { ($0.sendAt ?? .distantPast) > ($1.sendAt ?? .distantPast) }
         if !upcoming.isEmpty {
-            sectionLabel(String(localized: "다음 납입"))
+            sectionLabel(d.sender == nil ? String(localized: "다음 납입") : String(localized: "다음 알림"))
             ForEach(Array(upcoming.enumerated()), id: \.element.unitKey) { index, u in
                 row(u, d, trailing: u.sendAt.map(DayFormat.monthDay.string) ?? "",
                     titleColor: index == 0 ? .white : Theme.tertiaryText,
@@ -437,6 +474,32 @@ struct RoutineDetailView: View {
             await session.complete(deliveryId: deliveryId, source: .app)
             await load()
             await routines.reload()
+        }
+    }
+
+    /// The recipient turns a received reminder off; it leaves the routine list.
+    private func mute() async {
+        do {
+            try await session.call { try await $0.muteReceived(routineID: routineID) }
+            await routines.reload()
+            dismiss()
+        } catch {
+            if isGone(error) { dismiss() } else { actionFailed = true }
+        }
+    }
+
+    /// After reporting a received reminder: ends the connection with its sender, found by partner id.
+    private func endConnection() async {
+        guard let senderID = detail?.sender?.id else { return }
+        do {
+            let active = try await session.call { try await $0.connections() }.active
+            if let connection = active.first(where: { $0.partner.id == senderID }) {
+                try await session.call { try await $0.endConnection(id: connection.id) }
+            }
+            await routines.reload()
+            dismiss()
+        } catch {
+            if isGone(error) { dismiss() } else { actionFailed = true }
         }
     }
 

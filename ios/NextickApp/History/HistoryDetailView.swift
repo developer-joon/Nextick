@@ -105,15 +105,18 @@ struct HistoryDetailView: View {
             .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button { showsRestart = true } label: {
-                Text("다시 하기")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+            // A received reminder can't be restarted by its recipient.
+            if d.sender == nil {
+                Button { showsRestart = true } label: {
+                    Text("다시 하기")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .padding(16)
+                .background(Theme.background)
             }
-            .padding(16)
-            .background(Theme.background)
         }
     }
 

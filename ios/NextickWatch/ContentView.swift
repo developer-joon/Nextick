@@ -1,7 +1,7 @@
 import NextickKit
 import SwiftUI
 
-/// ⑩ Today list: tap to complete, long press for `내일 다시`.
+/// ⑩ Today list: tap to complete, long press for `내일 다시` (not on received reminders).
 struct ContentView: View {
     @ObservedObject private var store = WatchSessionStore.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -44,6 +44,8 @@ struct ContentView: View {
         let done = unit.state == .done || unit.deliveryId.map(store.doneLocally.contains) == true
         let actionable = !done && unit.deliveryId != nil && (unit.state == .upcoming || unit.state == .missed)
         let skipped = unit.state == .skipped
+        // 보낸 알림에는 미루기가 없다.
+        let snoozable = actionable && unit.sender == nil
         return HStack(spacing: 6) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle").opacity(skipped ? 0 : 1)
             Text(unit.title).lineLimit(2).strikethrough(done)
@@ -55,10 +57,10 @@ struct ContentView: View {
         .opacity(unit.state == .past || skipped ? 0.45 : 1)
         .contentShape(Rectangle())
         .onTapGesture { if actionable { complete(unit) } }
-        .onLongPressGesture { if actionable { snoozing = unit } }
+        .onLongPressGesture { if snoozable { snoozing = unit } }
         .accessibilityAddTraits(actionable ? .isButton : [])
         .accessibilityAction { if actionable { complete(unit) } }
-        .accessibilityAction(named: "내일 다시") { if actionable { snooze(unit) } }
+        .accessibilityActions { if snoozable { Button("내일 다시") { snooze(unit) } } }
         .listRowBackground(Theme.cardGradient(for: unit.routineId).clipShape(RoundedRectangle(cornerRadius: 12)))
     }
 

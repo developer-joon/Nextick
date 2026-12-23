@@ -13,6 +13,9 @@ struct ConnectionDetailView: View {
     @State private var confirmsEnd = false
     @State private var ending = false
     @State private var failure: CommunityFailure?
+    @State private var composing = false
+    @State private var editing: SentReminder?
+    @State private var changed = false
 
     var body: some View {
         Group {
@@ -38,6 +41,12 @@ struct ConnectionDetailView: View {
             Text("연결을 끊으면 서로 보낸 알림이 모두 멈춰요")
         }
         .task { if detail == nil { await load() } }
+        .sheet(isPresented: $composing, onDismiss: reloadIfChanged) {
+            SendReminderView(connectionID: connectionID, editing: nil, session: session) { changed = true }
+        }
+        .sheet(item: $editing, onDismiss: reloadIfChanged) { reminder in
+            SendReminderView(connectionID: connectionID, editing: reminder, session: session) { changed = true }
+        }
     }
 
     private func content(_ detail: ConnectionDetail) -> some View {
@@ -52,14 +61,17 @@ struct ConnectionDetailView: View {
                 header("보낸 알림")
                 if detail.sent.isEmpty { empty("보낸 알림이 없어요") }
                 ForEach(detail.sent) { reminder in
-                    card {
-                        Text(verbatim: reminder.title).font(.system(size: 16, weight: .semibold))
-                        Text("\(reminder.schedule.text) · 응답 \(reminder.responseMinutes)분")
-                            .font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
-                        if reminder.stoppedBy == "recipient" {
-                            Text("상대가 이 알림을 껐어요").font(.system(size: 13)).foregroundStyle(Theme.warning)
+                    Button { editing = reminder } label: {
+                        card {
+                            Text(verbatim: reminder.title).font(.system(size: 16, weight: .semibold))
+                            Text("\(reminder.schedule.text) · 응답 \(reminder.responseMinutes)분")
+                                .font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+                            if reminder.stoppedBy == "recipient" {
+                                Text("상대가 이 알림을 껐어요").font(.system(size: 13)).foregroundStyle(Theme.warning)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
 
                 header("받은 알림")
@@ -90,13 +102,20 @@ struct ConnectionDetailView: View {
                     }
                 }
 
+                Button { composing = true } label: {
+                    Text("알림 보내기").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 16)
+
                 Button { confirmsEnd = true } label: {
                     Text("연결 끊기").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.destructive)
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
                 }
                 .buttonStyle(.plain)
                 .disabled(ending)
-                .padding(.top, 16)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -133,6 +152,12 @@ struct ConnectionDetailView: View {
         case .missed: Theme.tertiaryText
         case .undelivered: Theme.warning
         }
+    }
+
+    private func reloadIfChanged() {
+        guard changed else { return }
+        changed = false
+        Task { await load() }
     }
 
     private func load() async {

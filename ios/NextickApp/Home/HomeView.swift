@@ -1,5 +1,7 @@
 import NextickKit
 import SwiftUI
+import UIKit
+import UserNotifications
 
 /// ② 홈, with ㊷'s offline banner and retry screen.
 struct HomeView: View {
@@ -7,6 +9,8 @@ struct HomeView: View {
     let session: SessionStore
 
     @State private var path = NavigationPath()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var notificationsOff = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -32,7 +36,19 @@ struct HomeView: View {
             store.focusDeliveryID = nil
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if store.isOffline, store.routines != nil { OfflineBanner() }
+            VStack(spacing: 0) {
+                if store.isOffline, store.routines != nil { OfflineBanner() }
+                if notificationsOff, store.routines?.contains(where: { $0.sender != nil }) == true {
+                    NotificationsOffBanner()
+                }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            guard phase == .active else { return }
+            Task {
+                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                notificationsOff = status == .denied || status == .notDetermined
+            }
         }
     }
 
@@ -84,6 +100,11 @@ struct RoutineCard: View {
                     Text(verbatim: "\(routine.emoji) \(routine.name)")
                         .font(.system(size: 14))
                         .opacity(0.85)
+                    if let sender = routine.sender {
+                        Text("\(ConnectionConsent.name(sender.nickname)) 님이 보냄")
+                            .font(.system(size: 12))
+                            .opacity(0.75)
+                    }
                     Text(headline).font(.system(size: 20, weight: .bold))
                 }
                 .lineLimit(1)
@@ -159,6 +180,26 @@ private struct OfflineBanner: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
             .background(Theme.offlineBanner)
+    }
+}
+
+/// Received reminders can't arrive while notifications are off; the sender would only see 응답 없음.
+private struct NotificationsOffBanner: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("보낸 알림을 받으려면 알림을 켜 주세요")
+                .font(.system(size: 13, weight: .bold))
+            Spacer(minLength: 8)
+            Button("설정") {
+                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Theme.link)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Theme.surface)
     }
 }
 
