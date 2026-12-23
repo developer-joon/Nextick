@@ -2,6 +2,7 @@ import type pg from 'pg'
 import { viewerFilter } from '../community/viewer.js'
 
 export type PushKind = 'comment' | 'new_routine' | 'new_follower' | 'moderation'
+  | 'connection_new' | 'connection_done' | 'connection_missed'
 
 // 푸시 대기열에 한 줄을 넣는다. 보내는 일은 워커가 한다. actorId는 알림을 일으킨 사용자(운영 알림은 없음).
 export async function enqueuePush(

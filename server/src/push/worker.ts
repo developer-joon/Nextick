@@ -40,6 +40,7 @@ type DueRow = {
   routine_status: string
   completed: boolean
   notify_routine: boolean
+  sender_id: string | null
   holiday: boolean
 } & Quiet
 
@@ -110,7 +111,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     const due = await c.query<DueRow>(
       `select d.id, d.routine_id, d.user_id, d.title, d.body, d.button_label, d.send_at, d.attempts, d.unit_key,
               coalesce(d.deferred_until, d.send_at) as base_at,
-              r.name as routine_name, r.status as routine_status,
+              r.name as routine_name, r.status as routine_status, r.sender_id,
               u.notify_routine, u.time_zone, u.dnd_start, u.dnd_end,
               r.skip_holidays and r.kind = 'cycle' and exists (select 1 from holidays h
                 where h.day = (d.send_at at time zone coalesce(r.time_zone, u.time_zone, 'Asia/Seoul'))::date) as holiday,
@@ -137,7 +138,8 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
       return 'skipped'
     }
     // 루틴 알림을 끈 사용자: 보내지 않고 보낸 것으로 닫아서 앱에서 체크하고 목록형 재계획이 쓴 것으로 본다.
-    if (!d.notify_routine) {
+    // 연결로 받은 알림은 이 설정과 상관없이 보낸다(받은 알림은 하나씩 끈다).
+    if (!d.notify_routine && d.sender_id === null) {
       await c.query(`update deliveries set status = 'sent', sent_at = $2, last_error = 'muted' where id = $1`, [d.id, now])
       return 'muted'
     }

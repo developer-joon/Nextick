@@ -9,7 +9,10 @@ type Q = Pool | PoolClient
 type Row = RoutineRow & {
   id: string; emoji: string; date_label: string | null; status: string; category_id: string | null
   finished_at: Date | null; deleted_at: Date | null; updated_at: Date; workflow: Workflow | null
+  sender: Sender
 }
+// 연결로 받은 알림이면 보낸 사람. 일반 루틴은 null.
+type Sender = { id: string; nickname: string | null } | null
 type Item = ItemRow & { workflow: Workflow | null }
 type Delivery = {
   id: string; routine_id: string; unit_key: string | null; status: string; title: string
@@ -27,14 +30,15 @@ export type RoutineSummary = {
   id: string; name: string; emoji: string; kind: 'date' | 'cycle' | 'list'; status: string
   dateLabel: string | null; baseDate: string | null
   next: { title: string; sendAt: string } | null
-  ddays: number | null; progress: Progress; streak: number | null
+  ddays: number | null; progress: Progress; streak: number | null; sender: Sender
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
 async function load(q: Q, where: string, params: unknown[]) {
   const routines = (await q.query<Row>(
-    `select *, base_date::text as base_date_text, start_date::text as start_date_text
+    `select *, base_date::text as base_date_text, start_date::text as start_date_text,
+            (select json_build_object('id', s.id, 'nickname', s.nickname) from users s where s.id = routines.sender_id) as sender
      from routines where kind <> 'test' and ${where}`, params)).rows
   const ids = routines.map((r) => r.id)
   const items = new Map<string, Item[]>()
@@ -119,6 +123,7 @@ async function summarize(q: Q, b: Built, now: Date): Promise<RoutineSummary> {
       ? Math.round(DateTime.fromISO(r.base_date_text!, { zone: r.time_zone }).startOf('day').diff(today, 'days').days) : null,
     progress: b.progress,
     streak: r.kind === 'list' ? await streakOf(q, b, now) : null,
+    sender: r.sender,
   }
 }
 
@@ -187,7 +192,7 @@ export async function listToday(q: Q, userId: string, timeZone: string, now: Dat
   return buildAll(l).flatMap((b) => b.units
     .filter((u) => DateTime.fromJSDate(u.at, { zone: timeZone }).toISODate() === today)
     .map((u) => ({
-      routineId: b.row.id, routineName: b.row.name, emoji: b.row.emoji, unitKey: u.unitKey, title: u.title,
+      routineId: b.row.id, routineName: b.row.name, emoji: b.row.emoji, sender: b.row.sender, unitKey: u.unitKey, title: u.title,
       buttonLabel: u.buttonLabel, sendAt: u.at.toISOString(), state: u.state, deliveryId: u.deliveryId, at: u.at,
     })))
     .sort((a, b) => +a.at - +b.at)

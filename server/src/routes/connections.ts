@@ -1,6 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import {
+  connectionDetail, createReminder, muteReceived, parseReminderInput, replaceReminder, stopReminder, type ReminderResult,
+} from '../connections/reminders.js'
 import { activeConnectionFor, connect, createCode, endConnection, previewCode } from '../connections/store.js'
 import { withTx } from '../db.js'
 import { UUID } from './catalog.js'
@@ -8,6 +11,16 @@ import { UUID } from './catalog.js'
 const STATUS = { invalid_code: 404, self_code: 400, already_connected: 409, too_many_attempts: 429 } as const
 const fail = (reply: FastifyReply, error: keyof typeof STATUS) => reply.code(STATUS[error]).send({ error })
 const field = (body: unknown, key: string): unknown => (body as Record<string, unknown> | null)?.[key]
+const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' })
+
+// 보낸 알림 만들기·바꾸기 결과를 응답으로 옮긴다.
+function sendReminderResult(reply: FastifyReply, r: ReminderResult, okCode: number) {
+  if (r === 'not_found') return notFound(reply)
+  if (r === 'limit_reached') return reply.code(409).send({ error: r })
+  if (r === 'in_past') return reply.code(400).send({ error: r })
+  if ('bannedField' in r) return reply.code(400).send({ error: 'banned_word', field: r.bannedField })
+  return reply.code(okCode).send(r)
+}
 
 export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
   app.post('/v1/connections/codes', { preHandler: auth }, async (req, reply) => {
@@ -53,5 +66,44 @@ export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, au
       return true
     })
     return ended ? reply.code(204).send() : reply.code(404).send({ error: 'not_found' })
+  })
+
+  app.get('/v1/connections/:id', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return notFound(reply)
+    return (await connectionDetail(pool, req.userId, id, new Date())) ?? notFound(reply)
+  })
+
+  app.post('/v1/connections/:id/reminders', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return notFound(reply)
+    const input = parseReminderInput(req.body)
+    if (!input) return reply.code(400).send({ error: 'invalid_input' })
+    const r = await withTx(pool, (c) => createReminder(c, req.userId, id, input, new Date()))
+    return sendReminderResult(reply, r, 201)
+  })
+
+  app.put('/v1/connections/:id/reminders/:routineId', { preHandler: auth }, async (req, reply) => {
+    const { id, routineId } = req.params as { id: string; routineId: string }
+    if (!UUID.test(id) || !UUID.test(routineId)) return notFound(reply)
+    const input = parseReminderInput(req.body)
+    if (!input) return reply.code(400).send({ error: 'invalid_input' })
+    const r = await withTx(pool, (c) => replaceReminder(c, req.userId, id, routineId, input, new Date()))
+    return sendReminderResult(reply, r, 200)
+  })
+
+  app.delete('/v1/connections/:id/reminders/:routineId', { preHandler: auth }, async (req, reply) => {
+    const { id, routineId } = req.params as { id: string; routineId: string }
+    if (!UUID.test(id) || !UUID.test(routineId)) return notFound(reply)
+    const ok = await withTx(pool, (c) => stopReminder(c, req.userId, id, routineId, new Date()))
+    return ok ? reply.code(204).send() : notFound(reply)
+  })
+
+  // 받는 사람이 받은 알림을 끈다.
+  app.post('/v1/routines/:id/mute', { preHandler: auth }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    if (!UUID.test(id)) return notFound(reply)
+    const ok = await withTx(pool, (c) => muteReceived(c, req.userId, id, new Date()))
+    return ok ? reply.code(204).send() : notFound(reply)
   })
 }

@@ -114,6 +114,14 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
 
 export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook, env: DataEnv): void {
   const enabled = () => enabledSources(env).map((s) => s.id)
+  // 연결로 받은 알림은 받는 사람이 고치거나 지우거나 미룰 수 없다(끄기만 된다).
+  const received = async (sql: string, id: string, userId: string) => (await pool.query(sql, [id, userId])).rowCount! > 0
+  const receivedRoutine = (id: string, userId: string) =>
+    received('select 1 from routines where id = $1 and user_id = $2 and connection_id is not null', id, userId)
+  const receivedDelivery = (id: string, userId: string) =>
+    received(`select 1 from deliveries d join routines r on r.id = d.routine_id
+              where d.id = $1 and d.user_id = $2 and r.connection_id is not null`, id, userId)
+  const SENT_REMINDER = { error: 'sent_reminder' }
   app.post('/v1/templates/:id/start', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
@@ -150,6 +158,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.patch('/v1/routines/:id', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (await receivedRoutine(id, req.userId!)) return reply.code(400).send(SENT_REMINDER)
     const b = req.body
     const patch = isObj(b) ? parseEdit(b) : null
     if (!patch) return reply.code(400).send({ error: 'invalid_edit' })
@@ -171,6 +180,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.delete('/v1/routines/:id', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (await receivedRoutine(id, req.userId!)) return reply.code(400).send(SENT_REMINDER)
     const ok = await withTx(pool, (c) => deleteRoutine(c, req.userId!, id, new Date()))
     return ok ? reply.code(204).send() : reply.code(404).send({ error: 'not_found' })
   })
@@ -178,6 +188,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.post('/v1/routines/:id/restart', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (await receivedRoutine(id, req.userId!)) return reply.code(400).send(SENT_REMINDER)
     const opts = parseStart(isObj(req.body) ? req.body : {})
     if (!opts) return reply.code(400).send({ error: 'invalid_start' })
     const kind = (await pool.query(
@@ -196,6 +207,7 @@ export function registerRoutineRoutes(app: FastifyInstance, pool: pg.Pool, auth:
   app.post('/v1/deliveries/:id/snooze', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return reply.code(404).send({ error: 'not_found' })
+    if (await receivedDelivery(id, req.userId!)) return reply.code(400).send(SENT_REMINDER)
     const out = await withTx(pool, (c) => snoozeDelivery(c, req.userId!, id, new Date()))
     return reply.code(out.code).send(out.body)
   })
