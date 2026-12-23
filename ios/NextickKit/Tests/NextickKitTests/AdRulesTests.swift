@@ -22,6 +22,12 @@ final class AdRulesTests: XCTestCase {
         XCTAssertNil(AdSlots.slotNumber(afterIndex: 0))
     }
 
+    func testRetryDelay() {
+        XCTAssertEqual(AdRetry.delaySeconds(afterFailures: 1), 10)
+        XCTAssertEqual(AdRetry.delaySeconds(afterFailures: 2), 30)
+        XCTAssertNil(AdRetry.delaySeconds(afterFailures: 3))
+    }
+
     func testTrackingPrimer() {
         XCTAssertTrue(TrackingPrimerRule.shouldShow(trackingUndetermined: true, alreadyShown: false, otherPrimerShowing: false))
         XCTAssertFalse(TrackingPrimerRule.shouldShow(trackingUndetermined: false, alreadyShown: false, otherPrimerShowing: false))

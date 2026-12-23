@@ -23,6 +23,17 @@ public enum AdSlots {
     }
 }
 
+/// A failed native ad slot is asked again after these waits, then left empty.
+public enum AdRetry {
+    public static func delaySeconds(afterFailures failures: Int) -> Int? {
+        switch failures {
+        case 1: return 10
+        case 2: return 30
+        default: return nil
+        }
+    }
+}
+
 public enum TrackingPrimerRule {
     public static func shouldShow(trackingUndetermined: Bool, alreadyShown: Bool, otherPrimerShowing: Bool) -> Bool {
         trackingUndetermined && !alreadyShown && !otherPrimerShowing
