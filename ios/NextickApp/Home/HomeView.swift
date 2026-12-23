@@ -111,7 +111,8 @@ struct RoutineCard: View {
                 Spacer(minLength: 0)
                 trailing.lineLimit(1).fixedSize()
             }
-            ProgressBar(fraction: fraction)
+            // A received reminder has no end, so it shows no count or progress.
+            if routine.sender == nil { ProgressBar(fraction: fraction) }
         }
         .padding(18)
         .foregroundStyle(.white)
@@ -120,6 +121,7 @@ struct RoutineCard: View {
 
     private var headline: String {
         let p = routine.progress
+        if routine.sender != nil { return RoutineFormat.nextReminderText(routine.next?.sendAt, calendar: .current) }
         switch routine.kind {
         case .date:
             if let next = routine.next { return String(localized: "다음: \(next.title)") }
@@ -134,7 +136,7 @@ struct RoutineCard: View {
         case .date:
             if let days = routine.ddays { Text(RoutineFormat.dday(days)).font(.system(size: 26, weight: .heavy)) }
         case .cycle:
-            if let next = routine.next {
+            if routine.sender == nil, let next = routine.next {
                 Text(Self.monthDay.string(from: next.sendAt)).font(.system(size: 18, weight: .heavy)).padding(.top, 3)
             }
         case .list:

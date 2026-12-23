@@ -191,8 +191,11 @@ struct RoutineDetailView: View {
                     Text(verbatim: RoutineFormat.dday(days)).font(.system(size: 28, weight: .heavy)).fixedSize()
                 }
             }
-            ProgressBar(fraction: d.progress.total > 0 ? Double(doneCount(d)) / Double(d.progress.total) : 0)
-                .padding(.top, 12)
+            // A received reminder has no end, so it shows no count or progress.
+            if d.sender == nil {
+                ProgressBar(fraction: d.progress.total > 0 ? Double(doneCount(d)) / Double(d.progress.total) : 0)
+                    .padding(.top, 12)
+            }
             Text(verbatim: footnote(d)).font(.system(size: 13)).opacity(0.9).padding(.top, 8)
         }
         .padding(20)
@@ -203,6 +206,7 @@ struct RoutineDetailView: View {
 
     private func headline(_ d: RoutineDetail) -> String {
         let done = doneCount(d)
+        if d.sender != nil { return RoutineFormat.nextReminderText(d.next?.sendAt, calendar: .current) }
         switch d.kind {
         case .date:
             let label = d.dateLabel ?? String(localized: "기준 날짜")

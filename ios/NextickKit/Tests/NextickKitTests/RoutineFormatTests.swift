@@ -22,6 +22,14 @@ final class RoutineFormatTests: XCTestCase {
         XCTAssertEqual(RoutineFormat.timeText(minutes: 9 * 60 + 5), "오전 9:05")
     }
 
+    func testNextReminderText() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        let at = cal.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 15, minute: 40))!
+        XCTAssertEqual(RoutineFormat.nextReminderText(at, calendar: cal), "다음 알림 12/24 오후 3:40")
+        XCTAssertEqual(RoutineFormat.nextReminderText(nil, calendar: cal), "예정된 알림이 없어요")
+    }
+
     func testCycleRound() {
         XCTAssertEqual(RoutineFormat.cycleRound(unitKey: "cycle:1"), "1회차")
         XCTAssertEqual(RoutineFormat.cycleRound(unitKey: "cycle:120"), "120회차")

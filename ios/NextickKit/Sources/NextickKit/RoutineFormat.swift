@@ -17,6 +17,14 @@ public enum RoutineFormat {
 
     public static func streakText(_ days: Int) -> String { "🔥 \(days)일 연속" }
 
+    /// Headline of a received reminder, which never shows a count: `다음 알림 12/24 오후 3:40`, or `예정된 알림이 없어요`.
+    public static func nextReminderText(_ next: Date?, calendar: Calendar) -> String {
+        guard let next else { return "예정된 알림이 없어요" }
+        let c = calendar.dateComponents([.month, .day, .hour, .minute], from: next)
+        let time = timeText(minutes: (c.hour ?? 0) * 60 + (c.minute ?? 0))
+        return "다음 알림 \(c.month ?? 0)/\(c.day ?? 0) \(time)"
+    }
+
     public static func timeText(minutes: Int) -> String {
         let h = (minutes / 60) % 24
         let m = minutes % 60
