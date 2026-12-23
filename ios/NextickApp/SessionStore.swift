@@ -70,7 +70,7 @@ final class SessionStore {
     nonisolated static func watchContext(serverURL: String, accessToken: String, labels: [ButtonLabel]) -> [String: Any] {
         ["serverURL": serverURL,
          "accessToken": accessToken,
-         "labels": labels.map { ["label": $0.label, "categoryId": $0.categoryId] }]
+         "labels": labels.map { ["label": $0.label, "categoryId": $0.categoryId, "snooze": String($0.snooze)] }]
     }
 
     // MARK: - Actions

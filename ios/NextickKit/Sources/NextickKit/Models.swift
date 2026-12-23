@@ -3,10 +3,20 @@ import Foundation
 public struct ButtonLabel: Codable, Hashable, Sendable {
     public let label: String
     public let categoryId: String
+    /// `false` for reminders received over a connection: no `내일 다시` button.
+    public let snooze: Bool
 
-    public init(label: String, categoryId: String) {
+    public init(label: String, categoryId: String, snooze: Bool = true) {
         self.label = label
         self.categoryId = categoryId
+        self.snooze = snooze
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = try c.decode(String.self, forKey: .label)
+        categoryId = try c.decode(String.self, forKey: .categoryId)
+        snooze = try c.decodeIfPresent(Bool.self, forKey: .snooze) ?? true
     }
 }
 

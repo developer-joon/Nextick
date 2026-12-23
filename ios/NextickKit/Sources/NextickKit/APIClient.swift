@@ -308,6 +308,75 @@ public final class APIClient: @unchecked Sendable {
         try await send("GET", "/v1/me/export", body: Optional<String>.none)
     }
 
+    // MARK: Connections
+
+    /// 409 `already_connected`.
+    public func createConnectionCode() async throws -> (code: String, expiresAt: Date) {
+        struct Res: Decodable { let code: String; let expiresAt: Date }
+        let res: Res = try await decode(send("POST", "/v1/connections/codes", body: ["kind": "couple"]), dates: true)
+        return (res.code, res.expiresAt)
+    }
+
+    /// 404 `invalid_code`, 400 `self_code`, 429 `too_many_attempts`.
+    public func previewConnectionCode(_ code: String) async throws -> PersonRef {
+        struct Res: Decodable { let inviter: PersonRef }
+        let res: Res = try await decode(send("POST", "/v1/connections/preview", body: ["code": try Self.digits(code)]))
+        return res.inviter
+    }
+
+    /// Call only after the user agreed. Returns the connection id. Errors as `previewConnectionCode`, plus 409 `already_connected`.
+    public func connect(code: String) async throws -> String {
+        struct Body: Encodable { let code: String, agreed: Bool }
+        struct Res: Decodable { let connectionId: String }
+        let res: Res = try await decode(send("POST", "/v1/connections", body: Body(code: try Self.digits(code), agreed: true)))
+        return res.connectionId
+    }
+
+    public func connections() async throws -> (active: [Connection], ended: [EndedConnection]) {
+        struct Res: Decodable { let connections: [Connection]; let ended: [EndedConnection] }
+        let res: Res = try await decode(send("GET", "/v1/connections", body: Optional<String>.none), dates: true)
+        return (res.connections, res.ended)
+    }
+
+    public func connection(id: String) async throws -> ConnectionDetail {
+        try await decode(send("GET", "/v1/connections/\(id)", body: Optional<String>.none), dates: true)
+    }
+
+    public func endConnection(id: String) async throws {
+        _ = try await send("DELETE", "/v1/connections/\(id)", body: Optional<String>.none)
+    }
+
+    /// Returns the routine id. 409 `limit_reached`, 400 `in_past` / `banned_word` (with `field`) / `invalid_input`.
+    public func sendReminder(connectionID: String, draft: ReminderDraft) async throws -> String {
+        struct Res: Decodable { let routineId: String }
+        let res: Res = try await decode(send("POST", "/v1/connections/\(connectionID)/reminders", body: draft))
+        return res.routineId
+    }
+
+    /// Stops the old reminder and returns the new routine id. Errors as `sendReminder`.
+    public func replaceReminder(connectionID: String, routineID: String, draft: ReminderDraft) async throws -> String {
+        struct Res: Decodable { let routineId: String }
+        let res: Res = try await decode(send("PUT", "/v1/connections/\(connectionID)/reminders/\(routineID)", body: draft))
+        return res.routineId
+    }
+
+    public func stopReminder(connectionID: String, routineID: String) async throws {
+        _ = try await send("DELETE", "/v1/connections/\(connectionID)/reminders/\(routineID)", body: Optional<String>.none)
+    }
+
+    /// The recipient turns a received reminder off.
+    public func muteReceived(routineID: String) async throws {
+        _ = try await send("POST", "/v1/routines/\(routineID)/mute", body: Optional<String>.none)
+    }
+
+    /// The server takes 6 digits only. Malformed input fails like an unknown code, without a request.
+    private static func digits(_ code: String) throws -> String {
+        guard let digits = ConnectionCode.normalize(code) else {
+            throw APIError.http(status: 404, code: "invalid_code")
+        }
+        return digits
+    }
+
     private static func iso(_ date: Date) -> String {
         ISO8601DateFormatter().string(from: date)
     }

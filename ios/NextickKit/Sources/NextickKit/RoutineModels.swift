@@ -158,6 +158,8 @@ public struct RoutineSummary: Codable, Hashable, Sendable, Identifiable {
     public let ddays: Int?
     public let progress: RoutineProgress
     public let streak: Int?
+    /// Set only for reminders received over a connection.
+    public let sender: PersonRef?
 }
 
 public struct UnitView: Codable, Hashable, Sendable {
@@ -209,6 +211,7 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     public let items: [RoutineItem]
     /// ④ settings of the copy's data workflows. Optional so older payloads still decode.
     public let workflows: [RoutineWorkflow]?
+    public let sender: PersonRef?
 }
 
 public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
@@ -232,6 +235,7 @@ public struct TodayUnit: Codable, Hashable, Sendable {
     public let sendAt: Date
     public let state: UnitState
     public let deliveryId: String?
+    public let sender: PersonRef?
 }
 
 /// PATCH body. Only non-nil fields are sent.

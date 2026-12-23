@@ -175,7 +175,7 @@ final class WatchSessionStore: NSObject, ObservableObject, WCSessionDelegate, @u
         let rows = context["labels"] as? [[String: String]] ?? []
         let labels = rows.compactMap { row -> ButtonLabel? in
             guard let label = row["label"], let id = row["categoryId"] else { return nil }
-            return ButtonLabel(label: label, categoryId: id)
+            return ButtonLabel(label: label, categoryId: id, snooze: row["snooze"] != "false")
         }
         defaults.set(serverURL, forKey: "serverURL")
         defaults.set(accessToken, forKey: "accessToken")

@@ -80,7 +80,10 @@ public enum ReportReason: String, Codable, Sendable, CaseIterable {
 }
 
 public struct ReportTarget: Hashable, Sendable {
-    public enum Kind: String, Sendable { case template, comment, user }
+    public enum Kind: String, Sendable {
+        case template, comment, user
+        case sentReminder = "sent_reminder"
+    }
     public let type: Kind
     public let id: String
 
@@ -178,6 +181,8 @@ public enum PushLink: Decodable, Equatable, Sendable {
     case myTemplates
     /// 받은 조치 list in 내 정보 (comment hides, suspensions, appeal results).
     case myActions
+    case routine(String)
+    case connection(String)
     case none
 
     private enum Key: String, CodingKey { case type, id }
@@ -191,6 +196,8 @@ public enum PushLink: Decodable, Equatable, Sendable {
         case ("user", let id?): self = .user(id)
         case ("my_templates", _): self = .myTemplates
         case ("my_actions", _): self = .myActions
+        case ("routine", let id?): self = .routine(id)
+        case ("connection", let id?): self = .connection(id)
         default: self = .none
         }
     }
