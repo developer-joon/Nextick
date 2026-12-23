@@ -4,6 +4,8 @@ import SwiftUI
 /// Screens the 내 정보 stack can push.
 enum MyInfoRoute: Hashable {
     case myTemplates, myActions, following, blocked, notifications, privacy, sources, delete
+    case connections, myConnectionCode, enterConnectionCode
+    case connection(String)
     case profile(String)
     case template(String)
 }
@@ -37,6 +39,7 @@ struct MyInfoView: View {
                 Section {
                     row("내가 올린 루틴", detail: counts.templates.map(String.init)) { path.append(.myTemplates) }
                     row("받은 조치") { path.append(.myActions) }
+                    row("연결") { path.append(.connections) }
                     row("팔로잉", detail: store.me?.following.map(String.init)) { path.append(.following) }
                     row("차단한 사용자", detail: counts.blocked.map(String.init)) { path.append(.blocked) }
                     row("알림 설정") { path.append(.notifications) }
@@ -70,6 +73,11 @@ struct MyInfoView: View {
             guard opens else { return }
             path = [.myActions]
             routines.opensMyActions = false
+        }
+        .onChange(of: routines.openConnectionID, initial: true) { _, id in
+            guard let id else { return }
+            path = [.connections, .connection(id)]
+            routines.openConnectionID = nil
         }
     }
 
@@ -117,6 +125,17 @@ struct MyInfoView: View {
             PrivacyView(store: store)
         case .sources:
             SourcesView()
+        case .connections:
+            ConnectionsView(session: store,
+                            onOpen: { path.append(.connection($0)) },
+                            onShowMyCode: { path.append(.myConnectionCode) },
+                            onEnterCode: { path.append(.enterConnectionCode) })
+        case .myConnectionCode:
+            MyConnectionCodeView(session: store)
+        case .enterConnectionCode:
+            EnterConnectionCodeView(session: store) { path = [.connections, .connection($0)] }
+        case .connection(let id):
+            ConnectionDetailView(connectionID: id, session: store)
         case .delete:
             DeleteAccountView(store: store) { path.removeAll() }
         case .profile(let id):

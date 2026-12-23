@@ -34,6 +34,8 @@ final class RoutineStore {
     var opensMyTemplates = false
     /// Set by a notification tap; 내 정보 opens 받은 조치 and clears it.
     var opensMyActions = false
+    /// Set by a notification tap; 내 정보 opens this connection's detail and clears it.
+    var openConnectionID: String?
 
     /// `nil` until the first successful load.
     private(set) var routines: [RoutineSummary]?
@@ -89,5 +91,6 @@ final class RoutineStore {
         openProfileID = nil
         opensMyTemplates = false
         opensMyActions = false
+        openConnectionID = nil
     }
 }

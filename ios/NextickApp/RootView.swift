@@ -43,7 +43,9 @@ struct RootView: View {
                 case .user(let id): routines.openProfileID = id; routines.selectedTab = .hub
                 case .myTemplates: routines.opensMyTemplates = true; routines.selectedTab = .me
                 case .myActions: routines.opensMyActions = true; routines.selectedTab = .me
-                case .routine, .connection, .none: break // 연결 화면은 다음 작업에서 붙인다.
+                case .routine(let id): routines.selectedRoutineID = id; routines.selectedTab = .home
+                case .connection(let id): routines.openConnectionID = id; routines.selectedTab = .me
+                case .none: break
                 }
                 store.openedLink = nil
             }
