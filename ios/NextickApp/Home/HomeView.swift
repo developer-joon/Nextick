@@ -10,7 +10,7 @@ struct HomeView: View {
 
     @State private var path = NavigationPath()
     @Environment(\.scenePhase) private var scenePhase
-    @State private var notificationsOff = false
+    @State private var notificationStatus: UNAuthorizationStatus?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -38,18 +38,23 @@ struct HomeView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 if store.isOffline, store.routines != nil { OfflineBanner() }
-                if notificationsOff, store.routines?.contains(where: { $0.sender != nil }) == true {
-                    NotificationsOffBanner()
+                if let status = notificationStatus, status == .denied || status == .notDetermined,
+                   store.routines?.contains(where: { $0.sender != nil }) == true {
+                    NotificationsOffBanner(undecided: status == .notDetermined) {
+                        await session.requestNotifications()
+                        await refreshNotificationStatus()
+                    }
                 }
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
-            Task {
-                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-                notificationsOff = status == .denied || status == .notDetermined
-            }
+            Task { await refreshNotificationStatus() }
         }
+    }
+
+    private func refreshNotificationStatus() async {
+        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     @ViewBuilder private var content: some View {
@@ -186,14 +191,22 @@ private struct OfflineBanner: View {
 }
 
 /// Received reminders can't arrive while notifications are off; the sender would only see 응답 없음.
+/// Undecided permission asks in place; denied permission can only be changed in Settings.
 private struct NotificationsOffBanner: View {
+    let undecided: Bool
+    let requestPermission: () async -> Void
+
     var body: some View {
         HStack(spacing: 8) {
             Text("보낸 알림을 받으려면 알림을 켜 주세요")
                 .font(.system(size: 13, weight: .bold))
             Spacer(minLength: 8)
             Button("설정") {
-                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                if undecided {
+                    Task { await requestPermission() }
+                } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
             }
             .font(.system(size: 13, weight: .bold))
             .foregroundStyle(Theme.link)
