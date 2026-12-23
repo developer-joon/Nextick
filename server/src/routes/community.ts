@@ -4,6 +4,7 @@ import type { AuthHook } from '../auth.js'
 import { assertActive } from '../community/moderation.js'
 import { viewerFilter } from '../community/viewer.js'
 import { findBannedWord } from '../content/filter.js'
+import { muteReceived } from '../connections/reminders.js'
 import { endConnectionsBetween } from '../connections/store.js'
 import { withTx } from '../db.js'
 import { enqueuePush } from '../push/messages.js'
@@ -205,6 +206,8 @@ export function registerCommunityRoutes(app: FastifyInstance, pool: pg.Pool, aut
         'insert into viewer_hides (user_id, target_type, target_id) values ($2, $3, $1) on conflict do nothing', [...params, targetType])
       // 사용자 신고는 차단과 같다: 내 팔로우도 지운다.
       if (targetType === 'user') await c.query('delete from follows where user_id = $2 and target_id = $1', params)
+      // 받은 알림 신고는 끄기와 같다: 루틴을 멈추고 남은 발송을 취소한다.
+      if (targetType === 'sent_reminder') await muteReceived(c, req.userId, targetId, new Date())
       return ins.rowCount === 1
     })
     // 신고한 사람과 상세 내용은 남기지 않는다.

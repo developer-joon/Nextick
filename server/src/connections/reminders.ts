@@ -82,7 +82,8 @@ export async function createReminder(
   if (banned) return { bannedField: banned.field }
   const users = (await c.query<{ id: string; nickname: string | null; time_zone: string | null }>(
     'select id, nickname, time_zone from users where id = any($1::uuid[])', [[senderId, conn.partnerId]])).rows
-  const sender = users.find((u) => u.id === senderId)!
+  // 닉네임이 없으면 앱처럼 '상대'로 쓴다.
+  const senderName = users.find((u) => u.id === senderId)!.nickname ?? '상대'
   const zone = users.find((u) => u.id === conn.partnerId)!.time_zone ?? 'Asia/Seoul'
   const s = input.schedule
   if (s.type === 'once' && DateTime.fromISO(s.date, { zone }).plus({ minutes: s.minutes }).toJSDate() <= now) return 'in_past'
@@ -101,11 +102,11 @@ export async function createReminder(
        sender_id, connection_id, response_minutes, status)
      values ($1, $2, '💌', 'etc', 'cycle', $3, $4, $5, $6, $7, 1, $8, $9, $10, $11, $12, $13, $14, 'active') returning id`,
     [conn.partnerId, input.title, input.buttonLabel, startDate, s.minutes, zone,
-      once ? 'day' : 'week', once ? 1 : 1000, `${sender.nickname ?? ''} · ${input.title}`, input.body,
+      once ? 'day' : 'week', once ? 1 : 1000, `${senderName} · ${input.title}`, input.body,
       once ? null : s.weekdays, senderId, connectionId, input.responseMinutes])
   const routineId = rows[0]!.id
   await rescheduleRoutine(c, routineId, now)
-  await enqueuePush(c, conn.partnerId, 'connection_new', `${sender.nickname ?? ''} 님이 알림을 보냈어요`,
+  await enqueuePush(c, conn.partnerId, 'connection_new', `${senderName} 님이 알림을 보냈어요`,
     `${input.title} · ${scheduleText(s)}`, { type: 'routine', id: routineId }, senderId)
   return { routineId }
 }

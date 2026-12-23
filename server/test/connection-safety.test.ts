@@ -81,6 +81,66 @@ describe('보낸 알림 신고', () => {
   })
 })
 
+describe('신고하면 받은 알림이 꺼진다', () => {
+  it('B가 받은 알림을 신고하면 루틴이 recipient로 멈추고 pending 발송이 cancelled', async () => {
+    const a = app()
+    const { A, B, connectionId } = await pair(a)
+    const routineId = await send(a, A, connectionId)
+    expect(await deliveryStatuses(routineId)).toEqual(['pending'])
+    expect((await report(a, B, routineId)).statusCode).toBe(201)
+    expect(await routine(routineId)).toEqual({ status: 'stopped', stopped_by: 'recipient' })
+    expect(await deliveryStatuses(routineId)).toEqual(['cancelled'])
+    await a.close()
+  })
+})
+
+describe('정지', () => {
+  const suspend = (a: App, u: User) => a.inject({
+    method: 'POST', url: `/admin/users/${u.userId}/suspend`, headers: admin, payload: { reason: '욕설' },
+  })
+
+  it('A를 정지하면 연결이 끊기고 서로 보낸 알림이 멈추며, A의 보낸 알림 신고도 처리된다', async () => {
+    const a = app()
+    const { A, B, connectionId } = await pair(a)
+    const toB = await send(a, A, connectionId)
+    const toA = await send(a, B, connectionId)
+    expect((await report(a, B, toB)).statusCode).toBe(201)
+
+    expect((await suspend(a, A)).statusCode).toBe(200)
+
+    expect((await pool.query('select ended_at from connections where id = $1', [connectionId])).rows[0].ended_at).not.toBeNull()
+    expect(await routine(toA)).toEqual({ status: 'stopped', stopped_by: 'disconnect' })
+    expect(await deliveryStatuses(toA)).toEqual(['cancelled'])
+    const open = await pool.query('select target_type from reports where resolved_at is null')
+    expect(open.rows).toEqual([])
+    await a.close()
+  })
+
+  it('정지된 사용자는 코드 만들기·미리보기·연결·알림 만들기·바꾸기가 403 suspended', async () => {
+    const a = app()
+    const { A, B, C, connectionId } = await pair(a)
+    const routineId = await send(a, A, connectionId)
+    const code = await newCode(a, B)
+    // 연결을 끊지 않고 정지 표시만 해서 경로의 정지 확인만 본다.
+    await pool.query('update users set suspended_at = now() where id = any($1::uuid[])', [[A.userId, C.userId]])
+    const reminder = { title: '약', schedule: { type: 'once', date: '2030-06-01', minutes: 540 } }
+    const res = [
+      await a.inject({ method: 'POST', url: '/v1/connections/codes', headers: C.auth, payload: { kind: 'couple' } }),
+      await a.inject({ method: 'POST', url: '/v1/connections/preview', headers: C.auth, payload: { code } }),
+      await connectWith(a, C, code),
+      await a.inject({ method: 'POST', url: `/v1/connections/${connectionId}/reminders`, headers: A.auth, payload: reminder }),
+      await a.inject({ method: 'PUT', url: `/v1/connections/${connectionId}/reminders/${routineId}`, headers: A.auth, payload: reminder }),
+    ]
+    for (const r of res) {
+      expect(r.statusCode).toBe(403)
+      expect(r.json()).toEqual({ error: 'suspended' })
+    }
+    expect(await routine(routineId)).toEqual({ status: 'active', stopped_by: null })
+    expect((await pool.query('select 1 from connection_code_failures')).rowCount).toBe(0)
+    await a.close()
+  })
+})
+
 describe('차단', () => {
   it('A가 B를 차단하면 연결이 끊기고 서로 보낸 알림 pending이 cancelled', async () => {
     const a = app()

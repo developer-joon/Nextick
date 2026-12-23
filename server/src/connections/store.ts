@@ -87,14 +87,23 @@ export async function connect(
 }
 
 // 연결을 끊고 그 연결로 보낸 알림 루틴과 남은 발송을 멈춘다.
+// 두 사람 사이에 아직 나가지 않은 연결 푸시(새 알림·완료·미응답)도 취소한다. 끊으면 상대에게 푸시하지 않는다.
 export async function endConnection(c: PoolClient, connectionId: string, now: Date): Promise<void> {
-  await c.query('update connections set ended_at = $2 where id = $1 and ended_at is null', [connectionId, now])
+  const conn = (await c.query<{ user_a: string | null; user_b: string | null }>(
+    'update connections set ended_at = $2 where id = $1 and ended_at is null returning user_a, user_b',
+    [connectionId, now])).rows[0]
   const { rows } = await c.query<{ id: string }>(
     `update routines set status = 'stopped', stopped_by = 'disconnect', updated_at = $2
      where connection_id = $1 and status = 'active' returning id`, [connectionId, now])
   await c.query(
     `update deliveries set status = 'cancelled' where routine_id = any($1::uuid[]) and status = 'pending'`,
     [rows.map((r) => r.id)])
+  if (conn?.user_a && conn.user_b) {
+    await c.query(
+      `update push_messages set status = 'cancelled'
+       where status = 'pending' and kind in ('connection_new', 'connection_done', 'connection_missed')
+         and ((user_id = $1 and actor_id = $2) or (user_id = $2 and actor_id = $1))`, [conn.user_a, conn.user_b])
+  }
 }
 
 export async function activeConnectionFor(

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { DateTime } from 'luxon'
 import type pg from 'pg'
 import { buildApp } from '../src/app.js'
 import { notifyMissed } from '../src/connections/responses.js'
@@ -140,6 +141,34 @@ describe('미응답 푸시', () => {
     expect((await complete(a, s, id, '2026-12-23T06:42:00Z')).statusCode).toBe(201)
     expect(await pushes('connection_missed')).toEqual([])
     expect(await pushes('connection_done')).toEqual([])
+  })
+
+  it('방해 금지로 미뤄진 미응답 푸시는 연결을 끊으면 cancelled', async () => {
+    const s = await setup()
+    const now = new Date()
+    // A는 지금 앞뒤 한 시간이 방해 금지라서 워커가 푸시를 미룬다.
+    const local = DateTime.fromJSDate(now, { zone: 'Asia/Seoul' })
+    const m = local.hour * 60 + local.minute
+    await pool.query(`update users set time_zone = 'Asia/Seoul', dnd_start = $2, dnd_end = $3 where id = $1`,
+      [s.A.userId, (m + 1380) % 1440, (m + 60) % 1440])
+    await addDelivery(s, new Date(now.getTime() - 20 * MIN))
+    const apns: ApnsClient = { send: async () => ({ kind: 'ok' }), close: async () => {} }
+    await runOnce({ pool, apns, data: noDataEnv() }, now)
+    expect((await pool.query(`select status from push_messages where kind = 'connection_missed'`)).rows)
+      .toEqual([{ status: 'pending' }])
+    // 다른 종류(운영 알림)와 연결 밖 사용자의 푸시는 그대로 둔다.
+    await pool.query(`insert into push_messages (user_id, kind, title, body, link) values ($1, 'moderation', 't', 'b', '{}')`, [s.A.userId])
+    await withTx(pool, (c) => endConnection(c, s.connectionId, now))
+    const rows = (await pool.query('select kind, status from push_messages order by kind')).rows
+    expect(rows).toEqual([{ kind: 'connection_missed', status: 'cancelled' }, { kind: 'moderation', status: 'pending' }])
+  })
+
+  it('받은 사람 닉네임이 없으면 제목은 상대 님 · 제목', async () => {
+    const s = await setup()
+    await pool.query('update users set nickname = null where id = $1', [s.B.userId])
+    await addDelivery(s, SENT)
+    expect(await notifyMissed(pool, new Date(SENT.getTime() + 20 * MIN))).toBe(1)
+    expect((await pushes('connection_missed'))[0].title).toBe('상대 님 · 출근')
   })
 
   it('워커 두 개를 동시에 돌려도 connection_missed는 발송마다 한 줄', async () => {

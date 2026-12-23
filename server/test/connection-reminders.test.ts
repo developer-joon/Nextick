@@ -179,6 +179,15 @@ describe('보낸 알림 만들기', () => {
     expect(rows.map((m) => m.body).sort()).toEqual(['물 · 매일 07:05', '병원 · 6월 1일 09:00', '약 먹기 · 월·수·금 15:40'].sort())
     expect(rows.find((m) => m.body.startsWith('약 먹기'))!.link).toEqual({ type: 'routine', id: routineId })
   })
+
+  it('보낸 사람 닉네임이 없으면 알림 제목과 안내 푸시에 상대를 쓴다', async () => {
+    const a = app()
+    const { A, connectionId } = await pair(a)
+    await pool.query('update users set nickname = null where id = $1', [A.userId])
+    const { routineId } = (await send(a, A, connectionId, input())).json()
+    expect((await pool.query('select cycle_title from routines where id = $1', [routineId])).rows[0].cycle_title).toBe('상대 · 약 먹기')
+    expect((await pool.query(`select title from push_messages where kind = 'connection_new'`)).rows[0].title).toBe('상대 님이 알림을 보냈어요')
+  })
 })
 
 describe('받은 알림', () => {

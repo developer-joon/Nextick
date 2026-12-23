@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import type pg from 'pg'
 import type { AuthHook } from '../auth.js'
+import { assertActive } from '../community/moderation.js'
 import {
   connectionDetail, createReminder, muteReceived, parseReminderInput, replaceReminder, stopReminder, type ReminderResult,
 } from '../connections/reminders.js'
@@ -12,6 +13,7 @@ const STATUS = { invalid_code: 404, self_code: 400, already_connected: 409, too_
 const fail = (reply: FastifyReply, error: keyof typeof STATUS) => reply.code(STATUS[error]).send({ error })
 const field = (body: unknown, key: string): unknown => (body as Record<string, unknown> | null)?.[key]
 const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' })
+const suspended = (reply: FastifyReply) => reply.code(403).send({ error: 'suspended' })
 
 // 보낸 알림 만들기·바꾸기 결과를 응답으로 옮긴다.
 function sendReminderResult(reply: FastifyReply, r: ReminderResult, okCode: number) {
@@ -23,13 +25,16 @@ function sendReminderResult(reply: FastifyReply, r: ReminderResult, okCode: numb
 }
 
 export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, auth: AuthHook): void {
+  // 정지된 사용자는 코드 만들기·미리보기·연결·알림 만들기·바꾸기를 못 한다. 끊기·멈추기·끄기는 그대로 둔다.
   app.post('/v1/connections/codes', { preHandler: auth }, async (req, reply) => {
+    if (!(await assertActive(pool, req.userId))) return suspended(reply)
     if (field(req.body, 'kind') !== 'couple') return reply.code(400).send({ error: 'invalid_input' })
     const r = await withTx(pool, (c) => createCode(c, req.userId, 'couple', new Date()))
     return typeof r === 'string' ? fail(reply, r) : reply.code(201).send(r)
   })
 
   app.post('/v1/connections/preview', { preHandler: auth }, async (req, reply) => {
+    if (!(await assertActive(pool, req.userId))) return suspended(reply)
     const code = field(req.body, 'code')
     if (typeof code !== 'string') return reply.code(400).send({ error: 'invalid_input' })
     const r = await withTx(pool, (c) => previewCode(c, req.userId, code, new Date()))
@@ -37,6 +42,7 @@ export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, au
   })
 
   app.post('/v1/connections', { preHandler: auth }, async (req, reply) => {
+    if (!(await assertActive(pool, req.userId))) return suspended(reply)
     const code = field(req.body, 'code')
     if (typeof code !== 'string' || field(req.body, 'agreed') !== true) return reply.code(400).send({ error: 'invalid_input' })
     const r = await withTx(pool, (c) => connect(c, req.userId, code, new Date()))
@@ -77,6 +83,7 @@ export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, au
   app.post('/v1/connections/:id/reminders', { preHandler: auth }, async (req, reply) => {
     const { id } = req.params as { id: string }
     if (!UUID.test(id)) return notFound(reply)
+    if (!(await assertActive(pool, req.userId))) return suspended(reply)
     const input = parseReminderInput(req.body)
     if (!input) return reply.code(400).send({ error: 'invalid_input' })
     const r = await withTx(pool, (c) => createReminder(c, req.userId, id, input, new Date()))
@@ -86,6 +93,7 @@ export function registerConnectionRoutes(app: FastifyInstance, pool: pg.Pool, au
   app.put('/v1/connections/:id/reminders/:routineId', { preHandler: auth }, async (req, reply) => {
     const { id, routineId } = req.params as { id: string; routineId: string }
     if (!UUID.test(id) || !UUID.test(routineId)) return notFound(reply)
+    if (!(await assertActive(pool, req.userId))) return suspended(reply)
     const input = parseReminderInput(req.body)
     if (!input) return reply.code(400).send({ error: 'invalid_input' })
     const r = await withTx(pool, (c) => replaceReminder(c, req.userId, id, routineId, input, new Date()))

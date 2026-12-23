@@ -12,7 +12,8 @@ type Row = {
 }
 
 const hhmm = (at: Date, zone: string | null) => DateTime.fromJSDate(at, { zone: zone ?? 'Asia/Seoul' }).toFormat('HH:mm')
-const title = (r: Row) => `${r.nickname ?? ''} 님 · ${r.name}`
+// 닉네임이 없으면 앱처럼 '상대'로 쓴다.
+const title = (r: Row) => `${r.nickname ?? '상대'} 님 · ${r.name}`
 
 // 받는 사람이 보낸 알림을 완료하면 보낸 사람에게 한 번 알린다. 완료를 넣은 뒤 트랜잭션 안에서 부른다.
 // 연결을 먼저 잠가(공유) 끊기와 차례를 맞추고, notified_done_at을 조건부로 채워 한 번만 넣는다.

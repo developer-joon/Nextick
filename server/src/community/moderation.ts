@@ -1,4 +1,5 @@
 import type pg from 'pg'
+import { endConnectionsOf } from '../connections/store.js'
 import { enqueuePush } from '../push/messages.js'
 
 type Db = pg.Pool | pg.PoolClient
@@ -56,6 +57,12 @@ export async function applyAction(
     if (!u) return 'not_found'
     if (u.suspended) return 'conflict'
     await c.query('update users set suspended_at = $2 where id = $1', [id, now])
+    // 연결을 끊어 보낸·받은 알림을 멈춘다(연결 → 루틴 → 발송 순서로 잠근다).
+    await endConnectionsOf(c, id, now)
+    // 이 사용자가 보낸 알림에 대한 열린 신고도 처리한다.
+    await c.query(
+      `update reports set resolved_at = $2 where target_type = 'sent_reminder' and resolved_at is null
+         and target_id in (select r.id from routines r where r.sender_id = $1)`, [id, now])
     author = id
     push = { body: `운영 정책에 따라 계정 이용이 제한됐어요. 사유: ${reason}`, link: { type: 'my_actions' } }
   }
