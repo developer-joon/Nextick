@@ -14,6 +14,7 @@
 ![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+[![Sponsor](https://img.shields.io/badge/Sponsor-EA4AAA?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/developer-joon)
 
 [소개](https://www.breadlab.ai/nextick/) · [지원](https://www.breadlab.ai/nextick/support/) · [개인정보처리방침](https://www.breadlab.ai/nextick/privacy/)
 
