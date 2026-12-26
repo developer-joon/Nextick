@@ -77,6 +77,7 @@ final class APIClientTests: XCTestCase {
         let json = try bodyJSON()
         XCTAssertEqual(json["apnsToken"] as? String, "abc")
         XCTAssertEqual(json["environment"] as? String, "sandbox")
+        XCTAssertEqual(json["sounds"] as? Bool, true)
     }
 
     func testCreateTestRoutine() async throws {

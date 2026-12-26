@@ -65,6 +65,8 @@ struct RoutineEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var buttonLabel: String
+    /// `RoutineSound` raw value, `nil` = default. Kept as a string so an unknown id survives an unrelated edit.
+    @State private var sound: String?
     /// Base date (date kind) or start date.
     @State private var day: Date
     @State private var notifyTime: Date
@@ -101,6 +103,7 @@ struct RoutineEditView: View {
         originalItems = original
         _name = State(initialValue: detail.name)
         _buttonLabel = State(initialValue: detail.buttonLabel)
+        _sound = State(initialValue: detail.sound)
         let dayString = detail.kind == .date ? detail.baseDate : detail.startDate
         _day = State(initialValue: dayString.flatMap(DayFormat.parse) ?? Date())
         let minutes = DayFormat.minutes(of: detail.notifyTime)
@@ -142,6 +145,13 @@ struct RoutineEditView: View {
                 }
                 Section("버튼 문구") {
                     TextField("완료", text: $buttonLabel)
+                }
+                Section {
+                    NavigationLink {
+                        SoundPickerView(sound: $sound)
+                    } label: {
+                        LabeledContent("알림 소리") { Text(RoutineSound.title(for: sound)) }
+                    }
                 }
                 switch detail.kind {
                 case .date: stepsSection
@@ -383,6 +393,7 @@ struct RoutineEditView: View {
         if newName != detail.name { change { e.name = newName } }
         let newLabel = Self.trimmed(buttonLabel)
         if newLabel != detail.buttonLabel { change { e.buttonLabel = newLabel } }
+        if sound != detail.sound { change { e.sound = sound.map(RoutineEdit.Sound.named) ?? .standard } }
         let dayString = StartRoutineSheet.dayString(day)
         if detail.kind == .date {
             if dayString != detail.baseDate { change { e.baseDate = dayString } }

@@ -68,7 +68,9 @@ public final class APIClient: @unchecked Sendable {
     }
 
     public func registerDevice(apnsToken: String, environment: String) async throws {
-        _ = try await send("POST", "/v1/devices", body: ["apnsToken": apnsToken, "environment": environment])
+        // `sounds`: this app bundles the `RoutineSound` files. Older apps omit it and get the default sound.
+        struct Body: Encodable { let apnsToken: String, environment: String, sounds = true }
+        _ = try await send("POST", "/v1/devices", body: Body(apnsToken: apnsToken, environment: environment))
     }
 
     public func createTestRoutine(name: String, buttonLabel: String, steps: [String],

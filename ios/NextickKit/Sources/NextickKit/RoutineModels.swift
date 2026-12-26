@@ -212,6 +212,8 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     /// ④ settings of the copy's data workflows. Optional so older payloads still decode.
     public let workflows: [RoutineWorkflow]?
     public let sender: PersonRef?
+    /// `RoutineSound` raw value; `nil` = default sound (also from older servers).
+    public let sound: String?
 }
 
 public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
@@ -296,9 +298,24 @@ public struct RoutineEdit: Encodable, Sendable {
         public init(perDay: Int? = nil, sendMode: SendMode? = nil) { self.perDay = perDay; self.sendMode = sendMode }
     }
 
+    public enum Sound: Encodable, Equatable, Sendable {
+        /// Sends `null` (back to the default sound).
+        case standard
+        case named(String)
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .standard: try c.encodeNil()
+            case .named(let id): try c.encode(id)
+            }
+        }
+    }
+
     public var name: String?
     public var emoji: String?
     public var buttonLabel: String?
+    /// `nil` omits the key.
+    public var sound: Sound?
     public var baseDate: String?
     public var startDate: String?
     public var notifyTime: String?
@@ -308,11 +325,11 @@ public struct RoutineEdit: Encodable, Sendable {
     public var list: List?
     public var workflows: [WorkflowEdit]?
 
-    public init(name: String? = nil, emoji: String? = nil, buttonLabel: String? = nil, baseDate: String? = nil,
-                startDate: String? = nil, notifyTime: String? = nil, timeZone: String? = nil,
+    public init(name: String? = nil, emoji: String? = nil, buttonLabel: String? = nil, sound: Sound? = nil,
+                baseDate: String? = nil, startDate: String? = nil, notifyTime: String? = nil, timeZone: String? = nil,
                 items: [Item]? = nil, cycle: Cycle? = nil, list: List? = nil,
                 workflows: [WorkflowEdit]? = nil) {
-        self.name = name; self.emoji = emoji; self.buttonLabel = buttonLabel; self.baseDate = baseDate
+        self.name = name; self.emoji = emoji; self.buttonLabel = buttonLabel; self.sound = sound; self.baseDate = baseDate
         self.startDate = startDate; self.notifyTime = notifyTime; self.timeZone = timeZone
         self.items = items; self.cycle = cycle; self.list = list; self.workflows = workflows
     }
