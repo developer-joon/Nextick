@@ -67,8 +67,30 @@ public final class APIClient: @unchecked Sendable {
         _ = try await send("DELETE", "/v1/me", body: Optional<String>.none)
     }
 
-    public func registerDevice(apnsToken: String, environment: String) async throws {
-        _ = try await send("POST", "/v1/devices", body: ["apnsToken": apnsToken, "environment": environment])
+    public func registerDevice(apnsToken: String, environment: String, customSounds: [String] = []) async throws {
+        // `sounds`: this app bundles the `RoutineSound` files. Older apps omit it and get the default sound.
+        struct Body: Encodable { let apnsToken: String, environment: String, sounds = true, customSounds: [String] }
+        _ = try await send("POST", "/v1/devices", body: Body(apnsToken: apnsToken, environment: environment, customSounds: customSounds))
+    }
+
+    /// Token that lets the server start a Live Activity on this device; `nil` removes it.
+    public func setLiveStartToken(_ token: String?, apnsToken: String) async throws {
+        struct Body: Encodable {
+            let apnsToken: String, token: String?
+            enum Key: CodingKey { case apnsToken, token }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: Key.self)
+                try c.encode(apnsToken, forKey: .apnsToken)
+                try c.encode(token, forKey: .token) // `null` must be sent
+            }
+        }
+        _ = try await send("PUT", "/v1/devices/live-token", body: Body(apnsToken: apnsToken, token: token))
+    }
+
+    /// Update token of one card. 404 means the server already ended it.
+    public func setLiveUpdateToken(_ token: String, deliveryId: String, apnsToken: String) async throws {
+        struct Body: Encodable { let apnsToken: String, deliveryId: String, token: String }
+        _ = try await send("POST", "/v1/live-activities", body: Body(apnsToken: apnsToken, deliveryId: deliveryId, token: token))
     }
 
     public func createTestRoutine(name: String, buttonLabel: String, steps: [String],

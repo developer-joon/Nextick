@@ -44,6 +44,14 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: OPINET_KEY, optional: true } }
 - name: DATA_SOURCES
   value: {{ .Values.data.sources | quote }}
+- name: LIVE_UPDATE_SOURCES
+  value: {{ .Values.live.updateSources | quote }}
+- name: LIVE_LIMIT_SEOUL_BUS
+  value: {{ .Values.live.limits.seoulBus | quote }}
+- name: LIVE_LIMIT_GYEONGGI_BUS
+  value: {{ .Values.live.limits.gyeonggiBus | quote }}
+- name: LIVE_LIMIT_SUBWAY
+  value: {{ .Values.live.limits.subway | quote }}
 - name: GOOGLE_CLIENT_ID
   value: {{ .Values.auth.googleClientId | quote }}
 - name: KAKAO_APP_ID

@@ -33,11 +33,15 @@ final class SessionStore {
     private let authSession: AuthSession
     /// Completions not yet accepted by the server; survives relaunch.
     private let completions: CompletionQueue
-    private var apnsToken: String?
+    /// Kept across launches: iOS starts the app in the background for a new card, before APNs hands out the token again.
+    private var apnsToken = UserDefaults.standard.string(forKey: apnsTokenKey) {
+        didSet { UserDefaults.standard.set(apnsToken, forKey: Self.apnsTokenKey) }
+    }
     private var lastPushedAccessToken: String?
     private var lastSyncedTimeZone: String?
 
     private static let serverURLKey = "serverURL"
+    private static let apnsTokenKey = "apnsToken"
     private static let primerShownKey = "notificationPrimerShown"
 
     private init() {
@@ -200,11 +204,13 @@ final class SessionStore {
         await completions.clear()
         UNUserNotificationCenter.current().setNotificationCategories([])
         WatchBridge.shared.signOut()
+        await LiveActivities.shared.endAll()
     }
 
     func appBecameActive() async {
         guard isSignedIn else { return }
         UIApplication.shared.registerForRemoteNotifications()
+        await LiveActivities.shared.endExpired()
         await refreshMe()
         await syncCategories()
         await syncTimeZone()
@@ -257,9 +263,36 @@ final class SessionStore {
         self.apnsToken = apnsToken
         guard isSignedIn else { return }
         await run {
-            try await $0.registerDevice(apnsToken: apnsToken, environment: apnsEnvironment)
+            try await $0.registerDevice(apnsToken: apnsToken, environment: apnsEnvironment, customSounds: CustomSounds.all.map(\.id))
             lastResult = "device registered (\(apnsEnvironment))"
         }
+        await LiveActivities.shared.deviceRegistered()
+    }
+
+    /// Tells the server which imported sounds this iPhone has now.
+    func customSoundsChanged() async {
+        if let apnsToken { await registerDevice(apnsToken: apnsToken) }
+    }
+
+    func uploadLiveStartToken(_ token: String?) async {
+        guard isSignedIn, let apnsToken else { return }
+        try? await call { try await $0.setLiveStartToken(token, apnsToken: apnsToken) }
+    }
+
+    /// `false` when the server no longer knows the card. A network failure is retried, then left for the next launch.
+    func uploadLiveUpdateToken(_ token: String, deliveryId: String) async -> Bool {
+        guard isSignedIn, let apnsToken else { return true }
+        for attempt in 0..<3 {
+            do {
+                try await call { try await $0.setLiveUpdateToken(token, deliveryId: deliveryId, apnsToken: apnsToken) }
+                return true
+            } catch APIError.http(status: 404, _, _) {
+                return false
+            } catch {
+                if attempt < 2 { try? await Task.sleep(for: .seconds(2)) }
+            }
+        }
+        return true
     }
 
     func createTestRoutine(buttonLabel: String) async {
@@ -314,6 +347,7 @@ final class SessionStore {
     /// Saves the completion locally first, so it reaches the server later if this send fails.
     func complete(deliveryId: String, source: CompletionSource) async {
         await completions.enqueue(PendingCompletion(deliveryId: deliveryId, source: source, completedAt: Date()))
+        await LiveActivities.shared.end(deliveryId: deliveryId)
         let sent = await completions.flush()
         let left = await completions.pending.count
         lastResult = "completed \(deliveryId.prefix(8)) via \(source.rawValue) (sent \(sent), queued \(left))"

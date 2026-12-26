@@ -1,3 +1,4 @@
+import ActivityKit
 import NextickKit
 import SwiftUI
 
@@ -65,6 +66,10 @@ struct RoutineEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var buttonLabel: String
+    /// `RoutineSound` raw value, `nil` = default. Kept as a string so an unknown id survives an unrelated edit.
+    @State private var sound: String?
+    @State private var live: Bool
+    @State private var liveAllowed = ActivityAuthorizationInfo().areActivitiesEnabled
     /// Base date (date kind) or start date.
     @State private var day: Date
     @State private var notifyTime: Date
@@ -101,6 +106,8 @@ struct RoutineEditView: View {
         originalItems = original
         _name = State(initialValue: detail.name)
         _buttonLabel = State(initialValue: detail.buttonLabel)
+        _sound = State(initialValue: detail.sound)
+        _live = State(initialValue: detail.live ?? false)
         let dayString = detail.kind == .date ? detail.baseDate : detail.startDate
         _day = State(initialValue: dayString.flatMap(DayFormat.parse) ?? Date())
         let minutes = DayFormat.minutes(of: detail.notifyTime)
@@ -143,6 +150,25 @@ struct RoutineEditView: View {
                 Section("버튼 문구") {
                     TextField("완료", text: $buttonLabel)
                 }
+                Section {
+                    NavigationLink {
+                        SoundPickerView(sound: $sound, onImportsChanged: { Task { await session.customSoundsChanged() } })
+                    } label: {
+                        LabeledContent("알림 소리") { SoundPickerView.title(for: sound) }
+                    }
+                }
+                Section {
+                    Toggle("실시간 현황 보기", isOn: $live)
+                    if live && !liveAllowed, let url = URL(string: UIApplication.openSettingsURLString) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("iPhone 설정에서 실시간 현황이 꺼져 있어요").foregroundStyle(Theme.warning)
+                            Link("설정 열기", destination: url)
+                        }
+                        .font(.footnote)
+                    }
+                } footer: {
+                    Text("알림이 오면 잠금 화면에 카드로 남아 있고, 완료하면 사라져요.")
+                }
                 switch detail.kind {
                 case .date: stepsSection
                 case .cycle: cycleSection
@@ -162,6 +188,7 @@ struct RoutineEditView: View {
             .navigationTitle("루틴 수정")
             .navigationBarTitleDisplayMode(.inline)
             .task { if !dataDrafts.isEmpty, sources.isEmpty { await loadDataSources() } }
+            .task { for await allowed in ActivityAuthorizationInfo().activityEnablementUpdates { liveAllowed = allowed } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -383,6 +410,8 @@ struct RoutineEditView: View {
         if newName != detail.name { change { e.name = newName } }
         let newLabel = Self.trimmed(buttonLabel)
         if newLabel != detail.buttonLabel { change { e.buttonLabel = newLabel } }
+        if sound != detail.sound { change { e.sound = sound.map(RoutineEdit.Sound.named) ?? .standard } }
+        if live != (detail.live ?? false) { change { e.live = live } }
         let dayString = StartRoutineSheet.dayString(day)
         if detail.kind == .date {
             if dayString != detail.baseDate { change { e.baseDate = dayString } }

@@ -15,6 +15,17 @@ struct RoutineLink: Hashable {
     var hasData = false
 }
 
+extension RoutineLink {
+    /// From a tap on a Live Activity (`RoutineActivityAttributes.url`).
+    init?(liveActivity url: URL) {
+        guard url.scheme == RoutineActivityAttributes.urlScheme,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        guard let routine = value("routine") else { return nil }
+        self.init(routineID: routine, unitKey: value("unit"), deliveryID: value("delivery"), hasData: value("data") == "1")
+    }
+}
+
 /// Home data plus the last successful values, kept in memory so a failed reload still shows them.
 @MainActor
 @Observable

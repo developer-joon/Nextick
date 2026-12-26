@@ -21,25 +21,9 @@ export async function refresh(pool: Q, env: DataEnv, source: Source, inputs: Inp
     const r = rows[0]
     if (r?.fetched_at && now.getTime() - r.fetched_at.getTime() < olderThanMs) return
     if (r?.failed_at && now.getTime() - r.failed_at.getTime() < FAILURE_BACKOFF_MS) return
-    // 'table' 입력은 고른 코드의 data_options.extra를 함께 넘긴다. 행이 없으면 실패로 본다.
-    const table = source.inputs.filter((i) => i.options === 'table').map((i) => i.name)
-    const extras: Record<string, Record<string, unknown>> = {}
-    if (table.length > 0) {
-      const found = await pool.query<{ input: string; extra: Record<string, unknown> }>(
-        `select input, extra from data_options
-         where source = $1 and (input, code) in (select * from unnest($2::text[], $3::text[]))`,
-        [source.id, table, table.map((n) => inputs[n] ?? '')],
-      )
-      for (const row of found.rows) extras[row.input] = row.extra
-      if (table.some((n) => !extras[n])) throw new Error('unknown option')
-    }
-    const values = await source.fetch(env, inputs, now, extras)
+    const values = await fetchValues(pool, env, source, inputs, now)
     if (values === null) throw new Error('no data')
-    await pool.query(
-      `insert into data_cache (source, input_key, values, fetched_at, failed_at) values ($1, $2, $3, $4, null)
-       on conflict (source, input_key) do update set values = excluded.values, fetched_at = excluded.fetched_at, failed_at = null`,
-      [source.id, key, JSON.stringify(values), now],
-    )
+    await saveValues(pool, source.id, inputs, values, now)
   } catch {
     await pool
       .query(
@@ -49,6 +33,31 @@ export async function refresh(pool: Q, env: DataEnv, source: Source, inputs: Inp
       )
       .catch(() => {})
   }
+}
+
+// 제공처에서 받는다. null은 정상 응답이지만 값이 없다는 뜻이고, 실패는 던진다.
+export async function fetchValues(q: Q, env: DataEnv, source: Source, inputs: Inputs, now: Date): Promise<Fetched | null> {
+  // 'table' 입력은 고른 코드의 data_options.extra를 함께 넘긴다. 행이 없으면 실패로 본다.
+  const table = source.inputs.filter((i) => i.options === 'table').map((i) => i.name)
+  const extras: Record<string, Record<string, unknown>> = {}
+  if (table.length > 0) {
+    const found = await q.query<{ input: string; extra: Record<string, unknown> }>(
+      `select input, extra from data_options
+       where source = $1 and (input, code) in (select * from unnest($2::text[], $3::text[]))`,
+      [source.id, table, table.map((n) => inputs[n] ?? '')],
+    )
+    for (const row of found.rows) extras[row.input] = row.extra
+    if (table.some((n) => !extras[n])) throw new Error('unknown option')
+  }
+  return source.fetch(env, inputs, now, extras)
+}
+
+export async function saveValues(q: Q, sourceId: SourceId, inputs: Inputs, values: Fetched, now: Date): Promise<void> {
+  await q.query(
+    `insert into data_cache (source, input_key, values, fetched_at, failed_at) values ($1, $2, $3, $4, null)
+     on conflict (source, input_key) do update set values = excluded.values, fetched_at = excluded.fetched_at, failed_at = null`,
+    [sourceId, inputKey(inputs), JSON.stringify(values), now],
+  )
 }
 
 export async function readCache(q: Q, sourceId: SourceId, inputs: Inputs): Promise<{ values: Fetched; fetchedAt: Date } | null> {

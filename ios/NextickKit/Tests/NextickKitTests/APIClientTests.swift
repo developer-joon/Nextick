@@ -77,6 +77,21 @@ final class APIClientTests: XCTestCase {
         let json = try bodyJSON()
         XCTAssertEqual(json["apnsToken"] as? String, "abc")
         XCTAssertEqual(json["environment"] as? String, "sandbox")
+        XCTAssertEqual(json["sounds"] as? Bool, true)
+        XCTAssertEqual(json["customSounds"] as? [String], [])
+    }
+
+    func testLiveTokenBodies() async throws {
+        StubProtocol.handler = { _ in (204, Data()) }
+        try await makeClient().setLiveStartToken("s", apnsToken: "abc")
+        XCTAssertEqual(StubProtocol.lastRequest?.httpMethod, "PUT")
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/devices/live-token")
+        XCTAssertEqual(try bodyJSON()["token"] as? String, "s")
+        try await makeClient().setLiveStartToken(nil, apnsToken: "abc")
+        XCTAssertTrue(try bodyJSON()["token"] is NSNull)
+        try await makeClient().setLiveUpdateToken("u", deliveryId: "d", apnsToken: "abc")
+        XCTAssertEqual(StubProtocol.lastRequest?.url?.path, "/v1/live-activities")
+        XCTAssertEqual(try bodyJSON() as? [String: String], ["apnsToken": "abc", "deliveryId": "d", "token": "u"])
     }
 
     func testCreateTestRoutine() async throws {
