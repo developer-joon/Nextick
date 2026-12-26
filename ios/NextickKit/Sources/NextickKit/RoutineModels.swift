@@ -212,8 +212,10 @@ public struct RoutineDetail: Codable, Hashable, Sendable, Identifiable {
     /// ④ settings of the copy's data workflows. Optional so older payloads still decode.
     public let workflows: [RoutineWorkflow]?
     public let sender: PersonRef?
-    /// `RoutineSound` raw value; `nil` = default sound (also from older servers).
+    /// `RoutineSound` raw value or an imported sound's `my-…` id; `nil` = default sound (also from older servers).
     public let sound: String?
+    /// 실시간 현황 보기. `nil` from older servers.
+    public let live: Bool?
 }
 
 public struct HistoryItem: Codable, Hashable, Sendable, Identifiable {
@@ -316,6 +318,7 @@ public struct RoutineEdit: Encodable, Sendable {
     public var buttonLabel: String?
     /// `nil` omits the key.
     public var sound: Sound?
+    public var live: Bool?
     public var baseDate: String?
     public var startDate: String?
     public var notifyTime: String?
@@ -325,11 +328,11 @@ public struct RoutineEdit: Encodable, Sendable {
     public var list: List?
     public var workflows: [WorkflowEdit]?
 
-    public init(name: String? = nil, emoji: String? = nil, buttonLabel: String? = nil, sound: Sound? = nil,
+    public init(name: String? = nil, emoji: String? = nil, buttonLabel: String? = nil, sound: Sound? = nil, live: Bool? = nil,
                 baseDate: String? = nil, startDate: String? = nil, notifyTime: String? = nil, timeZone: String? = nil,
                 items: [Item]? = nil, cycle: Cycle? = nil, list: List? = nil,
                 workflows: [WorkflowEdit]? = nil) {
-        self.name = name; self.emoji = emoji; self.buttonLabel = buttonLabel; self.sound = sound; self.baseDate = baseDate
+        self.name = name; self.emoji = emoji; self.buttonLabel = buttonLabel; self.sound = sound; self.live = live; self.baseDate = baseDate
         self.startDate = startDate; self.notifyTime = notifyTime; self.timeZone = timeZone
         self.items = items; self.cycle = cycle; self.list = list; self.workflows = workflows
     }

@@ -14,7 +14,9 @@ struct NextickApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(store: store, routines: routines)
-                .onOpenURL { _ = ProviderSignIn.handleOpenURL($0) }
+                .onOpenURL { url in
+                    if let link = RoutineLink(liveActivity: url) { store.openedRoutine = link } else { _ = ProviderSignIn.handleOpenURL(url) }
+                }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {

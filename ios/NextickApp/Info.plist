@@ -50,6 +50,8 @@
 		<string>kakaokompassauth</string>
 		<string>kakaolink</string>
 	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>허용하면 관심사에 맞는 광고가 나와요. 거절해도 모든 기능을 그대로 쓸 수 있어요.</string>
 	<key>SKAdNetworkItems</key>

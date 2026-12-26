@@ -9,8 +9,8 @@ settings:
     DEVELOPMENT_TEAM: 47F23TM75F
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.2"
+    CURRENT_PROJECT_VERSION: "1"
 packages:
   NextickKit:
     path: NextickKit
@@ -49,6 +49,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchScreen: {}
         UIBackgroundModes: [remote-notification]
+        NSSupportsLiveActivities: true
         GIDClientID: $(GOOGLE_CLIENT_ID)
         KakaoNativeAppKey: $(KAKAO_NATIVE_APP_KEY)
         APIBaseURL: $(API_BASE_URL)
@@ -125,6 +126,7 @@ targets:
           INFOPLIST_FILE: NextickApp/Info-Debug.plist
     dependencies:
       - target: NextickWatch
+      - target: NextickLive
       - package: NextickKit
       - package: GoogleSignIn
         product: GoogleSignIn
@@ -138,6 +140,27 @@ targets:
         product: GoogleMobileAds
       - package: GoogleUMP
         product: GoogleUserMessagingPlatform
+  NextickLive: # 실시간 현황(잠금 화면 카드)
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - NextickLive
+      - NextickApp/Design/Theme.swift
+      - NextickApp/Live/RoutineActivity.swift
+    info:
+      path: NextickLive/Info.plist
+      properties:
+        CFBundleDisplayName: Nextick
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.breadlab.nextick.live
+        TARGETED_DEVICE_FAMILY: "1"
+        DEVELOPMENT_LANGUAGE: ko
   NextickWatch:
     type: application
     platform: watchOS

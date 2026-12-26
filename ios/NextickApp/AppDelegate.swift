@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // Must be set at launch so a notification button tap works even when the app was not running.
         UNUserNotificationCenter.current().delegate = self
         _ = WatchBridge.shared // activate WCSession early
+        LiveActivities.shared.begin()
         return true
     }
 

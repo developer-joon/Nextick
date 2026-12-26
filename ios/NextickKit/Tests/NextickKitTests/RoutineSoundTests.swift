@@ -15,6 +15,7 @@ final class RoutineSoundTests: XCTestCase {
     func testEditEncodesNameNullOrNothing() throws {
         XCTAssertEqual(try json(RoutineEdit(sound: .named("harp"))), #"{"sound":"harp"}"#)
         XCTAssertEqual(try json(RoutineEdit(sound: .standard)), #"{"sound":null}"#)
+        XCTAssertEqual(try json(RoutineEdit(live: false)), #"{"live":false}"#)
         XCTAssertEqual(try json(RoutineEdit()), "{}")
     }
 
@@ -29,5 +30,7 @@ final class RoutineSoundTests: XCTestCase {
         XCTAssertNil(try detail("").sound)
         XCTAssertNil(try detail(#","sound":null"#).sound)
         XCTAssertEqual(try detail(#","sound":"future""#).sound, "future")
+        XCTAssertNil(try detail("").live)
+        XCTAssertEqual(try detail(#","live":true"#).live, true)
     }
 }
