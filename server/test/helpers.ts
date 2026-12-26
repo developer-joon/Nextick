@@ -43,6 +43,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
       keys: { dataGoKr: 'test-datagokr-key', koreaexim: 'test-koreaexim-key', seoulSubway: 'test-subway-key' },
       bases: { koreaexim: 'http://127.0.0.1:9', dataGoKr: 'http://127.0.0.1:9', seoulSubway: 'http://127.0.0.1:9', seoulBus: 'http://127.0.0.1:9', opinet: 'http://127.0.0.1:9' },
     },
+    live: { sources: ['bus'], limits: { seoulBus: 500, gyeonggiBus: 500, subway: 500 } },
     ...overrides,
   }
 }

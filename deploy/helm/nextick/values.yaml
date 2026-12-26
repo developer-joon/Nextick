@@ -15,6 +15,12 @@ existingSecret: nextick-secrets
 data:
   sources: fx,weather,air,subway,bus,uv,pollen
 
+# 실시간 현황 카드의 자동 갱신. 지하철은 하루 1,000건 제한이 풀린 뒤에 updateSources에 더한다.
+# limits는 카드 갱신이 하루에 쓸 수 있는 제공처별 호출 수다. 나머지는 일반 알림 몫이다.
+live:
+  updateSources: bus
+  limits: { seoulBus: 500, gyeonggiBus: 500, subway: 500 }
+
 # 개발용 로그인(/v1/dev/*). 공개 서버이므로 실기기 확인 때만 잠깐 켠다.
 devAuth:
   enabled: false

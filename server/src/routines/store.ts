@@ -3,7 +3,8 @@ import { DateTime } from 'luxon'
 import { viewerFilter } from '../community/viewer.js'
 import type { SourceId } from '../data/types.js'
 import { fillPicks, pickInputs, tokensAllowed, validateInputs, validThreshold, type Workflow } from '../data/workflow.js'
-import { pickSound, type SoundId } from '../push/sounds.js'
+import { isTransit } from '../push/live.js'
+import { pickSound, type CustomSound, type SoundId } from '../push/sounds.js'
 import { planUnits, splitByNow, type ScheduleInput } from './schedule.js'
 
 export type StartOptions = {
@@ -67,15 +68,16 @@ export async function createRoutineFromTemplate(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, skip_holidays, list_per_day, list_send_mode, list_format, list_columns, workflow, sound, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,'active') returning id`,
+       cycle_title, cycle_body, cycle_weekdays, skip_holidays, list_per_day, list_send_mode, list_format, list_columns, workflow, sound, live, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'active') returning id`,
     [userId, t.name, t.emoji, t.category_id, t.kind, t.button_label, t.date_label, t.id,
       t.kind === 'date' ? opts.baseDate : null, t.kind === 'date' ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, t.cycle_unit, t.cycle_interval, t.cycle_count,
       t.cycle_title, t.cycle_body, t.cycle_weekdays, t.skip_holidays,
       t.kind === 'list' ? (opts.perDay ?? t.list_per_day) : t.list_per_day,
       t.kind === 'list' ? (opts.sendMode ?? t.list_send_mode) : t.list_send_mode,
-      t.list_format, t.list_columns, filled.cycle ?? null, await pickSound(c, userId)])
+      t.list_format, t.list_columns, filled.cycle ?? null, await pickSound(c, userId),
+      Object.values(filled).some((w) => isTransit(w.source))]) // 버스·지하철이면 실시간 현황을 켜고 시작한다
   const routineId: string = rows[0].id
   // 단계의 workflow는 위치로 찾은 채운 workflow다.
   await c.query(
@@ -180,7 +182,8 @@ export class InvalidEdit extends Error {}
 
 export type EditPatch = {
   name?: string; emoji?: string; buttonLabel?: string
-  sound?: SoundId | null // null이면 기본음
+  sound?: SoundId | CustomSound | null // null이면 기본음
+  live?: boolean // 실시간 현황 보기
   baseDate?: string; startDate?: string; notifyMinutes?: number; timeZone?: string
   items?: { id?: string; title: string; body?: string; offsetDays: number; buttonLabel?: string | null }[]
   cycle?: { unit?: 'day' | 'week' | 'month'; interval?: number; count?: number; title?: string; body?: string; weekdays?: number[] | null; skipHolidays?: boolean }
@@ -211,6 +214,7 @@ export async function editRoutine(
   if (p.emoji !== undefined) set('emoji', p.emoji)
   if (p.buttonLabel !== undefined) set('button_label', p.buttonLabel)
   if (p.sound !== undefined) set('sound', p.sound)
+  if (p.live !== undefined) set('live', p.live)
   if (p.baseDate !== undefined) set('base_date', p.baseDate)
   if (p.startDate !== undefined) set('start_date', p.startDate)
   if (p.notifyMinutes !== undefined) set('notify_minutes', p.notifyMinutes)
@@ -272,8 +276,8 @@ export async function editRoutine(
 
   for (const x of p.workflows ?? []) await editWorkflow(c, routineId, x)
 
-  // 소리와 워크플로우 설정은 발송 때 읽으므로 다시 계획하지 않는다.
-  const replan = Object.keys(p).some((k) => k !== 'emoji' && k !== 'sound' && k !== 'workflows')
+  // 소리·실시간 현황·워크플로우 설정은 발송 때 읽으므로 다시 계획하지 않는다.
+  const replan = Object.keys(p).some((k) => k !== 'emoji' && k !== 'sound' && k !== 'live' && k !== 'workflows')
   if (replan && r.kind === 'list') {
     // 쓴 행이 있으면 남은 항목만 다시 계획한다. 시작일은 쓴 행의 마지막 현지 날짜 다음 날 이후로,
     // patch에 없으면 그중 알림 시각이 아직 오지 않은 가장 이른 날로 정한다(묶음 날짜 키 충돌 방지).
@@ -352,12 +356,12 @@ export async function restartRoutine(
   const { rows } = await c.query(
     `insert into routines (user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        base_date, start_date, notify_minutes, time_zone, cycle_unit, cycle_interval, cycle_count,
-       cycle_title, cycle_body, cycle_weekdays, skip_holidays, workflow, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, sound, status)
+       cycle_title, cycle_body, cycle_weekdays, skip_holidays, workflow, list_per_day, list_send_mode, list_spacing_minutes, list_format, list_columns, sound, live, status)
      select user_id, name, emoji, category_id, kind, button_label, date_label, template_id,
        $2::date, $3::date, $4, $5, cycle_unit, cycle_interval, cycle_count, cycle_title, cycle_body, cycle_weekdays, skip_holidays, workflow,
        case when kind = 'list' then coalesce($6::int, list_per_day) else list_per_day end,
        case when kind = 'list' then coalesce($7::text, list_send_mode) else list_send_mode end,
-       list_spacing_minutes, list_format, list_columns, sound, 'active'
+       list_spacing_minutes, list_format, list_columns, sound, live, 'active'
      from routines where id = $1 returning id`,
     [routineId, isDate ? opts.baseDate : null, isDate ? null : opts.startDate,
       opts.notifyMinutes, opts.timeZone, opts.perDay ?? null, opts.sendMode ?? null])

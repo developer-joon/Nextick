@@ -14,7 +14,9 @@ import { notifyMissed } from '../connections/responses.js'
 import { viewerFilter } from '../community/viewer.js'
 import { finishRoutines } from '../routines/finish.js'
 import { quietUntil } from './dnd.js'
+import { isTransit, openCards } from './live.js'
 import { buildMessagePayload, buildPayload, type DeliveryRow } from './payload.js'
+import { soundFile } from './sounds.js'
 
 export type WorkerDeps = { pool: pg.Pool; apns: ApnsClient; data: DataEnv }
 export type RunResult = { sent: number; expired: number; retried: number; failed: number; messages: number }
@@ -43,20 +45,24 @@ type DueRow = {
   notify_routine: boolean
   sender_id: string | null
   sound: string | null
+  live: boolean
+  routine_zone: string | null
   holiday: boolean
 } & Quiet
 
 type Quiet = { time_zone: string | null; dnd_start: number | null; dnd_end: number | null }
+
+type Device = { id: string; apns_token: string; environment: 'sandbox' | 'production'; sounds: boolean; custom_sounds: string[] }
 
 type Outcome = Exclude<keyof RunResult, 'messages'> | 'cancelled' | 'deferred' | 'muted' | 'skipped'
 
 // 사용자의 기기마다 보내고, 무효 토큰 기기는 지운다. 결과에 따라 sent / retried / failed를 정한다.
 async function sendToDevices(
   c: pg.PoolClient, deps: WorkerDeps, userId: string, attempts: number, now: Date,
-  payload: (dev: { sounds: boolean }) => object, opts: { collapseId: string; expiration: Date },
+  payload: (dev: Device) => object, opts: { collapseId: string; expiration: Date },
 ): Promise<{ kind: 'sent' } | { kind: 'retried'; attempts: number; next: Date; error: string } | { kind: 'failed'; attempts: number; error: string }> {
-  const devices = await c.query<{ id: string; apns_token: string; environment: 'sandbox' | 'production'; sounds: boolean }>(
-    'select id, apns_token, environment, sounds from devices where user_id = $1 order by id',
+  const devices = await c.query<Device>(
+    'select id, apns_token, environment, sounds, custom_sounds from devices where user_id = $1 order by id',
     [userId],
   )
   let ok = 0
@@ -113,7 +119,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     const due = await c.query<DueRow>(
       `select d.id, d.routine_id, d.user_id, d.title, d.body, d.button_label, d.send_at, d.attempts, d.unit_key,
               coalesce(d.deferred_until, d.send_at) as base_at,
-              r.name as routine_name, r.status as routine_status, r.sender_id, r.sound,
+              r.name as routine_name, r.status as routine_status, r.sender_id, r.sound, r.live, r.time_zone as routine_zone,
               u.notify_routine, u.time_zone, u.dnd_start, u.dnd_end,
               r.skip_holidays and r.kind = 'cycle' and exists (select 1 from holidays h
                 where h.day = (d.send_at at time zone coalesce(r.time_zone, u.time_zone, 'Asia/Seoul'))::date) as holiday,
@@ -159,7 +165,8 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     // 워크플로우 알림은 보내는 순간(미룬 뒤·재시도 포함)의 캐시로 판단하고 문구를 채운다. HTTP는 하지 않는다.
     const w = await workflowForDelivery(c, d.routine_id, d.unit_key)
     const inputs = w && workflowInputs(w)
-    const outcome = w && evaluate(w, d.title, d.body, inputs && await readCache(c, w.source, inputs), now, SOURCES[w.source])
+    const cached = inputs && await readCache(c, w.source, inputs)
+    const outcome = w && evaluate(w, d.title, d.body, cached, now, SOURCES[w.source])
     if (outcome?.kind === 'skip') {
       await c.query(`update deliveries set status = 'skipped', last_error = $2, data_values = $3 where id = $1`,
         [d.id, outcome.reason, outcome.snapshot && JSON.stringify(outcome.snapshot)])
@@ -173,13 +180,29 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     }
     const expiration = new Date(d.base_at.getTime() + MAX_AGE_MS)
     const r = await sendToDevices(c, deps, d.user_id, d.attempts, now,
-      (dev) => buildPayload(dev.sounds && d.sound ? { ...row, sound: `${d.sound}.caf` } : row), { collapseId: d.id, expiration })
+      (dev) => buildPayload({ ...row, sound: soundFile(dev, d.sound) }), { collapseId: d.id, expiration })
     // 재시도로 남는 행은 {{이름}}이 든 원래 문구를 두어 다음 회차에 다시 채운다.
     if (outcome) {
       await c.query(
         r.kind === 'retried' ? 'update deliveries set data_values = $2 where id = $1'
           : 'update deliveries set data_values = $2, title = $3, body = $4 where id = $1',
         r.kind === 'retried' ? [d.id, JSON.stringify(outcome.snapshot)] : [d.id, JSON.stringify(outcome.snapshot), row.title, row.body])
+    }
+    if (r.kind === 'sent' && d.live && d.sender_id === null) {
+      const fresh = cached && now.getTime() - cached.fetchedAt.getTime() <= SOURCES[w!.source].maxAgeMs
+      const next = fresh ? cached.values.next : undefined
+      const transit = w && inputs && isTransit(w.source) && typeof next === 'number'
+        ? { source: w.source, inputs, next, fetchedAt: cached!.fetchedAt } : null
+      // 도착 정보가 없는 버스·지하철은 카드를 띄우지 않는다. 카드 실패가 이미 보낸 알림의 기록을 되돌리지 않게 한다.
+      if (transit || !isTransit(w?.source)) {
+        await c.query('savepoint live')
+        try {
+          await openCards(c, { id: d.id, userId: d.user_id, routineName: d.routine_name, title: row.title, body: row.body, zone: d.routine_zone }, transit, now)
+        } catch (err) {
+          await c.query('rollback to savepoint live')
+          console.error('worker: openCards failed', err instanceof Error ? err.message : 'unknown')
+        }
+      }
     }
     return record(c, 'deliveries', d.id, now, r)
   })

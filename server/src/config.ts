@@ -26,12 +26,20 @@ export type Config = {
     keys: { dataGoKr?: string; koreaexim?: string; seoulSubway?: string; opinet?: string }
     bases: { koreaexim: string; dataGoKr: string; seoulSubway: string; seoulBus: string; opinet: string }
   }
+  // 실시간 현황 카드의 자동 갱신: 갱신할 소스와 제공처별 하루 호출 상한
+  live: { sources: string[]; limits: { seoulBus: number; gyeonggiBus: number; subway: number } }
 }
 
 const REQUIRED = ['DATABASE_URL', 'JWT_SECRET', 'APNS_KEY_P8', 'APNS_KEY_ID', 'APNS_TEAM_ID'] as const
 
 // 빈 문자열은 설정하지 않은 것으로 본다
 const optional = (v: string | undefined): string | undefined => (v ? v : undefined)
+
+const dailyLimit = (env: NodeJS.ProcessEnv, name: string): number => {
+  const n = Number(env[name] || '500')
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a non-negative integer, got "${env[name]}"`)
+  return n
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const missing = REQUIRED.filter((name) => !env[name])
@@ -86,6 +94,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         seoulSubway: env.SEOUL_SUBWAY_BASE_URL || 'http://swopenapi.seoul.go.kr',
         seoulBus: env.SEOUL_BUS_BASE_URL || 'http://ws.bus.go.kr',
         opinet: env.OPINET_BASE_URL || 'https://www.opinet.co.kr',
+      },
+    },
+    live: {
+      sources: (env.LIVE_UPDATE_SOURCES || 'bus').split(',').map((s) => s.trim()).filter(Boolean),
+      limits: {
+        seoulBus: dailyLimit(env, 'LIVE_LIMIT_SEOUL_BUS'),
+        gyeonggiBus: dailyLimit(env, 'LIVE_LIMIT_GYEONGGI_BUS'),
+        subway: dailyLimit(env, 'LIVE_LIMIT_SUBWAY'),
       },
     },
   }

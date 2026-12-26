@@ -60,7 +60,7 @@ function shrink(value: string, fits: (candidate: string) => number): string {
 }
 
 // title과 body를 payload가 한도 안에 들어올 때까지 body부터 줄인다.
-function fit(make: (title: string, body: string) => object, title: string, body: string): object {
+export function fit(make: (title: string, body: string) => object, title: string, body: string): object {
   if (size(make(title, body)) <= MAX_PAYLOAD_BYTES) return make(title, body)
 
   body = shrink(body, (c) => size(make(title, c)) - MAX_PAYLOAD_BYTES)

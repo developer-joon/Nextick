@@ -8,12 +8,15 @@ export type ApnsResult =
   | { kind: 'retry'; reason: string }
   | { kind: 'fail'; reason: string }
 
+// live면 실시간 현황(카드) 푸시로 보낸다.
+export type SendOptions = { collapseId?: string; expiration: Date; live?: boolean; priority?: 5 | 10 }
+
 export type ApnsClient = {
   send(
     token: string,
     env: 'sandbox' | 'production',
     payload: object,
-    opts: { collapseId: string; expiration: Date },
+    opts: SendOptions,
   ): Promise<ApnsResult>
   close(): Promise<void>
 }
@@ -79,7 +82,7 @@ export function createApnsClient(cfg: Config['apns']): ApnsClient {
     token: string,
     env: 'sandbox' | 'production',
     payload: object,
-    opts: { collapseId: string; expiration: Date },
+    opts: SendOptions,
   ): Promise<ApnsResult> {
     try {
       const host = env === 'sandbox' ? cfg.sandboxHost : cfg.productionHost
@@ -97,10 +100,10 @@ export function createApnsClient(cfg: Config['apns']): ApnsClient {
           ':method': 'POST',
           ':path': `/3/device/${encodeURIComponent(token)}`,
           authorization: `bearer ${auth}`,
-          'apns-topic': cfg.topic,
-          'apns-push-type': 'alert',
-          'apns-priority': '10',
-          'apns-collapse-id': opts.collapseId,
+          'apns-topic': opts.live ? `${cfg.topic}.push-type.liveactivity` : cfg.topic,
+          'apns-push-type': opts.live ? 'liveactivity' : 'alert',
+          'apns-priority': String(opts.priority ?? 10),
+          ...(opts.collapseId ? { 'apns-collapse-id': opts.collapseId } : {}),
           'apns-expiration': String(Math.floor(opts.expiration.getTime() / 1000)),
           'content-type': 'application/json',
         })

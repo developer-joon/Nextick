@@ -119,4 +119,23 @@ describe('기기별 발송', () => {
     await register({ apnsToken: 'new', environment: 'production' })
     expect(await send(me.userId, 'harp')).toEqual({ new: 'default', old: 'default' })
   })
+
+  it('내 소리는 그 파일을 가진 기기에만 보낸다', async () => {
+    const app = build()
+    const me = await createTestUser(pool)
+    const mine = 'my-0b3c1d2e-1111-4222-8333-444455556666'
+    const register = (payload: object) => app.inject({ method: 'POST', url: '/v1/devices', headers: me.auth, payload })
+    expect((await register({ apnsToken: 'has', environment: 'production', sounds: true, customSounds: [mine] })).statusCode).toBe(204)
+    await register({ apnsToken: 'other', environment: 'production', sounds: true })
+    expect(await send(me.userId, mine)).toEqual({ has: `${mine}.caf`, other: 'default' })
+    // 지우고 다시 등록하면 기본음이 된다.
+    await register({ apnsToken: 'has', environment: 'production', sounds: true, customSounds: [] })
+    expect(await send(me.userId, mine)).toEqual({ has: 'default', other: 'default' })
+    expect((await register({ apnsToken: 'has', environment: 'production', customSounds: ['../x'] })).statusCode).toBe(400)
+
+    const id = await start(app, me.auth)
+    const patch = (sound: string) => app.inject({ method: 'PATCH', url: `/v1/routines/${id}`, headers: me.auth, payload: { sound } })
+    expect((await patch(mine)).json().sound).toBe(mine)
+    expect((await patch('my-../../x')).statusCode).toBe(400)
+  })
 })

@@ -6,7 +6,7 @@ import { viewerFilter } from '../community/viewer.js'
 import { enabledSources } from '../data/registry.js'
 import type { DataEnv } from '../data/types.js'
 import { withTx } from '../db.js'
-import { isSoundId } from '../push/sounds.js'
+import { isSound } from '../push/sounds.js'
 import { getRoutineDetail, listHistory, listRoutines, listToday } from '../routines/view.js'
 import {
   createRoutineFromTemplate, DataInputError, deleteRoutine, editRoutine, InvalidEdit, restartRoutine, snoozeDelivery, TemplateHidden, TemplateNotFound,
@@ -56,7 +56,8 @@ function parseEdit(b: Record<string, unknown>): EditPatch | null {
   if (b.name !== undefined) { if (!nonEmpty(b.name)) return null; p.name = b.name }
   if (b.emoji !== undefined) { if (typeof b.emoji !== 'string') return null; p.emoji = b.emoji }
   if (b.buttonLabel !== undefined) { if (!nonEmpty(b.buttonLabel)) return null; p.buttonLabel = b.buttonLabel }
-  if (b.sound !== undefined) { if (b.sound !== null && !isSoundId(b.sound)) return null; p.sound = b.sound }
+  if (b.sound !== undefined) { if (b.sound !== null && !isSound(b.sound)) return null; p.sound = b.sound }
+  if (b.live !== undefined) { if (typeof b.live !== 'boolean') return null; p.live = b.live }
   for (const k of ['baseDate', 'startDate'] as const) {
     if (b[k] !== undefined) { if (!realDate(b[k])) return null; p[k] = b[k] }
   }
