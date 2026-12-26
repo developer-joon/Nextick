@@ -10,6 +10,7 @@ export type DeliveryRow = {
   unitKey?: string | null
   routineName?: string
   hasData?: boolean // 워크플로우 알림이면 true(앱이 알림 상세를 연다)
+  sound?: string // 소리 파일 이름. 없으면 기본음
   snooze?: boolean // false면 미루기 버튼이 없는 카테고리(연결로 받은 알림)
 }
 
@@ -33,7 +34,7 @@ function build(d: DeliveryRow, title: string, body: string): object {
   return {
     aps: {
       alert: { title, body },
-      sound: 'default',
+      sound: d.sound ?? 'default',
       category: categoryIdFor(d.buttonLabel, { snooze: d.snooze }),
       'thread-id': d.routineId,
     },

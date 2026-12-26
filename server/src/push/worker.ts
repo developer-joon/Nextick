@@ -42,6 +42,7 @@ type DueRow = {
   completed: boolean
   notify_routine: boolean
   sender_id: string | null
+  sound: string | null
   holiday: boolean
 } & Quiet
 
@@ -52,10 +53,10 @@ type Outcome = Exclude<keyof RunResult, 'messages'> | 'cancelled' | 'deferred' |
 // 사용자의 기기마다 보내고, 무효 토큰 기기는 지운다. 결과에 따라 sent / retried / failed를 정한다.
 async function sendToDevices(
   c: pg.PoolClient, deps: WorkerDeps, userId: string, attempts: number, now: Date,
-  payload: object, opts: { collapseId: string; expiration: Date },
+  payload: (dev: { sounds: boolean }) => object, opts: { collapseId: string; expiration: Date },
 ): Promise<{ kind: 'sent' } | { kind: 'retried'; attempts: number; next: Date; error: string } | { kind: 'failed'; attempts: number; error: string }> {
-  const devices = await c.query<{ id: string; apns_token: string; environment: 'sandbox' | 'production' }>(
-    'select id, apns_token, environment from devices where user_id = $1 order by id',
+  const devices = await c.query<{ id: string; apns_token: string; environment: 'sandbox' | 'production'; sounds: boolean }>(
+    'select id, apns_token, environment, sounds from devices where user_id = $1 order by id',
     [userId],
   )
   let ok = 0
@@ -65,7 +66,7 @@ async function sendToDevices(
   let firstRetry = ''
   // 기기별로 하나씩 보낸다(APNs 클라이언트의 공유 세션이 타임아웃 때 끊기므로).
   for (const dev of devices.rows) {
-    const r = await deps.apns.send(dev.apns_token, dev.environment, payload, opts)
+    const r = await deps.apns.send(dev.apns_token, dev.environment, payload(dev), opts)
     if (r.kind === 'ok') ok++
     else if (r.kind === 'retry') {
       retry++
@@ -112,7 +113,7 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
     const due = await c.query<DueRow>(
       `select d.id, d.routine_id, d.user_id, d.title, d.body, d.button_label, d.send_at, d.attempts, d.unit_key,
               coalesce(d.deferred_until, d.send_at) as base_at,
-              r.name as routine_name, r.status as routine_status, r.sender_id,
+              r.name as routine_name, r.status as routine_status, r.sender_id, r.sound,
               u.notify_routine, u.time_zone, u.dnd_start, u.dnd_end,
               r.skip_holidays and r.kind = 'cycle' and exists (select 1 from holidays h
                 where h.day = (d.send_at at time zone coalesce(r.time_zone, u.time_zone, 'Asia/Seoul'))::date) as holiday,
@@ -171,7 +172,8 @@ async function processOne(deps: WorkerDeps, now: Date): Promise<Outcome | undefi
       snooze: d.sender_id === null,
     }
     const expiration = new Date(d.base_at.getTime() + MAX_AGE_MS)
-    const r = await sendToDevices(c, deps, d.user_id, d.attempts, now, buildPayload(row), { collapseId: d.id, expiration })
+    const r = await sendToDevices(c, deps, d.user_id, d.attempts, now,
+      (dev) => buildPayload(dev.sounds && d.sound ? { ...row, sound: `${d.sound}.caf` } : row), { collapseId: d.id, expiration })
     // 재시도로 남는 행은 {{이름}}이 든 원래 문구를 두어 다음 회차에 다시 채운다.
     if (outcome) {
       await c.query(
@@ -225,7 +227,7 @@ async function processMessage(deps: WorkerDeps, now: Date): Promise<'sent' | 'ot
     }
     const payload = buildMessagePayload(m)
     const expiration = new Date(m.created_at.getTime() + MESSAGE_MAX_AGE_MS)
-    const r = await sendToDevices(c, deps, m.user_id, m.attempts, now, payload, { collapseId: m.id, expiration })
+    const r = await sendToDevices(c, deps, m.user_id, m.attempts, now, () => payload, { collapseId: m.id, expiration })
     return (await record(c, 'push_messages', m.id, now, r)) === 'sent' ? 'sent' : 'other'
   })
 }

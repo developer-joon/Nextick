@@ -9,7 +9,7 @@ type Q = Pool | PoolClient
 type Row = RoutineRow & {
   id: string; emoji: string; date_label: string | null; status: string; category_id: string | null
   finished_at: Date | null; deleted_at: Date | null; updated_at: Date; workflow: Workflow | null
-  sender: Sender
+  sender: Sender; sound: string | null
 }
 // 연결로 받은 알림이면 보낸 사람. 일반 루틴은 null.
 type Sender = { id: string; nickname: string | null } | null
@@ -148,7 +148,7 @@ export async function getRoutineDetail(q: Q, userId: string, id: string, now: Da
     categoryId: r.category_id,
     startDate: r.start_date_text,
     notifyTime: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`,
-    timeZone: r.time_zone, buttonLabel: r.button_label,
+    timeZone: r.time_zone, buttonLabel: r.button_label, sound: r.sound,
     cycle: r.kind === 'cycle'
       ? { unit: r.cycle_unit, interval: r.cycle_interval, count: r.cycle_count, title: r.cycle_title, body: r.cycle_body, weekdays: r.cycle_weekdays, skipHolidays: r.skip_holidays } : null,
     list: r.kind === 'list' ? { perDay: r.list_per_day, sendMode: r.list_send_mode, spacingMinutes: r.list_spacing_minutes } : null,
